@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: lint, typecheck, migrations, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: exprovia
+          POSTGRES_PASSWORD: exprovia
+          POSTGRES_DB: exprovia_test
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U exprovia -d exprovia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # CI-only throwaway values. Real secrets never go in this file (the repo is public).
+      NODE_ENV: test
+      DATABASE_URL: postgresql://exprovia:exprovia@localhost:5434/exprovia_test
+      JWT_SECRET: ci_only_throwaway_secret_at_least_32_chars
+      SEED_ADMIN_PASSWORD: CiOnlyPassword!2026
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # reads "packageManager" from package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Format
+        run: pnpm format:check
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Migrations committed
+        run: pnpm db:check
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Audit (warning only)
+        run: pnpm audit --audit-level high
+        continue-on-error: true
+
+  # EXP-15-এ যোগ করবে (Dockerfile আসার পরে):
+  # docker:
+  #   name: docker build
+  #   runs-on: ubuntu-latest
+  #   timeout-minutes: 15
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #     - run: docker build -t exprovia-api:ci .

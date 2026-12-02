@@ -1,0 +1,2 @@
+# ESLint --fix + Prettier on the staged files only; lint-staged stages the fixes again.
+pnpm exec lint-staged
