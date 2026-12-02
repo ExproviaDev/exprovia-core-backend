@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-const bool = z.enum(['true', 'false']).default('false').transform((v) => v === 'true');
+const bool = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((v) => v === 'true');
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -29,5 +32,7 @@ export const env = {
   ...parsed.data,
   isProd: parsed.data.NODE_ENV === 'production',
   isTest: parsed.data.NODE_ENV === 'test',
-  adminOrigins: parsed.data.ADMIN_CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
+  adminOrigins: parsed.data.ADMIN_CORS_ORIGIN.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
 };

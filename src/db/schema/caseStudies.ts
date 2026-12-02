@@ -14,7 +14,10 @@ export const caseStudies = pgTable(
     summary: text('summary').notNull(),
     fullContentHtml: text('full_content_html').notNull().default(''),
     coverImage: text('cover_image'),
-    metrics: jsonb('metrics').$type<Metric[]>().notNull().default(sql`'[]'::jsonb`),
+    metrics: jsonb('metrics')
+      .$type<Metric[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     seoMetadata: jsonb('seo_metadata').$type<SeoMetadata>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

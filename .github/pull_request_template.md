@@ -22,6 +22,7 @@ Closes #
 ## Manual check
 
 <!-- What you clicked/curled by hand, with the result -->
+
 - [ ] Happy path
 - [ ] Wrong / empty / too long input → 400 with field errors
 - [ ] Wrong role → 403, no login → 401

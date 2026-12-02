@@ -9,7 +9,9 @@ export const contentSiteMappings = pgTable(
   'content_site_mappings',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    siteId: uuid('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
     entityType: varchar('entity_type', { length: 50 }).$type<EntityType>().notNull(),
     entityId: uuid('entity_id').notNull(),
     displayOrder: integer('display_order').notNull().default(0),

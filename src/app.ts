@@ -23,6 +23,13 @@ app.get('/health', async (c) => {
 // Day 5  : app.route('/api/v1/public', publicRoutes);
 
 app.notFound((c) =>
-  c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Route not found' }, requestId: c.get('requestId') }, 404),
+  c.json(
+    {
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Route not found' },
+      requestId: c.get('requestId'),
+    },
+    404,
+  ),
 );
 app.onError(errorHandler);

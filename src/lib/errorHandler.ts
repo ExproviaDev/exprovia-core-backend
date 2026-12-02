@@ -28,13 +28,21 @@ export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
   const code = pgCode(err);
   if (code === '23505') {
     return c.json(
-      { success: false, error: { code: 'CONFLICT', message: 'A record with the same unique value already exists' }, requestId },
+      {
+        success: false,
+        error: { code: 'CONFLICT', message: 'A record with the same unique value already exists' },
+        requestId,
+      },
       409,
     );
   }
   if (code === '23503') {
     return c.json(
-      { success: false, error: { code: 'REFERENCE_ERROR', message: 'Related record does not exist or is still in use' }, requestId },
+      {
+        success: false,
+        error: { code: 'REFERENCE_ERROR', message: 'Related record does not exist or is still in use' },
+        requestId,
+      },
       409,
     );
   }
@@ -43,7 +51,10 @@ export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
   return c.json(
     {
       success: false,
-      error: { code: 'INTERNAL_ERROR', message: env.isProd ? 'Something went wrong' : String((err as Error)?.message ?? err) },
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: env.isProd ? 'Something went wrong' : String((err as Error)?.message ?? err),
+      },
       requestId,
     },
     500,

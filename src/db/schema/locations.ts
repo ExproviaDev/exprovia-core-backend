@@ -6,7 +6,9 @@ export const locationPages = pgTable(
   'location_pages',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    serviceId: uuid('service_id').notNull().references(() => services.id, { onDelete: 'cascade' }),
+    serviceId: uuid('service_id')
+      .notNull()
+      .references(() => services.id, { onDelete: 'cascade' }),
     citySlug: varchar('city_slug', { length: 100 }).notNull(),
     cityName: varchar('city_name', { length: 100 }).notNull(),
     countryCode: varchar('country_code', { length: 5 }).notNull(),
@@ -19,10 +21,10 @@ export const locationPages = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    index('idx_service_city').on(t.serviceId, t.citySlug),                         // ?serviceId= filter + service delete
-    index('idx_locations_updated').on(t.updatedAt),                                // admin list default sort
-    index('idx_locations_city_trgm').using('gin', t.cityName.op('gin_trgm_ops')),  // ?q= search
-    index('idx_locations_slug_trgm').using('gin', t.fullSlug.op('gin_trgm_ops')),  // ?q= search
+    index('idx_service_city').on(t.serviceId, t.citySlug), // ?serviceId= filter + service delete
+    index('idx_locations_updated').on(t.updatedAt), // admin list default sort
+    index('idx_locations_city_trgm').using('gin', t.cityName.op('gin_trgm_ops')), // ?q= search
+    index('idx_locations_slug_trgm').using('gin', t.fullSlug.op('gin_trgm_ops')), // ?q= search
   ],
 );
 

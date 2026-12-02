@@ -15,8 +15,8 @@ export const services = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    index('idx_services_updated').on(t.updatedAt),                              // admin list default sort
-    index('idx_services_title_trgm').using('gin', t.title.op('gin_trgm_ops')),  // ?q= search (ILIKE '%…%')
+    index('idx_services_updated').on(t.updatedAt), // admin list default sort
+    index('idx_services_title_trgm').using('gin', t.title.op('gin_trgm_ops')), // ?q= search (ILIKE '%…%')
   ],
 );
 

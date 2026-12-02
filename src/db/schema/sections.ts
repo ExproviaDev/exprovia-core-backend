@@ -9,7 +9,9 @@ export const siteSections = pgTable(
   'site_sections',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    siteId: uuid('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
     sectionType: varchar('section_type', { length: 30 }).$type<SectionType>().notNull(),
     sectionKey: varchar('section_key', { length: 100 }).notNull(), // hero, about, megaMenu …
     content: jsonb('content').$type<unknown>().notNull(),

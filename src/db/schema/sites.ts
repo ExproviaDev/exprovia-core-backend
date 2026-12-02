@@ -8,7 +8,10 @@ export const sites = pgTable('sites', {
   slug: varchar('slug', { length: 100 }).notNull().unique(),
   apiKeyHash: varchar('api_key_hash', { length: 64 }).notNull().unique(),
   apiKeyPrefix: varchar('api_key_prefix', { length: 20 }).notNull(),
-  allowedOrigins: jsonb('allowed_origins').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  allowedOrigins: jsonb('allowed_origins')
+    .$type<string[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   revalidationUrl: text('revalidation_url'),
   revalidationSecret: varchar('revalidation_secret', { length: 255 }),
   aiSystemPrompt: text('ai_system_prompt').notNull().default(''),

@@ -12,7 +12,9 @@ export const leads = pgTable(
   'leads',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    sourceSiteId: uuid('source_site_id').notNull().references(() => sites.id, { onDelete: 'restrict' }),
+    sourceSiteId: uuid('source_site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'restrict' }),
     sourcePageUrl: text('source_page_url').notNull(),
     fullName: varchar('full_name', { length: 255 }).notNull(),
     email: varchar('email', { length: 255 }).notNull(),
@@ -20,7 +22,10 @@ export const leads = pgTable(
     message: text('message').notNull(),
     extraFields: jsonb('extra_fields').$type<Record<string, unknown>>(),
     status: varchar('status', { length: 50 }).$type<LeadStatus>().notNull().default('NEW'),
-    thirdPartySyncStatus: varchar('third_party_sync_status', { length: 50 }).$type<SyncStatus>().notNull().default('PENDING'),
+    thirdPartySyncStatus: varchar('third_party_sync_status', { length: 50 })
+      .$type<SyncStatus>()
+      .notNull()
+      .default('PENDING'),
     thirdPartyLogs: jsonb('third_party_logs').$type<Record<string, unknown>>(),
     notifiedAt: timestamp('notified_at', { withTimezone: true }),
     ipAddress: varchar('ip_address', { length: 64 }),
@@ -32,7 +37,7 @@ export const leads = pgTable(
     index('idx_leads_site_status_created').on(t.sourceSiteId, t.status, t.createdAt),
     index('idx_leads_site_created').on(t.sourceSiteId, t.createdAt),
     index('idx_leads_status_created').on(t.status, t.createdAt),
-    index('idx_leads_created').on(t.createdAt),                      // filter ছাড়া list + from/to
+    index('idx_leads_created').on(t.createdAt), // filter ছাড়া list + from/to
     // ?q= search
     index('idx_leads_name_trgm').using('gin', t.fullName.op('gin_trgm_ops')),
     index('idx_leads_email_trgm').using('gin', t.email.op('gin_trgm_ops')),

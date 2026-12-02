@@ -6,7 +6,9 @@ export const revalidationLogs = pgTable(
   'revalidation_logs',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    siteId: uuid('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
     reason: varchar('reason', { length: 100 }).notNull(),
     paths: jsonb('paths').$type<string[]>().notNull(),
     statusCode: integer('status_code'),
