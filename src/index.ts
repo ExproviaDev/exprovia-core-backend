@@ -1,0 +1,19 @@
+import { serve } from '@hono/node-server';
+import { app } from './app';
+import { queryClient } from './config/db';
+import { env } from './config/env';
+
+const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
+  console.log(`🚀 Exprovia API running on http://localhost:${info.port} (${env.NODE_ENV})`);
+});
+
+// Ctrl+C or "docker stop": stop taking new requests, finish open ones, close the DB pool, exit.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    console.log(`${signal} received, shutting down`);
+    server.close(() => {
+      void queryClient.end({ timeout: 5 }).finally(() => process.exit(0));
+    });
+    setTimeout(() => process.exit(1), 10_000).unref(); // never hang forever
+  });
+}
