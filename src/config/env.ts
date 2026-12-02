@@ -1,0 +1,33 @@
+import { z } from 'zod';
+
+const bool = z.enum(['true', 'false']).default('false').transform((v) => v === 'true');
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().default(4000),
+  DATABASE_URL: z.string().min(1),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_EXPIRES_HOURS: z.coerce.number().int().min(1).default(8),
+  ADMIN_CORS_ORIGIN: z.string().default('http://localhost:3001'), // comma separated
+  TRUST_PROXY: bool,
+  RESEND_API_KEY: z.string().optional(),
+  LEAD_NOTIFY_FROM: z.string().default('Exprovia Leads <leads@exprovia.com>'),
+  LEAD_NOTIFY_TO: z.string().default('sales@exprovia.com'), // comma separated
+  CRM_WEBHOOK_URL: z.string().optional(),
+});
+
+const parsed = EnvSchema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('❌ Invalid environment variables:');
+  for (const issue of parsed.error.issues) {
+    console.error(`   - ${issue.path.map(String).join('.')}: ${issue.message}`);
+  }
+  process.exit(1);
+}
+
+export const env = {
+  ...parsed.data,
+  isProd: parsed.data.NODE_ENV === 'production',
+  isTest: parsed.data.NODE_ENV === 'test',
+  adminOrigins: parsed.data.ADMIN_CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
+};
