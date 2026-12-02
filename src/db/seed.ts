@@ -1,0 +1,123 @@
+import { inArray } from 'drizzle-orm';
+import { db, queryClient } from '../config/db';
+import { sha256 } from '../lib/crypto';
+import { isMain } from '../lib/isMain';
+import { hashPassword } from '../lib/password';
+import {
+  sites, users, services, locationPages, caseStudies, contentSiteMappings, siteSections,
+} from './schema';
+
+export const DEV_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'DevPassword!2026';
+export const devKey = (slug: string) => `exp_dev_${slug}`;
+
+const SITE_DEFS = [
+  { slug: 'exprovia-main', name: 'Exprovia Global', port: 3000 },
+  { slug: 'portfolio-1', name: 'Portfolio One', port: 3002 },
+  { slug: 'portfolio-2', name: 'Portfolio Two', port: 3003 },
+  { slug: 'portfolio-3', name: 'Portfolio Three', port: 3004 },
+  { slug: 'portfolio-4', name: 'Portfolio Four', port: 3005 },
+  { slug: 'portfolio-5', name: 'Portfolio Five', port: 3006 },
+];
+
+const seo = (title: string) => ({
+  metaTitle: `${title} | Exprovia`,
+  metaDescription: `${title} services by Exprovia.`,
+  keywords: [title.toLowerCase()],
+});
+
+export async function seed() {
+  if (process.env.NODE_ENV === 'production') throw new Error('Do not run seed in production');
+
+  // 1. Sites
+  await db.insert(sites).values(SITE_DEFS.map((s) => ({
+    name: s.name,
+    slug: s.slug,
+    apiKeyHash: sha256(devKey(s.slug)),
+    apiKeyPrefix: devKey(s.slug).slice(0, 14),
+    allowedOrigins: [`http://localhost:${s.port}`],
+    revalidationUrl: null,
+    revalidationSecret: 'dev-revalidation-secret',
+    aiSystemPrompt: `You are the assistant for ${s.name}.`,
+  }))).onConflictDoNothing();
+  const allSites = await db.select().from(sites);
+  const siteBySlug = new Map(allSites.map((s) => [s.slug, s]));
+  const main = siteBySlug.get('exprovia-main')!;
+  const p1 = siteBySlug.get('portfolio-1')!;
+
+  // 2. Users (একই password সবার — শুধু dev)
+  const passwordHash = await hashPassword(DEV_PASSWORD);
+  await db.insert(users).values([
+    { email: 'admin@exprovia.test', name: 'Super Admin', role: 'SUPER_ADMIN', passwordHash },
+    { email: 'writer@exprovia.test', name: 'Content Writer', role: 'CONTENT_WRITER', passwordHash },
+    { email: 'leads@exprovia.test', name: 'Lead Manager', role: 'LEAD_MANAGER', passwordHash },
+  ]).onConflictDoNothing();
+
+  // 3. Services
+  const svcDefs = [
+    { slug: 'custom-software', title: 'Custom Software', iconName: 'code' },
+    { slug: 'cloud-architecture', title: 'Cloud Architecture & DevOps', iconName: 'server' },
+    { slug: 'ai-automation', title: 'AI Automation', iconName: 'sparkles' },
+  ];
+  await db.insert(services).values(svcDefs.map((s) => ({
+    ...s,
+    shortDescription: `${s.title} for growing teams.`,
+    fullContentHtml: `<p>${s.title} — full description.</p>`,
+    seoMetadata: seo(s.title),
+  }))).onConflictDoNothing();
+  const svcRows = await db.select().from(services).where(inArray(services.slug, svcDefs.map((s) => s.slug)));
+  const svc = new Map(svcRows.map((s) => [s.slug, s]));
+
+  // 4. Location pages (service × city)
+  const cities = [
+    { citySlug: 'new-york', cityName: 'New York', countryCode: 'US' },
+    { citySlug: 'london', cityName: 'London', countryCode: 'GB' },
+  ];
+  const locValues = svcRows.flatMap((s) => cities.map((c) => ({
+    serviceId: s.id,
+    ...c,
+    fullSlug: `${s.slug}-${c.citySlug}`,
+    localizedTitle: `${s.title} Services in ${c.cityName}`,
+    localizedContentHtml: `<p>Serving ${c.cityName} teams with ${s.title}.</p>`,
+    schemaJson: { '@context': 'https://schema.org', '@type': 'Service', areaServed: c.cityName },
+  })));
+  await db.insert(locationPages).values(locValues).onConflictDoNothing();
+  const locRows = await db.select().from(locationPages);
+
+  // 5. Case studies
+  await db.insert(caseStudies).values([
+    { slug: 'fintech-migration', clientName: 'FinTech Corp', title: 'Migrating Core Banking to Microservices',
+      summary: 'Achieved 99.999% uptime with Hono & Postgres.', metrics: [{ label: 'Latency Reduction', value: '45ms' }] },
+    { slug: 'retail-platform', clientName: 'Retail Co', title: 'Headless Commerce Rebuild',
+      summary: 'Page loads 3x faster.', metrics: [{ label: 'Conversion', value: '+18%' }] },
+  ]).onConflictDoNothing();
+  const csRows = await db.select().from(caseStudies);
+
+  // 6. Mappings — main site সব পায়, portfolio-1 শুধু custom-software + 1টা case study
+  const mapRows = [
+    ...svcRows.map((s, i) => ({ siteId: main.id, entityType: 'SERVICE' as const, entityId: s.id, displayOrder: i + 1, isFeatured: i === 0 })),
+    ...locRows.map((l, i) => ({ siteId: main.id, entityType: 'LOCATION' as const, entityId: l.id, displayOrder: i + 1 })),
+    ...csRows.map((c, i) => ({ siteId: main.id, entityType: 'CASE_STUDY' as const, entityId: c.id, displayOrder: i + 1 })),
+    { siteId: p1.id, entityType: 'SERVICE' as const, entityId: svc.get('custom-software')!.id, displayOrder: 1 },
+    { siteId: p1.id, entityType: 'CASE_STUDY' as const, entityId: csRows[0]!.id, displayOrder: 1 },
+  ];
+  await db.insert(contentSiteMappings).values(mapRows).onConflictDoNothing();
+
+  // 7. Sections — hero + megaMenu (main site)
+  await db.insert(siteSections).values([
+    { siteId: main.id, sectionType: 'HOMEPAGE', sectionKey: 'hero', displayOrder: 1,
+      content: { headline: 'Enterprise Systems Engineered for Scale' } },
+    { siteId: main.id, sectionType: 'NAVIGATION', sectionKey: 'megaMenu',
+      content: [{ title: 'Services', items: svcRows.map((s) => ({ label: s.title, slug: `/services/${s.slug}` })) }] },
+  ]).onConflictDoNothing();
+
+  return { sites: allSites.length, services: svcRows.length, locations: locRows.length };
+}
+
+if (isMain(import.meta.url)) {
+  const result = await seed();
+  console.log('✅ Seed done', result);
+  console.log('🔑 Dev site keys:');
+  for (const s of SITE_DEFS) console.log(`   ${s.slug.padEnd(15)} ${devKey(s.slug)}`);
+  console.log(`👤 Users: admin@ / writer@ / leads@exprovia.test  password: ${DEV_PASSWORD}`);
+  await queryClient.end();
+}
