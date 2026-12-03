@@ -9,6 +9,7 @@ import authRoute from './auth.route';
 import sitesRoute from './sites.route';
 import usersRoute from './users.route';
 import servicesRoute from './services.route';
+import caseStudiesRoute from './caseStudies.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -43,6 +44,7 @@ secured.use('*', adminAuth);
 secured.route('/sites', sitesRoute);
 secured.route('/users', usersRoute);
 secured.route('/services', servicesRoute);
+secured.route('/case-studies', caseStudiesRoute);
 // Day 3: locations, case-studies, sections
 // Day 4: mappings, revalidation
 // Day 6: leads
