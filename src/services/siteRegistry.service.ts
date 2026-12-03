@@ -27,9 +27,13 @@ export const SiteRegistry = {
     await this.ensure();
     return byHash.get(hash) ?? null;
   },
-  /** CORS preflight-এর জন্য — ensure() আগে চালাতে হবে */
+  /**
+   * CORS preflight-এর জন্য — ensure() আগে চালাতে হবে।
+   * শুধু active site-এর allowedOrigins-এ হুবহু লেখা origin চলে। কোনো wildcard ("*") নেই:
+   * list-এর বাইরের কোনো website browser থেকে এই API ডাকতে পারবে না।
+   */
   isKnownOrigin(origin: string) {
-    return knownOrigins.has(origin) || knownOrigins.has('*');
+    return knownOrigins.has(origin);
   },
   /** site create/update/rotate-এর পরে call করবে */
   invalidate() {
