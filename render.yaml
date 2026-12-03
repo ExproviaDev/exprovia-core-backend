@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: exprovia-core-api
+    runtime: docker
+    branch: main
+    region: ohio
+    plan: free
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_CORS_ORIGIN
+        sync: false
+      - key: TRUST_PROXY
+        value: 'true'

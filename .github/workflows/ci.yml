@@ -58,15 +58,8 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: Build Docker image
+        run: docker build --tag exprovia-core-api:${{ github.sha }} .
       - name: Audit (warning only)
         run: pnpm audit --audit-level high
         continue-on-error: true
-
-  # EXP-15-এ যোগ করবে (Dockerfile আসার পরে):
-  # docker:
-  #   name: docker build
-  #   runs-on: ubuntu-latest
-  #   timeout-minutes: 15
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #     - run: docker build -t exprovia-api:ci .
