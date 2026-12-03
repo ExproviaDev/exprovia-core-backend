@@ -18,6 +18,16 @@ const pathsFor = (type: string) => (type === 'NAVIGATION' ? ['*'] : ['/']);
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
+// GET /admin/sections/sites — the site picker for the sections page.
+// /admin/sites is SUPER_ADMIN only (keys, origins), so a writer gets only id, name and slug here.
+r.get('/sites', async (c) => {
+  const rows = await db
+    .select({ id: sites.id, name: sites.name, slug: sites.slug, isActive: sites.isActive })
+    .from(sites)
+    .orderBy(asc(sites.name));
+  return c.json({ success: true, data: rows });
+});
+
 // GET /admin/sections/site/:siteId
 r.get('/site/:siteId', validate('param', siteParam), async (c) => {
   const rows = await db

@@ -73,8 +73,17 @@ describe('site sections admin', () => {
     expect((await ok.json()).data.content).toEqual(goodMenu);
   });
 
+  it('gives a writer the site picker without keys or origins', async () => {
+    const res = await adminReq(writer, 'GET', '/sections/sites');
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.map((s: { id: string }) => s.id)).toContain(siteId);
+    expect(Object.keys(data[0]).sort()).toEqual(['id', 'isActive', 'name', 'slug']);
+  });
+
   it('lead manager cannot change sections', async () => {
     expect((await adminReq(leadsMgr, 'GET', `/sections/site/${siteId}`)).status).toBe(403);
+    expect((await adminReq(leadsMgr, 'GET', '/sections/sites')).status).toBe(403);
   });
 
   it('deletes a section', async () => {
