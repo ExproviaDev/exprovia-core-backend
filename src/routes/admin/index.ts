@@ -1,0 +1,49 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { bodyLimit } from 'hono/body-limit';
+import { env } from '../../config/env';
+import { AppError } from '../../lib/errors';
+import { adminAuth } from '../../middlewares/adminAuth';
+import type { AppEnv } from '../../types';
+import authRoute from './auth.route';
+import sitesRoute from './sites.route';
+import usersRoute from './users.route';
+
+const admin = new Hono<AppEnv>();
+
+// শুধু dashboard-এর origin (ADMIN_CORS_ORIGIN) — cookie পাঠাতে credentials: true
+admin.use(
+  '*',
+  cors({
+    origin: env.adminOrigins,
+    credentials: true,
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization'],
+    maxAge: 600,
+  }),
+);
+admin.use(
+  '*',
+  bodyLimit({
+    maxSize: 10 * 1024 * 1024, // bulk location import-এর জন্য বড়
+    onError: () => {
+      throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
+    },
+  }),
+);
+
+// login খোলা, বাকি সব login লাগবে
+// ⚠️ /auth অবশ্যই secured-এর আগে: secured '/'-এ mount হয়, তাই ওর adminAuth সব path-এ বসে।
+//    আগে register করা /auth handler response দিয়ে দেয়, তাই login-এ adminAuth পৌঁছায় না।
+admin.route('/auth', authRoute);
+
+const secured = new Hono<AppEnv>();
+secured.use('*', adminAuth);
+secured.route('/sites', sitesRoute);
+secured.route('/users', usersRoute);
+// Day 3: services, locations, case-studies, sections
+// Day 4: mappings, revalidation
+// Day 6: leads
+
+admin.route('/', secured);
+export default admin;

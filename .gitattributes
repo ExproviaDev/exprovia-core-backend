@@ -1,0 +1,5 @@
+# Windows-এ git file-কে CRLF করে দেয়, তখন Prettier সব file-এ "format ভুল" বলে।
+# সবার PC-তে আর CI-তে একই LF line ending।
+* text=auto eol=lf
+*.png binary
+*.jpg binary

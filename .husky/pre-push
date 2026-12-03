@@ -1,0 +1,23 @@
+# 1) Never push to main
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "BLOCKED: do not push to main. Push your branch: arfan/EXP-<n>-name"
+    exit 1
+  fi
+done
+
+# 2) The branch must contain the latest main (we merge, never rebase)
+echo "Fetching origin/main ..."
+if ! git fetch origin main --quiet; then
+  echo "BLOCKED: git fetch failed (offline?). Try again when online."
+  exit 1
+fi
+if ! git merge-base --is-ancestor origin/main HEAD; then
+  echo "BLOCKED: your branch is behind origin/main."
+  echo "Run:  git merge origin/main   (never rebase), fix conflicts, then push again."
+  exit 1
+fi
+
+# 3) Lint + format + typecheck + migration check + tests
+echo "Running pnpm check ..."
+pnpm check

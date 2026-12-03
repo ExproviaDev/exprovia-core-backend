@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+.git
+.github
+.husky
+test
+backups
+docs
+*.log
+.vscode
+.claude
+pr-body.md
