@@ -7,6 +7,7 @@ import { adminAuth } from '../../middlewares/adminAuth';
 import type { AppEnv } from '../../types';
 import authRoute from './auth.route';
 import sitesRoute from './sites.route';
+import usersRoute from './users.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -39,7 +40,7 @@ admin.route('/auth', authRoute);
 const secured = new Hono<AppEnv>();
 secured.use('*', adminAuth);
 secured.route('/sites', sitesRoute);
-// Day 2: users (EXP-5)
+secured.route('/users', usersRoute);
 // Day 3: services, locations, case-studies, sections
 // Day 4: mappings, revalidation
 // Day 6: leads
