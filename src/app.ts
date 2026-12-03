@@ -6,6 +6,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { db } from './config/db';
 import { env } from './config/env';
 import { errorHandler } from './lib/errorHandler';
+import adminRoutes from './routes/admin';
 import type { AppEnv } from './types';
 
 export const app = new Hono<AppEnv>();
@@ -19,7 +20,7 @@ app.get('/health', async (c) => {
   return c.json({ success: true, data: { status: 'ok', time: new Date().toISOString() } });
 });
 
-// Day 2+ : app.route('/api/v1/admin', adminRoutes);
+app.route('/api/v1/admin', adminRoutes);
 // Day 5  : app.route('/api/v1/public', publicRoutes);
 
 app.notFound((c) =>
