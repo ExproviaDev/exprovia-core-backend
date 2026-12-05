@@ -47,6 +47,7 @@
     "@hono/zod-validator": "^0.9.1",
     "@node-rs/argon2": "^2.2.2",
     "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
     "hono": "^4.13.23",
     "postgres": "^4.2.0",
     "resend": "^6.41.0",

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, like } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { leads, sites } from '../src/db/schema';
+import ExcelJS from 'exceljs';
 import { adminReq, loginAs } from './helpers';
 
 // Every lead here has an email at this domain, and every list call filters on it (?q=),
@@ -133,6 +134,46 @@ describe('admin leads', () => {
     expect(lines[1]).toContain('"2026-11-30T23:59:00.000Z"');
   });
 
+  it('exports a real Excel file with the same rows; a formula stays plain text', async () => {
+    const res = await adminReq(leadsMgr, 'GET', `/leads/export.xlsx?${Q}&siteId=${p1Id}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    expect(res.headers.get('content-disposition')).toMatch(
+      /^attachment; filename="leads-\d{4}-\d{2}-\d{2}\.xlsx"$/,
+    );
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await res.arrayBuffer());
+    const sheet = book.getWorksheet('Leads')!;
+    expect(sheet.rowCount).toBe(2); // header + the one portfolio-1 lead
+    const cells = (n: number) => (sheet.getRow(n).values as unknown[]).slice(1);
+    expect(cells(1)).toEqual([
+      'id',
+      'site',
+      'fullName',
+      'email',
+      'phone',
+      'company',
+      'serviceInterest',
+      'marketingConsent',
+      'unsubscribed',
+      'status',
+      'sync',
+      'sourcePageUrl',
+      'message',
+      'utmSource',
+      'utmMedium',
+      'utmCampaign',
+      'createdAt',
+    ]);
+    const name = sheet.getRow(2).getCell(3);
+    expect(name.formula).toBeUndefined();
+    expect(name.text).toBe('=HYPERLINK("http://evil.example","click")');
+    expect(sheet.getRow(2).getCell(5).text).toBe('+1234567890'); // a phone stays as typed
+    expect(sheet.getRow(2).getCell(17).value).toEqual(new Date('2026-11-30T23:59:00.000Z'));
+  });
+
   it('opens one lead, and changes its status', async () => {
     const one = await (await adminReq(leadsMgr, 'GET', `/leads/${ids.alice}`)).json();
     expect(one.data).toMatchObject({ fullName: 'Alice Main', siteName: 'Exprovia Global', status: 'NEW' });
@@ -186,6 +227,7 @@ describe('admin leads', () => {
       ['GET', '/leads'],
       ['GET', '/leads/sites'],
       ['GET', '/leads/export.csv'],
+      ['GET', '/leads/export.xlsx'],
       ['GET', `/leads/${ids.alice}`],
       ['PATCH', `/leads/${ids.alice}`],
       ['POST', `/leads/${ids.bob}/retry-sync`],

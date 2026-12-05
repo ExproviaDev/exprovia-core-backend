@@ -5,7 +5,9 @@ import { leads, sites } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { offsetOf, pageMeta } from '../../lib/pagination';
+import type { z } from 'zod';
 import { toCsv } from '../../lib/csv';
+import { EXPORT_HEADER, toXlsx } from '../../lib/xlsx';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { leadListQuery, leadSort, updateLeadSchema } from '../../validators/lead.validator';
@@ -67,9 +69,8 @@ r.get('/sites', async (c) => {
   return c.json({ success: true, data: rows });
 });
 
-// GET /admin/leads/export.csv?… — the same filters, newest first, at most 10 000 rows.
-// Must stay above /:id, or "export.csv" is read as an id (400).
-r.get('/export.csv', validate('query', leadListQuery), async (c) => {
+/** The rows of an export: the same filters as the list, newest first, at most 10 000 */
+async function exportRows(q: z.infer<typeof leadListQuery>) {
   const rows = await db
     .select({
       ...listCols,
@@ -80,53 +81,49 @@ r.get('/export.csv', validate('query', leadListQuery), async (c) => {
     })
     .from(leads)
     .innerJoin(sites, eq(sites.id, leads.sourceSiteId))
-    .where(filters(c.req.valid('query')))
+    .where(filters(q))
     .orderBy(desc(leads.createdAt), desc(leads.id))
     .limit(10_000);
-  const header = [
-    'id',
-    'site',
-    'fullName',
-    'email',
-    'phone',
-    'company',
-    'serviceInterest',
-    'marketingConsent',
-    'unsubscribed',
-    'status',
-    'sync',
-    'sourcePageUrl',
-    'message',
-    'utmSource',
-    'utmMedium',
-    'utmCampaign',
-    'createdAt',
-  ];
-  const csv = toCsv(
-    header,
-    rows.map((l) => [
-      l.id,
-      l.siteName,
-      l.fullName,
-      l.email,
-      l.phone,
-      l.company,
-      l.serviceInterest,
-      l.marketingConsent ? 'yes' : 'no',
-      l.unsubscribed ? 'yes' : 'no',
-      l.status,
-      l.thirdPartySyncStatus,
-      l.sourcePageUrl,
-      l.message,
-      l.utmSource,
-      l.utmMedium,
-      l.utmCampaign,
-      l.createdAt,
-    ]),
-  );
+  return rows.map((l) => [
+    l.id,
+    l.siteName,
+    l.fullName,
+    l.email,
+    l.phone,
+    l.company,
+    l.serviceInterest,
+    l.marketingConsent ? 'yes' : 'no',
+    l.unsubscribed ? 'yes' : 'no',
+    l.status,
+    l.thirdPartySyncStatus,
+    l.sourcePageUrl,
+    l.message,
+    l.utmSource,
+    l.utmMedium,
+    l.utmCampaign,
+    l.createdAt,
+  ]);
+}
+
+const exportName = (ext: string) =>
+  `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.${ext}"`;
+
+// GET /admin/leads/export.csv?… — the same filters as the list.
+// Must stay above /:id, or "export.csv" is read as an id (400).
+r.get('/export.csv', validate('query', leadListQuery), async (c) => {
+  const csv = toCsv(EXPORT_HEADER, await exportRows(c.req.valid('query')));
   return c.body(csv, 200, {
     'Content-Type': 'text/csv; charset=utf-8',
-    'Content-Disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"`,
+    'Content-Disposition': exportName('csv'),
+  });
+});
+
+// GET /admin/leads/export.xlsx?… — the same rows as a real Excel file (opens in Excel and Google Sheets)
+r.get('/export.xlsx', validate('query', leadListQuery), async (c) => {
+  const file = await toXlsx('Leads', EXPORT_HEADER, await exportRows(c.req.valid('query')));
+  return c.body(file, 200, {
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': exportName('xlsx'),
   });
 });
 
