@@ -9,7 +9,7 @@ import bootstrapRoute from './bootstrap.route';
 import servicesRoute from './services.route';
 import locationsRoute from './locations.route';
 import caseStudiesRoute from './caseStudies.route';
-// Day 6: import leadsRoute from './leads.route';
+import leadsRoute from './leads.route';
 
 const pub = new Hono<AppEnv>();
 
@@ -47,6 +47,6 @@ pub.route('/', bootstrapRoute);
 pub.route('/services', servicesRoute);
 pub.route('/locations', locationsRoute);
 pub.route('/case-studies', caseStudiesRoute);
-// Day 6: pub.route('/leads', leadsRoute);
+pub.route('/leads', leadsRoute);
 
 export default pub;
