@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db } from '../../config/db';
 import { leads, sites } from '../../db/schema';
@@ -56,6 +56,17 @@ r.get('/', validate('query', leadListQuery), async (c) => {
     db.select({ total: count() }).from(leads).where(where),
   ]);
   return c.json({ success: true, data: rows, meta: pageMeta(q.page, q.limit, totalRes[0]?.total ?? 0) });
+});
+
+// GET /admin/leads/sites — the site filter on the leads page.
+// /admin/sites is SUPER_ADMIN only (keys, origins), so a lead manager gets only id and name here.
+// Must stay above /:id, or "sites" is read as an id (400).
+r.get('/sites', async (c) => {
+  const rows = await db
+    .select({ id: sites.id, name: sites.name, isActive: sites.isActive })
+    .from(sites)
+    .orderBy(asc(sites.name));
+  return c.json({ success: true, data: rows });
 });
 
 // GET /admin/leads/export.csv?… — the same filters, newest first, at most 10 000 rows.
