@@ -34,13 +34,27 @@ r.get('/', async (c) => {
   return c.json({ success: true, data });
 });
 
-// GET /public/services/:slug — detail + the city pages this site shows. Not mapped here → 404.
+// GET /public/services/:slug — the card + the city pages this site shows. Not mapped here → 404.
 r.get('/:slug', validate('param', slugParam), async (c) => {
   const site = c.get('site');
   const { slug } = c.req.valid('param');
   const data = await cached(siteCacheKey(site.id, 'service', slug), TTL, async () => {
     const [row] = await db
-      .select({ svc: services, isFeatured: m.isFeatured, displayOrder: m.displayOrder })
+      .select({
+        svc: {
+          id: services.id,
+          slug: services.slug,
+          title: services.title,
+          shortDescription: services.shortDescription,
+          iconName: services.iconName,
+          cardPoints: services.cardPoints,
+          pagePublished: services.pagePublished,
+          metaTitle: services.metaTitle,
+          metaDescription: services.metaDescription,
+        },
+        isFeatured: m.isFeatured,
+        displayOrder: m.displayOrder,
+      })
       .from(services)
       .innerJoin(m, and(eq(m.entityId, services.id), eq(m.entityType, 'SERVICE'), eq(m.siteId, site.id)))
       .where(and(eq(services.slug, slug), eq(services.status, 'published')))
@@ -59,8 +73,8 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
       )
       .where(eq(locationPages.serviceId, row.svc.id))
       .orderBy(asc(m.displayOrder), asc(locationPages.fullSlug));
-    const { createdAt, updatedAt, ...svc } = row.svc;
-    return { ...svc, isFeatured: row.isFeatured, displayOrder: row.displayOrder, locations };
+    // the card and its SEO; the full page is /public/service-pages/:slug
+    return { ...row.svc, isFeatured: row.isFeatured, displayOrder: row.displayOrder, locations };
   });
   return c.json({ success: true, data });
 });

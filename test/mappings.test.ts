@@ -4,16 +4,17 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { and, asc, eq, inArray, like } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { contentSiteMappings as m, services, sites } from '../src/db/schema';
-import { adminReq, loginAs } from './helpers';
+import { ALL_TAGS, SERVICE_LIST_TAGS } from '../src/services/revalidation.service';
+import { adminReq, loginAs, serviceValues } from './helpers';
 
-/** A stand-in website that records the paths of every revalidate call */
+/** A stand-in website that records the tags of every revalidate call */
 function receiver() {
   const calls: string[][] = [];
   const server: Server = createServer((req, res) => {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
-      calls.push(JSON.parse(body).paths);
+      calls.push(JSON.parse(body).tags);
       res.writeHead(200).end('{}');
     });
   });
@@ -69,13 +70,15 @@ describe('mappings', () => {
     const rows = await db
       .insert(services)
       .values(
-        [0, 1, 2, 3].map((i) => ({
-          slug: `qa-map-${i}`,
-          title: `QA Map ${i}`,
-          shortDescription: 'Mapping test service',
-          fullContentHtml: '<p>x</p>',
-          seoMetadata: { metaTitle: 't', metaDescription: 'd', keywords: [] },
-        })),
+        await Promise.all(
+          [0, 1, 2, 3].map((i) =>
+            serviceValues({
+              slug: `qa-map-${i}`,
+              title: `QA Map ${i}`,
+              shortDescription: 'Mapping test service',
+            }),
+          ),
+        ),
       )
       .returning({ id: services.id, slug: services.slug });
     ids = rows.sort((a, b) => a.slug.localeCompare(b.slug)).map((r) => r.id);
@@ -96,7 +99,7 @@ describe('mappings', () => {
     });
     expect(res.status).toBe(201);
     expect((await res.json()).data).toMatchObject({ entityId: ids[0], displayOrder: 5, isFeatured: false });
-    expect(await nextCall(web.calls)).toEqual(['/', '/services', '/services/qa-map-0']);
+    expect(await nextCall(web.calls)).toEqual([...SERVICE_LIST_TAGS, 'service-page:qa-map-0']);
   });
 
   it('attaching again updates instead of failing, and keeps fields not sent', async () => {
@@ -139,7 +142,7 @@ describe('mappings', () => {
     expect(await order()).toEqual([[0, 5]]);
   });
 
-  it('bulk adds the rest at the end, skips what is attached, and refreshes the whole site', async () => {
+  it('bulk adds the rest at the end, skips what is attached, and refreshes every tag of the site', async () => {
     const res = await adminReq(writer, 'POST', '/mappings/bulk', {
       siteId,
       entityType: 'SERVICE',
@@ -153,7 +156,7 @@ describe('mappings', () => {
       [2, 7],
       [3, 8],
     ]);
-    expect(await nextCall(web.calls)).toEqual(['*']);
+    expect(await nextCall(web.calls)).toEqual(ALL_TAGS);
 
     // nothing new → no refresh
     const again = await adminReq(writer, 'POST', '/mappings/bulk', {
@@ -188,7 +191,7 @@ describe('mappings', () => {
       [0, 3],
       [2, 4],
     ]);
-    expect(await nextCall(web.calls)).toEqual(['/', '/services']);
+    expect(await nextCall(web.calls)).toEqual(SERVICE_LIST_TAGS);
   });
 
   it('reorder with an id not attached to this site changes nothing', async () => {
@@ -226,11 +229,11 @@ describe('mappings', () => {
     const patched = await adminReq(writer, 'PATCH', `/mappings/${row!.id}`, { isFeatured: true });
     expect(patched.status).toBe(200);
     expect((await patched.json()).data.isFeatured).toBe(true);
-    expect(await nextCall(web.calls)).toEqual(['/', '/services', '/services/qa-map-2']);
+    expect(await nextCall(web.calls)).toEqual([...SERVICE_LIST_TAGS, 'service-page:qa-map-2']);
 
     expect((await adminReq(writer, 'PATCH', `/mappings/${row!.id}`, {})).status).toBe(400);
     expect((await adminReq(writer, 'DELETE', `/mappings/${row!.id}`)).status).toBe(200);
-    expect(await nextCall(web.calls)).toEqual(['/', '/services', '/services/qa-map-2']);
+    expect(await nextCall(web.calls)).toEqual([...SERVICE_LIST_TAGS, 'service-page:qa-map-2']);
     expect((await adminReq(writer, 'DELETE', `/mappings/${row!.id}`)).status).toBe(404);
     // the service itself is still there
     expect(

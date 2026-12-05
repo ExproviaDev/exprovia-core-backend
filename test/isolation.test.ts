@@ -23,8 +23,10 @@ const serviceItem = z
 
 const serviceDetail = serviceItem
   .extend({
-    fullContentHtml: z.string(),
-    seoMetadata: z.object({ metaTitle: z.string(), metaDescription: z.string() }).passthrough(),
+    cardPoints: z.array(z.string()),
+    pagePublished: z.boolean(),
+    metaTitle: z.string(),
+    metaDescription: z.string(),
     locations: z.array(
       z.object({ fullSlug: z.string(), cityName: z.string(), countryCode: z.string() }).strict(),
     ),

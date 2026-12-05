@@ -2,14 +2,14 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { contentSiteMappings, locationPages, services, sites } from '../src/db/schema';
-import { adminReq, loginAs } from './helpers';
+import { adminReq, categoryId, loginAs } from './helpers';
 
+// the card and the category are all a new service needs; categoryId is filled in beforeAll
 const svc = {
   slug: 'test-service',
   title: 'Test Service',
   shortDescription: 'A service used in tests.',
-  fullContentHtml: '<p>ok</p><script>alert(1)</script><img src="x.png" onerror="alert(1)">',
-  seoMetadata: { metaTitle: 'Test', metaDescription: 'Test' },
+  categoryId: '',
 };
 
 describe('services admin CRUD', () => {
@@ -21,21 +21,31 @@ describe('services admin CRUD', () => {
   beforeAll(async () => {
     writer = await loginAs('writer@exprovia.test');
     leadsMgr = await loginAs('leads@exprovia.test');
+    svc.categoryId = await categoryId();
   });
   afterAll(async () => {
     if (created.length) await db.delete(services).where(inArray(services.id, created));
   });
 
-  it('creates and sanitizes a service', async () => {
+  it('creates a draft, with hero, SEO and CTA filled from the card', async () => {
     const res = await adminReq(writer, 'POST', '/services', svc);
     expect(res.status).toBe(201);
     const { data } = await res.json();
     id = data.id;
     created.push(id);
-    expect(data.fullContentHtml).toContain('<p>ok</p>');
-    expect(data.fullContentHtml).not.toContain('<script>');
-    expect(data.fullContentHtml).not.toContain('onerror');
-    expect(data.seoMetadata.keywords).toEqual([]); // seoSchema default
+    expect(data).toMatchObject({
+      status: 'draft',
+      pagePublished: false,
+      heroHeading: svc.title,
+      heroIntro: svc.shortDescription,
+      metaTitle: svc.title,
+      metaDescription: svc.shortDescription,
+      ctaLabel: 'Book a free consultation',
+      ctaHref: '/#contact',
+      keywords: [],
+      cardPoints: [],
+    });
+    expect(data.categoryPosition).toBeGreaterThanOrEqual(0);
   });
 
   it('rejects duplicate slug with 409', async () => {
@@ -55,35 +65,32 @@ describe('services admin CRUD', () => {
     const res = await adminReq(writer, 'POST', '/services', {
       ...svc,
       slug: 'og-test',
-      seoMetadata: { ...svc.seoMetadata, ogImage: 'javascript:alert(1)' },
+      ogImage: 'javascript:alert(1)',
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).error.details[0].path).toBe('seoMetadata.ogImage');
+    expect((await res.json()).error.details[0].path).toBe('ogImage');
   });
 
-  it('lists with search and sort, without the full html', async () => {
+  it('lists with search, sort and the category name, without the page fields', async () => {
     const res = await adminReq(writer, 'GET', '/services?q=test-serv&sortBy=title&sortOrder=asc');
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.map((s: { slug: string }) => s.slug)).toEqual(['test-service']);
-    expect(body.data[0]).not.toHaveProperty('fullContentHtml');
+    expect(body.data[0]).not.toHaveProperty('heroIntro');
+    expect(body.data[0]).toMatchObject({ status: 'draft', categoryName: 'AI Agents & Automation' });
     expect(body.meta.total).toBe(1);
   });
 
   it('rejects an unknown sort column', async () => {
-    expect((await adminReq(writer, 'GET', '/services?sortBy=fullContentHtml')).status).toBe(400);
+    expect((await adminReq(writer, 'GET', '/services?sortBy=heroIntro')).status).toBe(400);
   });
 
-  it('updates only the fields sent and sanitizes new html', async () => {
-    const res = await adminReq(writer, 'PATCH', `/services/${id}`, {
-      title: 'Test Service Two',
-      fullContentHtml: '<p>new</p><script>x</script>',
-    });
+  it('updates only the fields sent', async () => {
+    const res = await adminReq(writer, 'PATCH', `/services/${id}`, { title: 'Test Service Two' });
     expect(res.status).toBe(200);
     const { data } = await res.json();
     expect(data.title).toBe('Test Service Two');
     expect(data.shortDescription).toBe(svc.shortDescription);
-    expect(data.fullContentHtml).toBe('<p>new</p>');
   });
 
   it('rejects an empty update with 400', async () => {

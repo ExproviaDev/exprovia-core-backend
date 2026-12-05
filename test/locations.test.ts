@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { count, eq } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { contentSiteMappings, locationPages, services, sites } from '../src/db/schema';
-import { adminReq, loginAs } from './helpers';
+import { adminReq, loginAs, serviceValues } from './helpers';
 
 const MISSING = '00000000-0000-4000-8000-000000000000';
 
@@ -30,13 +30,13 @@ describe('location pages admin', () => {
     leadsMgr = await loginAs('leads@exprovia.test');
     const [svc] = await db
       .insert(services)
-      .values({
-        slug: 'loc-test',
-        title: 'Loc Test',
-        shortDescription: 'Service for location tests.',
-        fullContentHtml: '<p>x</p>',
-        seoMetadata: { metaTitle: 'x', metaDescription: 'x', keywords: [] },
-      })
+      .values(
+        await serviceValues({
+          slug: 'loc-test',
+          title: 'Loc Test',
+          shortDescription: 'Service for location tests.',
+        }),
+      )
       .returning({ id: services.id });
     serviceId = svc!.id;
   });

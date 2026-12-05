@@ -4,10 +4,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { contentSiteMappings, locationPages, revalidationLogs, services, sites } from '../src/db/schema';
-import { pathsForEntity } from '../src/services/revalidation.service';
-import { adminReq, loginAs } from './helpers';
+import { ALL_TAGS, tagsForEntity } from '../src/services/revalidation.service';
+import { adminReq, loginAs, serviceValues } from './helpers';
 
-type Call = { secret: string; paths: string[] };
+type Call = { secret: string; auth: string; tags: string[] };
 
 /** A stand-in website: records every revalidate call; `status` decides its answer */
 function receiver() {
@@ -17,7 +17,11 @@ function receiver() {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
-      calls.push({ secret: String(req.headers['x-revalidation-secret']), paths: JSON.parse(body).paths });
+      calls.push({
+        secret: String(req.headers['x-revalidation-secret']),
+        auth: String(req.headers.authorization),
+        tags: JSON.parse(body).tags,
+      });
       res.writeHead(status).end('{}');
     });
   });
@@ -70,13 +74,13 @@ describe('revalidation', () => {
     [mappedSite, otherSite, deadSite] = rows.map((r) => r.id) as [string, string, string];
     const [svc] = await db
       .insert(services)
-      .values({
-        slug: 'qa-reval-service',
-        title: 'QA Reval',
-        shortDescription: 'Revalidation test service',
-        fullContentHtml: '<p>x</p>',
-        seoMetadata: { metaTitle: 't', metaDescription: 'd', keywords: [] },
-      })
+      .values(
+        await serviceValues({
+          slug: 'qa-reval-service',
+          title: 'QA Reval',
+          shortDescription: 'Revalidation test service',
+        }),
+      )
       .returning({ id: services.id });
     serviceId = svc!.id;
     const [loc] = await db
@@ -105,33 +109,40 @@ describe('revalidation', () => {
     await web.stop();
   });
 
-  it('maps an entity to the paths its pages live on', async () => {
-    expect(await pathsForEntity('SERVICE', serviceId)).toEqual([
-      '/',
-      '/services',
-      '/services/qa-reval-service',
+  it('maps an entity to the website cache tags its data lives under', async () => {
+    expect(await tagsForEntity('SERVICE', serviceId)).toEqual([
+      'bootstrap',
+      'services',
+      'service-categories',
+      'service-pages',
+      'service-page:qa-reval-service',
     ]);
-    expect(await pathsForEntity('LOCATION', locationId)).toEqual([
-      '/locations',
-      '/locations/qa-reval-service-dhaka',
+    expect(await tagsForEntity('LOCATION', locationId)).toEqual([
+      'locations',
+      'location:qa-reval-service-dhaka',
     ]);
   });
 
   it('a manual trigger calls the site with its secret and is logged', async () => {
-    const res = await adminReq(admin, 'POST', `/revalidation/${mappedSite}`, { paths: ['/services'] });
+    const res = await adminReq(admin, 'POST', `/revalidation/${mappedSite}`, { tags: ['service-pages'] });
     expect(res.status).toBe(200);
     const [result] = (await res.json()).data;
     expect(result).toMatchObject({ siteId: mappedSite, ok: true, statusCode: 200, error: null });
-    expect(web.calls.at(-1)).toEqual({ secret: 'secret-mapped', paths: ['/services'] });
+    expect(web.calls.at(-1)).toEqual({
+      secret: 'secret-mapped',
+      auth: 'Bearer secret-mapped', // what the website's /api/revalidate reads
+      tags: ['service-pages'],
+    });
 
     const logs = await (await adminReq(admin, 'GET', `/revalidation/logs?siteId=${mappedSite}`)).json();
-    expect(logs.data[0]).toMatchObject({ reason: 'manual', ok: true, paths: ['/services'] });
+    // the log's paths column holds the tags that were sent
+    expect(logs.data[0]).toMatchObject({ reason: 'manual', ok: true, paths: ['service-pages'] });
     expect(logs.meta.total).toBe(1);
   });
 
-  it('no paths means the whole site', async () => {
+  it('no tags means every tag (the whole site)', async () => {
     await adminReq(admin, 'POST', `/revalidation/${mappedSite}`, {});
-    expect(web.calls.at(-1)?.paths).toEqual(['*']);
+    expect(web.calls.at(-1)?.tags).toEqual(ALL_TAGS);
   });
 
   it('logs ok:false for a failing or unreachable website, and answers fast', async () => {
@@ -146,7 +157,7 @@ describe('revalidation', () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
-  it('editing a service calls only the sites that show it or its city pages, with old and new URLs', async () => {
+  it('editing a service calls only the sites that show it or its city pages, with old and new tags', async () => {
     web.calls.length = 0;
     const res = await adminReq(writer, 'PATCH', `/services/${serviceId}`, { slug: 'qa-reval-renamed' });
     expect(res.status).toBe(200); // answered without waiting for the website
@@ -154,12 +165,12 @@ describe('revalidation', () => {
     await new Promise((r) => setTimeout(r, 150)); // room for a wrong extra call to show up
     // one call per site: the service's site, and the site that shows its Dhaka page (the dead site: none)
     expect(web.calls.map((c) => c.secret).sort()).toEqual(['secret-mapped', 'secret-other']);
-    const bySecret = Object.fromEntries(web.calls.map((c) => [c.secret, c.paths]));
+    const bySecret = Object.fromEntries(web.calls.map((c) => [c.secret, c.tags]));
     expect(bySecret['secret-mapped']).toEqual(
-      expect.arrayContaining(['/services/qa-reval-service', '/services/qa-reval-renamed']),
+      expect.arrayContaining(['service-page:qa-reval-service', 'service-page:qa-reval-renamed']),
     );
     expect(bySecret['secret-other']).toEqual(
-      expect.arrayContaining(['/locations/qa-reval-service-dhaka', '/locations/qa-reval-renamed-dhaka']),
+      expect.arrayContaining(['location:qa-reval-service-dhaka', 'location:qa-reval-renamed-dhaka']),
     );
 
     // a plain edit (no new slug) does not touch the city pages' sites
@@ -168,6 +179,20 @@ describe('revalidation', () => {
     await waitFor(() => web.calls.length > 0);
     await new Promise((r) => setTimeout(r, 150));
     expect(web.calls.map((c) => c.secret)).toEqual(['secret-mapped']);
+
+    // a draft is on no website: editing it calls nobody
+    await adminReq(writer, 'POST', `/services/${serviceId}/unpublish`);
+    await waitFor(() => web.calls.length > 0);
+    await new Promise((r) => setTimeout(r, 150));
+    web.calls.length = 0;
+    await adminReq(writer, 'PUT', `/services/${serviceId}/faqs`, {
+      items: [{ question: 'Q?', answer: 'A' }],
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(web.calls).toEqual([]);
+    await adminReq(writer, 'POST', `/services/${serviceId}/publish`);
+    await waitFor(() => web.calls.length > 0);
+    await new Promise((r) => setTimeout(r, 150));
 
     web.calls.length = 0;
     await adminReq(writer, 'PATCH', `/services/${serviceId}`, { slug: 'qa-reval-service' });
@@ -179,15 +204,15 @@ describe('revalidation', () => {
     web.calls.length = 0;
     expect((await adminReq(writer, 'DELETE', `/services/${serviceId}`)).status).toBe(200);
     await waitFor(() => web.calls.length >= 2);
-    const bySecret = Object.fromEntries(web.calls.map((c) => [c.secret, c.paths]));
+    const bySecret = Object.fromEntries(web.calls.map((c) => [c.secret, c.tags]));
     expect(Object.keys(bySecret).sort()).toEqual(['secret-mapped', 'secret-other']);
-    expect(bySecret['secret-other']).toContain('/locations/qa-reval-service-dhaka');
+    expect(bySecret['secret-other']).toContain('location:qa-reval-service-dhaka');
   });
 
   it('is super admin only and checks its input', async () => {
     expect((await adminReq(writer, 'POST', `/revalidation/${mappedSite}`, {})).status).toBe(403);
     expect((await adminReq(writer, 'GET', '/revalidation/logs')).status).toBe(403);
-    const bad = await adminReq(admin, 'POST', `/revalidation/${mappedSite}`, { paths: ['services'] });
+    const bad = await adminReq(admin, 'POST', `/revalidation/${mappedSite}`, { tags: ['Not A Tag'] });
     expect(bad.status).toBe(400);
     const missing = '00000000-0000-4000-8000-000000000000';
     expect((await adminReq(admin, 'POST', `/revalidation/${missing}`, {})).status).toBe(404);
