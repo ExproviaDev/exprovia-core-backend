@@ -7,8 +7,8 @@ import { SiteRegistry } from '../../services/siteRegistry.service';
 import type { AppEnv } from '../../types';
 import bootstrapRoute from './bootstrap.route';
 import servicesRoute from './services.route';
-// Day 5 (EXP-12): import locationsRoute from './locations.route';
-// Day 5 (EXP-12): import caseStudiesRoute from './caseStudies.route';
+import locationsRoute from './locations.route';
+import caseStudiesRoute from './caseStudies.route';
 // Day 6: import leadsRoute from './leads.route';
 
 const pub = new Hono<AppEnv>();
@@ -45,8 +45,8 @@ pub.use('*', siteAuth);
 
 pub.route('/', bootstrapRoute);
 pub.route('/services', servicesRoute);
-// Day 5 (EXP-12): pub.route('/locations', locationsRoute);
-// Day 5 (EXP-12): pub.route('/case-studies', caseStudiesRoute);
+pub.route('/locations', locationsRoute);
+pub.route('/case-studies', caseStudiesRoute);
 // Day 6: pub.route('/leads', leadsRoute);
 
 export default pub;
