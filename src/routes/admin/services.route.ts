@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { count, eq, ilike, or } from 'drizzle-orm';
+import { and, count, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { locationPages, services } from '../../db/schema';
+import { contentSiteMappings, locationPages, services } from '../../db/schema';
 import { notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { cleanHtml } from '../../lib/html';
@@ -11,7 +11,7 @@ import { idParam } from '../../validators/common.validator';
 import { listQuery } from '../../validators/admin.validator';
 import { createServiceSchema, updateServiceSchema } from '../../validators/content.validator';
 import { deleteMappings } from '../../services/entity.service';
-import { Revalidation } from '../../services/revalidation.service';
+import { Revalidation, type RevalTarget } from '../../services/revalidation.service';
 import type { AppEnv } from '../../types';
 
 // ?sortBy=updatedAt|createdAt|title|slug&sortOrder=asc|desc
@@ -77,18 +77,63 @@ r.post('/', validate('json', createServiceSchema), async (c) => {
 });
 
 // UPDATE
+/** The city pages of a service, as revalidation work: the sites that show them, and their paths */
+async function cityPagesTarget(serviceId: string): Promise<RevalTarget> {
+  const pages = await db
+    .select({ id: locationPages.id, fullSlug: locationPages.fullSlug })
+    .from(locationPages)
+    .where(eq(locationPages.serviceId, serviceId));
+  if (!pages.length) return { siteIds: [], paths: [] };
+  const mapped = await db
+    .selectDistinct({ siteId: contentSiteMappings.siteId })
+    .from(contentSiteMappings)
+    .where(
+      and(
+        eq(contentSiteMappings.entityType, 'LOCATION'),
+        inArray(
+          contentSiteMappings.entityId,
+          pages.map((p) => p.id),
+        ),
+      ),
+    );
+  return {
+    siteIds: mapped.map((m) => m.siteId),
+    paths: ['/locations', ...pages.map((p) => `/locations/${p.fullSlug}`)],
+  };
+}
+
 r.patch('/:id', validate('param', idParam), validate('json', updateServiceSchema), async (c) => {
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');
+  const [current] = await db.select({ slug: services.slug }).from(services).where(eq(services.id, id));
+  if (!current) throw notFound('Service');
+  const renamed = body.slug !== undefined && body.slug !== current.slug;
+
   const before = await Revalidation.collect('SERVICE', id);
-  const [row] = await db
-    .update(services)
-    .set({ ...body, ...(body.fullContentHtml ? { fullContentHtml: cleanHtml(body.fullContentHtml) } : {}) })
-    .where(eq(services.id, id))
-    .returning();
+  const pagesBefore = renamed ? await cityPagesTarget(id) : undefined;
+  // One transaction: the city pages' fullSlug is "<service slug>-<city slug>", so a new service slug
+  // renames them too. If a new fullSlug is already taken (23505 → 409), nothing changes.
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(services)
+      .set({ ...body, ...(body.fullContentHtml ? { fullContentHtml: cleanHtml(body.fullContentHtml) } : {}) })
+      .where(eq(services.id, id))
+      .returning();
+    if (updated && renamed) {
+      await tx
+        .update(locationPages)
+        .set({ fullSlug: sql`${updated.slug} || '-' || ${locationPages.citySlug}` })
+        .where(eq(locationPages.serviceId, id));
+    }
+    return updated;
+  });
   if (!row) throw notFound('Service');
+
   const after = await Revalidation.collect('SERVICE', id);
   Revalidation.dispatch(Revalidation.merge(before, after), 'service.update');
+  // the sites that show its city pages: one call each with the old and the new page URLs
+  if (pagesBefore)
+    Revalidation.dispatch(Revalidation.merge(pagesBefore, await cityPagesTarget(id)), 'service.update');
   return c.json({ success: true, data: row });
 });
 

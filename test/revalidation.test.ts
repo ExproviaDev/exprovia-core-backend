@@ -146,22 +146,36 @@ describe('revalidation', () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
-  it('editing a service calls only the sites it is mapped to, with the old and new slug', async () => {
+  it('editing a service calls only the sites that show it or its city pages, with old and new URLs', async () => {
     web.calls.length = 0;
     const res = await adminReq(writer, 'PATCH', `/services/${serviceId}`, { slug: 'qa-reval-renamed' });
     expect(res.status).toBe(200); // answered without waiting for the website
-    await waitFor(() => web.calls.length > 0);
+    await waitFor(() => web.calls.length >= 2);
     await new Promise((r) => setTimeout(r, 150)); // room for a wrong extra call to show up
-    expect(web.calls).toHaveLength(1);
-    expect(web.calls[0]!.secret).toBe('secret-mapped');
-    expect(web.calls[0]!.paths).toEqual(
+    // one call per site: the service's site, and the site that shows its Dhaka page (the dead site: none)
+    expect(web.calls.map((c) => c.secret).sort()).toEqual(['secret-mapped', 'secret-other']);
+    const bySecret = Object.fromEntries(web.calls.map((c) => [c.secret, c.paths]));
+    expect(bySecret['secret-mapped']).toEqual(
       expect.arrayContaining(['/services/qa-reval-service', '/services/qa-reval-renamed']),
     );
+    expect(bySecret['secret-other']).toEqual(
+      expect.arrayContaining(['/locations/qa-reval-service-dhaka', '/locations/qa-reval-renamed-dhaka']),
+    );
+
+    // a plain edit (no new slug) does not touch the city pages' sites
+    web.calls.length = 0;
+    await adminReq(writer, 'PATCH', `/services/${serviceId}`, { title: 'QA Reval edited' });
+    await waitFor(() => web.calls.length > 0);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(web.calls.map((c) => c.secret)).toEqual(['secret-mapped']);
+
+    web.calls.length = 0;
     await adminReq(writer, 'PATCH', `/services/${serviceId}`, { slug: 'qa-reval-service' });
   });
 
   it('deleting a service also refreshes the sites that showed its city pages', async () => {
     await waitFor(() => web.calls.length >= 2); // the slug put back above
+    await new Promise((r) => setTimeout(r, 100));
     web.calls.length = 0;
     expect((await adminReq(writer, 'DELETE', `/services/${serviceId}`)).status).toBe(200);
     await waitFor(() => web.calls.length >= 2);
