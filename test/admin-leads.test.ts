@@ -169,9 +169,22 @@ describe('admin leads', () => {
     expect((await adminReq(leadsMgr, 'POST', `/leads/${missing}/retry-sync`)).status).toBe(404);
   });
 
+  it('gives a lead manager the site filter list without keys or origins', async () => {
+    const res = await adminReq(leadsMgr, 'GET', '/leads/sites');
+    expect(res.status).toBe(200);
+    const { data } = (await res.json()) as { data: Record<string, unknown>[] };
+    expect(data.find((s) => s.id === mainId)).toEqual({
+      id: mainId,
+      name: 'Exprovia Global',
+      isActive: true,
+    });
+    for (const s of data) expect(Object.keys(s).sort()).toEqual(['id', 'isActive', 'name']);
+  });
+
   it('lead manager and super admin only; a content writer gets 403', async () => {
     for (const [method, path] of [
       ['GET', '/leads'],
+      ['GET', '/leads/sites'],
       ['GET', '/leads/export.csv'],
       ['GET', `/leads/${ids.alice}`],
       ['PATCH', `/leads/${ids.alice}`],
