@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, not, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db } from '../../config/db';
 import { leads, sites } from '../../db/schema';
@@ -11,15 +11,21 @@ import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { leadListQuery, leadSort, updateLeadSchema } from '../../validators/lead.validator';
 import { LeadDispatcher } from '../../services/leadDispatcher.service';
+import { canEmail, isSuppressed } from '../../services/suppression.service';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
+
+// the unsubscribe token is a secret of the lead's own link: the admin never needs it
+const withoutToken = <T extends { unsubscribeToken: string }>({ unsubscribeToken: _t, ...rest }: T) => rest;
 r.use('*', requireRole('LEAD_MANAGER'));
 
 function filters(q: z.infer<typeof leadListQuery>) {
   const conds: SQL[] = [];
   if (q.siteId) conds.push(eq(leads.sourceSiteId, q.siteId));
   if (q.status) conds.push(eq(leads.status, q.status));
+  if (q.canEmail === 'yes') conds.push(canEmail());
+  if (q.canEmail === 'no') conds.push(not(canEmail()));
   if (q.syncStatus) conds.push(eq(leads.thirdPartySyncStatus, q.syncStatus));
   if (q.from) conds.push(gte(leads.createdAt, q.from));
   if (q.to) conds.push(lte(leads.createdAt, q.to));
@@ -34,6 +40,11 @@ const listCols = {
   fullName: leads.fullName,
   email: leads.email,
   phone: leads.phone,
+  company: leads.company,
+  serviceInterest: leads.serviceInterest,
+  marketingConsent: leads.marketingConsent,
+  // on the do-not-email list (unsubscribed, bounced, complained)
+  unsubscribed: isSuppressed().mapWith(Boolean),
   status: leads.status,
   thirdPartySyncStatus: leads.thirdPartySyncStatus,
   sourcePageUrl: leads.sourcePageUrl,
@@ -73,7 +84,13 @@ r.get('/sites', async (c) => {
 // Must stay above /:id, or "export.csv" is read as an id (400).
 r.get('/export.csv', validate('query', leadListQuery), async (c) => {
   const rows = await db
-    .select({ ...listCols, message: leads.message })
+    .select({
+      ...listCols,
+      message: leads.message,
+      utmSource: leads.utmSource,
+      utmMedium: leads.utmMedium,
+      utmCampaign: leads.utmCampaign,
+    })
     .from(leads)
     .innerJoin(sites, eq(sites.id, leads.sourceSiteId))
     .where(filters(c.req.valid('query')))
@@ -85,10 +102,17 @@ r.get('/export.csv', validate('query', leadListQuery), async (c) => {
     'fullName',
     'email',
     'phone',
+    'company',
+    'serviceInterest',
+    'marketingConsent',
+    'unsubscribed',
     'status',
     'sync',
     'sourcePageUrl',
     'message',
+    'utmSource',
+    'utmMedium',
+    'utmCampaign',
     'createdAt',
   ];
   const csv = toCsv(
@@ -99,10 +123,17 @@ r.get('/export.csv', validate('query', leadListQuery), async (c) => {
       l.fullName,
       l.email,
       l.phone,
+      l.company,
+      l.serviceInterest,
+      l.marketingConsent ? 'yes' : 'no',
+      l.unsubscribed ? 'yes' : 'no',
       l.status,
       l.thirdPartySyncStatus,
       l.sourcePageUrl,
       l.message,
+      l.utmSource,
+      l.utmMedium,
+      l.utmCampaign,
       l.createdAt,
     ]),
   );
@@ -114,12 +145,15 @@ r.get('/export.csv', validate('query', leadListQuery), async (c) => {
 
 r.get('/:id', validate('param', idParam), async (c) => {
   const [row] = await db
-    .select({ lead: leads, siteName: sites.name })
+    .select({ lead: leads, siteName: sites.name, unsubscribed: isSuppressed().mapWith(Boolean) })
     .from(leads)
     .innerJoin(sites, eq(sites.id, leads.sourceSiteId))
     .where(eq(leads.id, c.req.valid('param').id));
   if (!row) throw notFound('Lead');
-  return c.json({ success: true, data: { ...row.lead, siteName: row.siteName } });
+  return c.json({
+    success: true,
+    data: { ...withoutToken(row.lead), siteName: row.siteName, unsubscribed: row.unsubscribed },
+  });
 });
 
 // PATCH /admin/leads/:id — { status: NEW | PROCESSED | ARCHIVED }
@@ -130,7 +164,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateLeadSchema), 
     .where(eq(leads.id, c.req.valid('param').id))
     .returning();
   if (!row) throw notFound('Lead');
-  return c.json({ success: true, data: row });
+  return c.json({ success: true, data: withoutToken(row) });
 });
 
 // POST /admin/leads/:id/retry-sync — send a FAILED / SKIPPED (or stuck PENDING) lead to the CRM again.

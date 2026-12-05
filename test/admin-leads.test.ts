@@ -124,7 +124,7 @@ describe('admin leads', () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // UTF-8 BOM, so Excel reads UTF-8 (text() would hide it)
     const lines = new TextDecoder().decode(bytes).split('\r\n');
     expect(lines[0]).toBe(
-      '"id","site","fullName","email","phone","status","sync","sourcePageUrl","message","createdAt"',
+      '"id","site","fullName","email","phone","company","serviceInterest","marketingConsent","unsubscribed","status","sync","sourcePageUrl","message","utmSource","utmMedium","utmCampaign","createdAt"',
     );
     expect(lines).toHaveLength(2); // header + the one portfolio-1 lead
     expect(lines[1]).toContain(`"'=HYPERLINK(""http://evil.example"",""click"")"`);
