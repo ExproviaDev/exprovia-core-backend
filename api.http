@@ -1,0 +1,61 @@
+# Exprovia core API — examples for the frontend team.
+# VS Code "REST Client" extension: click "Send Request" above any request.
+# Local only: the keys below are the dev keys from `pnpm db:seed`, not real ones.
+
+@api = http://localhost:4000/api/v1
+@key = exp_dev_exprovia-main
+@keyP1 = exp_dev_portfolio-1
+
+### Bootstrap — site name, mega menu, homepage sections
+GET {{api}}/public/bootstrap
+x-site-key: {{key}}
+
+### Services mapped to this site
+GET {{api}}/public/services
+x-site-key: {{key}}
+
+### Service detail + this site's city pages
+GET {{api}}/public/services/cloud-architecture
+x-site-key: {{key}}
+
+### City page slugs (generateStaticParams, sitemap)
+GET {{api}}/public/locations
+x-site-key: {{key}}
+
+### City page
+GET {{api}}/public/locations/cloud-architecture-new-york
+x-site-key: {{key}}
+
+### Case studies
+GET {{api}}/public/case-studies
+x-site-key: {{key}}
+
+### Case study detail
+GET {{api}}/public/case-studies/fintech-migration
+x-site-key: {{key}}
+
+### Isolation: portfolio-1 does not show this service → 404
+GET {{api}}/public/services/cloud-architecture
+x-site-key: {{keyP1}}
+
+### No key → 401
+GET {{api}}/public/services
+
+### Lead (Day 6 — works after the leads endpoint is merged)
+POST {{api}}/public/leads
+x-site-key: {{key}}
+Content-Type: application/json
+
+{
+  "fullName": "Jane Doe",
+  "email": "jane@example.com",
+  "phone": "+1234567890",
+  "sourcePageUrl": "https://exprovia.com/services/cloud-architecture",
+  "message": "Looking for system migration support."
+}
+
+### Admin login (seeded local user; the cookie is kept for the next requests)
+POST {{api}}/admin/auth/login
+Content-Type: application/json
+
+{ "email": "admin@exprovia.test", "password": "DevPassword!2026" }

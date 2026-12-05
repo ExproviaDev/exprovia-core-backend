@@ -7,6 +7,7 @@ import { db } from './config/db';
 import { env } from './config/env';
 import { errorHandler } from './lib/errorHandler';
 import adminRoutes from './routes/admin';
+import publicRoutes from './routes/public';
 import type { AppEnv } from './types';
 
 export const app = new Hono<AppEnv>();
@@ -21,7 +22,7 @@ app.get('/health', async (c) => {
 });
 
 app.route('/api/v1/admin', adminRoutes);
-// Day 5  : app.route('/api/v1/public', publicRoutes);
+app.route('/api/v1/public', publicRoutes);
 
 app.notFound((c) =>
   c.json(
