@@ -14,6 +14,7 @@ import caseStudiesRoute from './caseStudies.route';
 import sectionsRoute from './sections.route';
 import revalidationRoute from './revalidation.route';
 import mappingsRoute from './mappings.route';
+import leadsRoute from './leads.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -53,7 +54,7 @@ secured.route('/case-studies', caseStudiesRoute);
 secured.route('/sections', sectionsRoute);
 secured.route('/revalidation', revalidationRoute);
 secured.route('/mappings', mappingsRoute);
-// Day 6: leads
+secured.route('/leads', leadsRoute);
 
 admin.route('/', secured);
 export default admin;
