@@ -260,7 +260,10 @@ describe('campaigns', () => {
         marketingConsent: true,
       })),
     );
-    const { status, body } = await send(id, { filter: { q: `many.${DOMAIN}` } });
+    // the leads page sends all its filters, sync and canEmail included
+    const { status, body } = await send(id, {
+      filter: { q: `many.${DOMAIN}`, syncStatus: 'PENDING', canEmail: 'yes' },
+    });
     expect(status).toBe(201);
     expect(calls.map((c) => c.emails.length)).toEqual([100, 100, 5]);
     expect(new Set(calls.map((c) => c.key)).size).toBe(3);

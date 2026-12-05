@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LEAD_STATUSES, RECIPIENT_STATUSES } from '../db/schema';
+import { LEAD_STATUSES, RECIPIENT_STATUSES, SYNC_STATUSES } from '../db/schema';
 import { paginationQuery, searchQuery } from '../lib/pagination';
 import { PLACEHOLDER_RE, PLACEHOLDERS } from '../services/emailTemplate.service';
 
@@ -43,6 +43,8 @@ export const leadFilterSchema = z
   .object({
     siteId: z.string().uuid().optional(),
     status: z.enum(LEAD_STATUSES).optional(),
+    syncStatus: z.enum(SYNC_STATUSES).optional(),
+    canEmail: z.enum(['yes', 'no']).optional(), // the campaign only takes "yes" people anyway
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
     q: searchQuery,
