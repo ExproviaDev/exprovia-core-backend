@@ -1,0 +1,130 @@
+import { Hono } from 'hono';
+import { asc, count, eq, max, sql } from 'drizzle-orm';
+import { db } from '../../config/db';
+import { serviceCategories, services } from '../../db/schema';
+import { AppError, badRequest, notFound } from '../../lib/errors';
+import { validate } from '../../lib/validate';
+import { requireRole } from '../../middlewares/rbac';
+import { idParam } from '../../validators/common.validator';
+import {
+  createCategorySchema,
+  reorderIdsSchema,
+  updateCategorySchema,
+} from '../../validators/service.validator';
+import { Revalidation } from '../../services/revalidation.service';
+import type { AppEnv } from '../../types';
+
+// The 6 main services. Not mapped to sites: a site shows a category when it shows one of its services.
+const r = new Hono<AppEnv>();
+r.use('*', requireRole('CONTENT_WRITER'));
+
+// LIST: all, in order, with how many services each has (a few rows, no paging)
+r.get('/', async (c) => {
+  const rows = await db
+    .select({
+      id: serviceCategories.id,
+      slug: serviceCategories.slug,
+      name: serviceCategories.name,
+      tagline: serviceCategories.tagline,
+      icon: serviceCategories.icon,
+      accent: serviceCategories.accent,
+      visual: serviceCategories.visual,
+      position: serviceCategories.position,
+      status: serviceCategories.status,
+      updatedAt: serviceCategories.updatedAt,
+      serviceCount: count(services.id),
+    })
+    .from(serviceCategories)
+    .leftJoin(services, eq(services.categoryId, serviceCategories.id))
+    .groupBy(serviceCategories.id)
+    .orderBy(asc(serviceCategories.position), asc(serviceCategories.name));
+  return c.json({ success: true, data: rows });
+});
+
+r.get('/:id', validate('param', idParam), async (c) => {
+  const [row] = await db
+    .select()
+    .from(serviceCategories)
+    .where(eq(serviceCategories.id, c.req.valid('param').id));
+  if (!row) throw notFound('Category');
+  return c.json({ success: true, data: row });
+});
+
+// CREATE: goes to the end of the list. No services yet, so nothing to revalidate.
+r.post('/', validate('json', createCategorySchema), async (c) => {
+  const body = c.req.valid('json');
+  const [last] = await db.select({ v: max(serviceCategories.position) }).from(serviceCategories);
+  const [row] = await db
+    .insert(serviceCategories)
+    .values({ ...body, position: (last?.v ?? -1) + 1 })
+    .returning();
+  return c.json({ success: true, data: row }, 201);
+});
+
+r.patch('/:id', validate('param', idParam), validate('json', updateCategorySchema), async (c) => {
+  const { id } = c.req.valid('param');
+  const [row] = await db
+    .update(serviceCategories)
+    .set(c.req.valid('json'))
+    .where(eq(serviceCategories.id, id))
+    .returning();
+  if (!row) throw notFound('Category');
+  Revalidation.dispatch(await Revalidation.collectCategory(id), 'category.update');
+  return c.json({ success: true, data: row });
+});
+
+// PUT /admin/service-categories/reorder { ids: [...] } — every category, in the new order
+r.put('/reorder', validate('json', reorderIdsSchema), async (c) => {
+  const { ids } = c.req.valid('json');
+  const all = await db.select({ id: serviceCategories.id }).from(serviceCategories);
+  const known = new Set(all.map((a) => a.id));
+  if (ids.length !== all.length || ids.some((id) => !known.has(id)))
+    throw badRequest('Send every category id exactly once — nothing was changed');
+  const values = sql.join(
+    ids.map((id, i) => sql`(${id}::uuid, ${i}::int)`),
+    sql`, `,
+  );
+  await db.execute(sql`
+    UPDATE ${serviceCategories} SET position = v.ord, updated_at = now()
+    FROM (VALUES ${values}) AS v(id, ord)
+    WHERE ${serviceCategories.id} = v.id`);
+  const targets = await Promise.all(ids.map((id) => Revalidation.collectCategory(id)));
+  Revalidation.dispatch(Revalidation.merge(...targets), 'category.reorder');
+  return c.json({ success: true, data: { reordered: ids.length } });
+});
+
+// PUT /admin/service-categories/:id/services/reorder { ids: [...] } — the order of its service cards
+r.put('/:id/services/reorder', validate('param', idParam), validate('json', reorderIdsSchema), async (c) => {
+  const { id } = c.req.valid('param');
+  const { ids } = c.req.valid('json');
+  const mine = await db.select({ id: services.id }).from(services).where(eq(services.categoryId, id));
+  const known = new Set(mine.map((s) => s.id));
+  if (ids.length !== mine.length || ids.some((sid) => !known.has(sid)))
+    throw badRequest('Send every service id of this category exactly once — nothing was changed');
+  const values = sql.join(
+    ids.map((sid, i) => sql`(${sid}::uuid, ${i}::int)`),
+    sql`, `,
+  );
+  await db.execute(sql`
+    UPDATE ${services} SET category_position = v.ord, updated_at = now()
+    FROM (VALUES ${values}) AS v(id, ord)
+    WHERE ${services.id} = v.id AND ${services.categoryId} = ${id}`);
+  Revalidation.dispatch(await Revalidation.collectCategory(id), 'category.services-reorder');
+  return c.json({ success: true, data: { reordered: ids.length } });
+});
+
+// DELETE: only an empty category (move or delete its services first)
+r.delete('/:id', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param');
+  const [used] = await db.select({ n: count() }).from(services).where(eq(services.categoryId, id));
+  if ((used?.n ?? 0) > 0)
+    throw new AppError(409, 'CATEGORY_IN_USE', 'Move or delete the services of this category first');
+  const [row] = await db
+    .delete(serviceCategories)
+    .where(eq(serviceCategories.id, id))
+    .returning({ id: serviceCategories.id });
+  if (!row) throw notFound('Category');
+  return c.json({ success: true, data: { deleted: true } });
+});
+
+export default r;

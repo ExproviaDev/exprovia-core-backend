@@ -36,6 +36,17 @@ export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
       409,
     );
   }
+  // a CHECK constraint (e.g. a link label without its href): the input is wrong, not the server
+  if (code === '23514') {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Some fields do not fit together' },
+        requestId,
+      },
+      400,
+    );
+  }
   if (code === '23503') {
     return c.json(
       {

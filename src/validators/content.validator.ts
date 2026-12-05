@@ -3,20 +3,11 @@ import { seoSchema, slugSchema } from './common.validator';
 import { SECTION_TYPES, caseStudies, locationPages } from '../db/schema';
 import { paginationQuery, searchQuery, sortable } from '../lib/pagination';
 
-/* ---------- Services ---------- */
+// Services: see service.validator.ts (one schema per dashboard tab)
+
 // update schema-তে .default() নেই, আর খালি {} পাঠালে 400
 const atLeastOne = (v: object) => Object.keys(v).length > 0;
 const atLeastOneMsg = 'Provide at least one field to update';
-
-export const createServiceSchema = z.object({
-  slug: slugSchema,
-  title: z.string().trim().min(2).max(255),
-  shortDescription: z.string().trim().min(10).max(500),
-  fullContentHtml: z.string().min(1).max(200_000),
-  iconName: z.string().trim().max(100).nullable().optional(),
-  seoMetadata: seoSchema,
-});
-export const updateServiceSchema = createServiceSchema.partial().refine(atLeastOne, atLeastOneMsg);
 
 /* ---------- Locations ---------- */
 export const createLocationSchema = z.object({

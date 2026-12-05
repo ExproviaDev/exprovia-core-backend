@@ -12,7 +12,7 @@ const TTL = 300;
 
 const r = new Hono<AppEnv>();
 
-// GET /public/services — contract 7.B: only the services mapped to this site, in its order
+// GET /public/services — contract 7.B: only the published services mapped to this site, in its order
 r.get('/', async (c) => {
   const site = c.get('site');
   const data = await cached(siteCacheKey(site.id, 'services'), TTL, () =>
@@ -28,7 +28,7 @@ r.get('/', async (c) => {
       })
       .from(m)
       .innerJoin(services, eq(services.id, m.entityId))
-      .where(and(eq(m.siteId, site.id), eq(m.entityType, 'SERVICE')))
+      .where(and(eq(m.siteId, site.id), eq(m.entityType, 'SERVICE'), eq(services.status, 'published')))
       .orderBy(asc(m.displayOrder), asc(services.title)),
   );
   return c.json({ success: true, data });
@@ -43,7 +43,7 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
       .select({ svc: services, isFeatured: m.isFeatured, displayOrder: m.displayOrder })
       .from(services)
       .innerJoin(m, and(eq(m.entityId, services.id), eq(m.entityType, 'SERVICE'), eq(m.siteId, site.id)))
-      .where(eq(services.slug, slug))
+      .where(and(eq(services.slug, slug), eq(services.status, 'published')))
       .limit(1);
     if (!row) throw notFound('Service');
     const locations = await db

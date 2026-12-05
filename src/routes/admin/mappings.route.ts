@@ -22,16 +22,22 @@ import {
   updateMappingSchema,
 } from '../../validators/mapping.validator';
 import { entityExists } from '../../services/entity.service';
-import { Revalidation, pathsForEntity } from '../../services/revalidation.service';
+import {
+  ALL_TAGS,
+  Revalidation,
+  SERVICE_LIST_TAGS,
+  tagsForEntity,
+} from '../../services/revalidation.service';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
-const LIST_PATH: Record<EntityType, string> = {
-  SERVICE: '/services',
-  LOCATION: '/locations',
-  CASE_STUDY: '/case-studies',
+// the frontend cache tags of each list (its order changed)
+const LIST_TAGS: Record<EntityType, string[]> = {
+  SERVICE: SERVICE_LIST_TAGS,
+  LOCATION: ['locations'],
+  CASE_STUDY: ['case-studies'],
 };
 
 async function assertSite(siteId: string) {
@@ -103,7 +109,7 @@ r.post('/', validate('json', attachSchema), async (c) => {
     })
     .returning();
   Revalidation.dispatch(
-    { siteIds: [body.siteId], paths: await pathsForEntity(body.entityType, body.entityId) },
+    { siteIds: [body.siteId], tags: await tagsForEntity(body.entityType, body.entityId) },
     'mapping.attach',
   );
   return c.json({ success: true, data: row }, 201);
@@ -142,7 +148,7 @@ r.post('/bulk', validate('json', bulkAttachSchema), async (c) => {
       .returning({ id: m.id });
   });
   // many pages at once: refresh the whole site
-  if (inserted.length) Revalidation.dispatch({ siteIds: [siteId], paths: ['*'] }, 'mapping.bulk-attach');
+  if (inserted.length) Revalidation.dispatch({ siteIds: [siteId], tags: ALL_TAGS }, 'mapping.bulk-attach');
   return c.json(
     {
       success: true,
@@ -180,7 +186,7 @@ r.put('/reorder', validate('json', reorderSchema), async (c) => {
     FROM (VALUES ${values}) AS v(entity_id, ord)
     WHERE ${m.siteId} = ${siteId} AND ${m.entityType} = ${entityType} AND ${m.entityId} = v.entity_id`);
 
-  Revalidation.dispatch({ siteIds: [siteId], paths: ['/', LIST_PATH[entityType]] }, 'mapping.reorder');
+  Revalidation.dispatch({ siteIds: [siteId], tags: LIST_TAGS[entityType] }, 'mapping.reorder');
   return c.json({ success: true, data: { reordered: entityIds.length } });
 });
 
@@ -193,7 +199,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateMappingSchema
     .returning();
   if (!row) throw notFound('Mapping');
   Revalidation.dispatch(
-    { siteIds: [row.siteId], paths: await pathsForEntity(row.entityType, row.entityId) },
+    { siteIds: [row.siteId], tags: await tagsForEntity(row.entityType, row.entityId) },
     'mapping.update',
   );
   return c.json({ success: true, data: row });
@@ -207,7 +213,7 @@ r.delete('/:id', validate('param', idParam), async (c) => {
     .returning();
   if (!row) throw notFound('Mapping');
   Revalidation.dispatch(
-    { siteIds: [row.siteId], paths: await pathsForEntity(row.entityType, row.entityId) },
+    { siteIds: [row.siteId], tags: await tagsForEntity(row.entityType, row.entityId) },
     'mapping.detach',
   );
   return c.json({ success: true, data: { deleted: true } });

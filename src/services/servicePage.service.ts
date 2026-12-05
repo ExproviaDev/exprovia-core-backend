@@ -1,0 +1,260 @@
+import { eq } from 'drizzle-orm';
+import { db } from '../config/db';
+import { services, type SectionKey } from '../db/schema';
+
+/*
+ * Joins a service's tables into the shape of the website's servicePage.schema.ts.
+ * Rules (the same as the website's parser, so nothing it would drop is sent):
+ *   - an optional value that is empty (null, [] ) is left out
+ *   - a section that is turned off, has no heading or has no items is left out
+ *   - "after: trust" and "background: plain" are the website's defaults, so they are left out too
+ */
+
+/** One SQL query: the service and every list, each in its saved order */
+export function loadService(id: string) {
+  return db.query.services.findFirst({
+    where: eq(services.id, id),
+    with: {
+      sections: true,
+      facts: { orderBy: (t, { asc }) => asc(t.position) },
+      problems: { orderBy: (t, { asc }) => asc(t.position) },
+      cards: { orderBy: (t, { asc }) => asc(t.position) },
+      stages: { orderBy: (t, { asc }) => asc(t.position) },
+      integrationGroups: {
+        orderBy: (t, { asc }) => asc(t.position),
+        with: { items: { orderBy: (t, { asc }) => asc(t.position) } },
+      },
+      processSteps: { orderBy: (t, { asc }) => asc(t.position) },
+      plans: { orderBy: (t, { asc }) => asc(t.position) },
+      faqs: { orderBy: (t, { asc }) => asc(t.position) },
+      chatScenarios: {
+        orderBy: (t, { asc }) => asc(t.position),
+        with: { messages: { orderBy: (t, { asc }) => asc(t.position) } },
+      },
+      extraSections: {
+        orderBy: (t, { asc }) => asc(t.position),
+        with: { items: { orderBy: (t, { asc }) => asc(t.position) } },
+      },
+    },
+  });
+}
+export type FullService = NonNullable<Awaited<ReturnType<typeof loadService>>>;
+
+const u = <T>(v: T | null | undefined) => v ?? undefined;
+const list = <T>(v: T[]) => (v.length ? v : undefined);
+const link = (label: string | null, href: string | null) => (label && href ? { label, href } : undefined);
+
+/** One extra section as the website gets it (the fields depend on its type) */
+type ExtraOut = { id: string; type: string; heading: string; [field: string]: unknown };
+
+export function buildServicePage(s: FullService) {
+  const rows = new Map(s.sections.map((r) => [r.sectionKey, r]));
+  /** The heading block of a section, or undefined when it is off or has no heading */
+  const head = (key: SectionKey, needsHeading = true) => {
+    const r = rows.get(key);
+    if (r && !r.enabled) return undefined;
+    if (needsHeading && !r?.heading) return undefined;
+    return {
+      row: r,
+      block: {
+        eyebrow: u(r?.eyebrow),
+        heading: u(r?.heading),
+        intro: u(r?.intro),
+        navLabel: u(r?.navLabel),
+      },
+    };
+  };
+  /** A section with its main list, or undefined when the list is empty */
+  const section = <T extends object>(
+    key: SectionKey,
+    count: number,
+    body: (h: NonNullable<ReturnType<typeof head>>) => T,
+  ) => {
+    const h = head(key, key !== 'faq');
+    return h && count > 0 ? { ...h.block, ...body(h) } : undefined;
+  };
+  const cards = (key: 'use_cases' | 'features' | 'trust') => s.cards.filter((c) => c.section === key);
+  const iconCards = (key: 'features' | 'trust') =>
+    cards(key).map((c) => ({ icon: c.icon, title: c.title, description: c.description }));
+  const useCases = cards('use_cases');
+  const features = cards('features');
+  const trust = cards('trust');
+
+  return {
+    slug: s.slug,
+    name: s.title,
+    title: s.metaTitle,
+    description: s.metaDescription,
+    cta: { label: s.ctaLabel, href: s.ctaHref },
+
+    hero: {
+      eyebrow: u(s.heroEyebrow),
+      heading: s.heroHeading,
+      intro: s.heroIntro,
+      primary: link(s.heroPrimaryLabel, s.heroPrimaryHref),
+      secondary: link(s.heroSecondaryLabel, s.heroSecondaryHref),
+      highlights: list(s.heroHighlights),
+    },
+    facts: list(s.facts.map((f) => ({ value: f.value, label: f.label }))),
+
+    problems: section('problems', s.problems.length, ({ row }) => ({
+      labels:
+        row?.labelBefore && row.labelAfter ? { before: row.labelBefore, after: row.labelAfter } : undefined,
+      items: s.problems.map((p) => ({ before: p.beforeText, after: p.afterText })),
+    })),
+    useCases: section('use_cases', useCases.length, () => ({
+      items: useCases.map((c) => ({
+        icon: c.icon,
+        title: c.title,
+        description: c.description,
+        examples: list(c.examples),
+      })),
+    })),
+    features: section('features', features.length, () => ({ items: iconCards('features') })),
+    architecture: section('architecture', s.stages.length, ({ row }) => ({
+      stages: s.stages.map((st) => ({ label: st.label, title: st.title, items: list(st.items) })),
+      note: u(row?.note),
+    })),
+    integrations: section('integrations', s.integrationGroups.length, ({ row }) => ({
+      groups: s.integrationGroups.map((g) => ({
+        title: g.title,
+        icon: g.icon,
+        description: u(g.description),
+        items: list(g.items.map((i) => ({ name: i.name, logo: u(i.logo), icon: u(i.icon) }))),
+      })),
+      note: u(row?.note),
+      custom:
+        row?.customHeading && row.customLinkLabel && row.customLinkHref
+          ? {
+              heading: row.customHeading,
+              description: u(row.customDescription),
+              link: { label: row.customLinkLabel, href: row.customLinkHref },
+            }
+          : undefined,
+    })),
+    process: section('process', s.processSteps.length, () => ({
+      steps: s.processSteps.map((p) => ({
+        title: p.title,
+        icon: p.icon,
+        timing: p.timing,
+        weeks:
+          p.weekStart != null && p.weekEnd != null
+            ? ([p.weekStart, p.weekEnd] as [number, number])
+            : undefined,
+        description: p.description,
+        deliverables: list(p.deliverables),
+      })),
+    })),
+    engagements: section('engagements', s.plans.length, ({ row }) => ({
+      plans: s.plans.map((p) => ({
+        name: p.name,
+        badge: u(p.badge),
+        price: p.price,
+        timing: u(p.timing),
+        description: u(p.description),
+        includes: list(p.includes),
+        cta: link(p.ctaLabel, p.ctaHref),
+        featured: p.featured || undefined,
+      })),
+      note: u(row?.note),
+    })),
+    trust: section('trust', trust.length, () => ({ items: iconCards('trust') })),
+    proof:
+      s.proofEnabled && s.proofHeading && s.proofDescription && s.proofLinkLabel && s.proofLinkHref
+        ? {
+            eyebrow: u(s.proofEyebrow),
+            heading: s.proofHeading,
+            description: s.proofDescription,
+            points: list(s.proofPoints),
+            link: { label: s.proofLinkLabel, href: s.proofLinkHref },
+          }
+        : undefined,
+    faq: section('faq', s.faqs.length, () => ({
+      items: s.faqs.map((f) => ({ question: f.question, answer: f.answer })),
+    })),
+    extraSections: list(
+      s.extraSections.flatMap((x): ExtraOut[] => {
+        // a cta panel may have no chips; every other block needs items
+        if (x.type !== 'cta' && !x.items.length) return [];
+        const base = {
+          id: x.anchorId,
+          type: x.type,
+          after: x.afterSection === 'trust' ? undefined : x.afterSection,
+          background: x.background === 'plain' ? undefined : x.background,
+          eyebrow: u(x.eyebrow),
+          heading: x.heading,
+          intro: u(x.intro),
+          navLabel: u(x.navLabel),
+        };
+        switch (x.type) {
+          case 'cards':
+            return [
+              {
+                ...base,
+                items: x.items.map((i) => ({
+                  icon: u(i.icon),
+                  title: i.title ?? '',
+                  description: i.description ?? '',
+                  tags: list(i.tags),
+                })),
+              },
+            ];
+          case 'stats':
+            return [{ ...base, items: x.items.map((i) => ({ value: i.value ?? '', label: i.label ?? '' })) }];
+          case 'comparison':
+            return [
+              {
+                ...base,
+                labels:
+                  x.labelBefore && x.labelAfter ? { before: x.labelBefore, after: x.labelAfter } : undefined,
+                items: x.items.map((i) => ({ before: i.beforeText ?? '', after: i.afterText ?? '' })),
+              },
+            ];
+          case 'cta': {
+            const l = link(x.linkLabel, x.linkHref);
+            return l ? [{ ...base, items: list(x.items.map((i) => i.text ?? '')), link: l }] : [];
+          }
+          default: // checklist, text
+            return [{ ...base, items: x.items.map((i) => i.text ?? '') }];
+        }
+      }),
+    ),
+    chatScenarios: list(
+      s.chatScenarios
+        .filter((sc) => sc.messages.length > 0)
+        .map((sc) => ({
+          id: sc.code,
+          label: sc.label,
+          messages: sc.messages.map((m) => ({
+            from: m.sender,
+            text: m.text,
+            chips: list(m.chips),
+            card:
+              m.cardLabel && m.cardTitle && m.cardMeta
+                ? { label: m.cardLabel, title: m.cardTitle, meta: m.cardMeta }
+                : undefined,
+          })),
+          outcome: sc.outcome,
+        })),
+    ),
+  };
+}
+export type ServicePage = ReturnType<typeof buildServicePage>;
+
+/** The built-in sections a page can show; publishing a page needs at least one of them */
+const CONTENT_SECTIONS = [
+  'problems',
+  'useCases',
+  'features',
+  'architecture',
+  'integrations',
+  'process',
+  'engagements',
+  'trust',
+  'faq',
+] as const;
+export const hasSectionContent = (p: ServicePage) =>
+  CONTENT_SECTIONS.some((k) => p[k] !== undefined) || (p.extraSections?.length ?? 0) > 0;
+
+/** JSON without the undefined keys (what the website receives) */
+export const toJson = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
