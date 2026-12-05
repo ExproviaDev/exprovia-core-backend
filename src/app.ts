@@ -9,6 +9,7 @@ import { errorHandler } from './lib/errorHandler';
 import adminRoutes from './routes/admin';
 import publicRoutes from './routes/public';
 import unsubscribeRoute from './routes/email/unsubscribe.route';
+import resendWebhookRoute from './routes/email/resendWebhook.route';
 import type { AppEnv } from './types';
 
 export const app = new Hono<AppEnv>();
@@ -26,6 +27,7 @@ app.route('/api/v1/admin', adminRoutes);
 app.route('/api/v1/public', publicRoutes);
 // no site key: people open these from an email
 app.route('/api/v1/email/unsubscribe', unsubscribeRoute);
+app.route('/api/v1/email/resend-webhook', resendWebhookRoute);
 
 app.notFound((c) =>
   c.json(

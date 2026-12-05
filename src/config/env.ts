@@ -19,6 +19,11 @@ const EnvSchema = z.object({
   CRM_WEBHOOK_URL: z.string().optional(),
   // where this API is reachable from the internet: unsubscribe links point here
   PUBLIC_API_URL: z.string().url().optional(),
+  // promotional email: sending stays off until RESEND_API_KEY and MARKETING_FROM are both set
+  MARKETING_FROM: z.string().optional(),
+  MARKETING_REPLY_TO: z.string().optional(),
+  // Resend → Webhooks: without it, delivered / bounced / complained are not recorded
+  RESEND_WEBHOOK_SECRET: z.string().optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

@@ -1,17 +1,17 @@
 import { Hono } from 'hono';
-import { and, asc, count, desc, eq, gte, ilike, inArray, lte, not, or, type SQL } from 'drizzle-orm';
-import type { z } from 'zod';
+import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { leads, sites } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { offsetOf, pageMeta } from '../../lib/pagination';
 import { toCsv } from '../../lib/csv';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { leadListQuery, leadSort, updateLeadSchema } from '../../validators/lead.validator';
 import { LeadDispatcher } from '../../services/leadDispatcher.service';
-import { canEmail, isSuppressed } from '../../services/suppression.service';
+import { isSuppressed } from '../../services/suppression.service';
+import { leadFilters as filters } from '../../services/leadFilters';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
@@ -19,19 +19,6 @@ const r = new Hono<AppEnv>();
 // the unsubscribe token is a secret of the lead's own link: the admin never needs it
 const withoutToken = <T extends { unsubscribeToken: string }>({ unsubscribeToken: _t, ...rest }: T) => rest;
 r.use('*', requireRole('LEAD_MANAGER'));
-
-function filters(q: z.infer<typeof leadListQuery>) {
-  const conds: SQL[] = [];
-  if (q.siteId) conds.push(eq(leads.sourceSiteId, q.siteId));
-  if (q.status) conds.push(eq(leads.status, q.status));
-  if (q.canEmail === 'yes') conds.push(canEmail());
-  if (q.canEmail === 'no') conds.push(not(canEmail()));
-  if (q.syncStatus) conds.push(eq(leads.thirdPartySyncStatus, q.syncStatus));
-  if (q.from) conds.push(gte(leads.createdAt, q.from));
-  if (q.to) conds.push(lte(leads.createdAt, q.to));
-  if (q.q) conds.push(or(ilike(leads.fullName, likePattern(q.q)), ilike(leads.email, likePattern(q.q)))!);
-  return conds.length ? and(...conds) : undefined;
-}
 
 const listCols = {
   id: leads.id,
