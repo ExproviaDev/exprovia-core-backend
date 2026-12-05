@@ -189,3 +189,124 @@ describe('cache', () => {
     expect((await body('/services/ai-automation', KEY_MAIN)).data.title).toBe(ai.title);
   });
 });
+
+const caseStudyItem = z
+  .object({
+    id: z.string().uuid(),
+    slug: z.string(),
+    clientName: z.string(),
+    title: z.string(),
+    summary: z.string(),
+    metrics: z.array(z.object({ label: z.string(), value: z.string() }).strict()),
+  })
+  .strict();
+
+const caseStudyDetail = caseStudyItem
+  .extend({
+    fullContentHtml: z.string(),
+    coverImage: z.string().nullable(),
+    seoMetadata: z.object({ metaTitle: z.string(), metaDescription: z.string() }).passthrough().nullable(),
+  })
+  .strict();
+
+const locationItem = z
+  .object({
+    fullSlug: z.string(),
+    cityName: z.string(),
+    countryCode: z.string(),
+    serviceSlug: z.string(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+const locationDetail = z
+  .object({
+    fullSlug: z.string(),
+    cityName: z.string(),
+    countryCode: z.string(),
+    localizedTitle: z.string(),
+    localizedContentHtml: z.string(),
+    seoMetadata: z.object({ metaTitle: z.string(), metaDescription: z.string() }).passthrough(),
+    schemaJson: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+
+const issues = (schema: z.ZodType, data: unknown) => schema.safeParse(data).error?.issues ?? [];
+
+describe('contracts: locations and case studies', () => {
+  it('locations list (slugs for static params and the sitemap)', async () => {
+    const res = await body('/locations', KEY_MAIN);
+    expect(issues(z.array(locationItem), res.data)).toEqual([]);
+    expect(res.data).toHaveLength(6);
+  });
+
+  it('location detail, with SEO built from the service when it has none', async () => {
+    const res = await body('/locations/cloud-architecture-new-york', KEY_MAIN);
+    expect(issues(locationDetail, res.data)).toEqual([]);
+    expect(res.data.seoMetadata.metaTitle).toBe(
+      'Cloud Architecture & DevOps Services in New York | Exprovia',
+    );
+    expect(res.data.schemaJson).toMatchObject({ '@type': 'Service', areaServed: 'New York' });
+  });
+
+  it('case studies list and detail', async () => {
+    const list = await body('/case-studies', KEY_MAIN);
+    expect(issues(z.array(caseStudyItem), list.data)).toEqual([]);
+    expect(list.data).toHaveLength(2);
+    const detail = await body('/case-studies/fintech-migration', KEY_MAIN);
+    expect(issues(caseStudyDetail, detail.data)).toEqual([]);
+    expect(detail.data.metrics).toEqual([{ label: 'Latency Reduction', value: '45ms' }]);
+  });
+
+  it('unknown slug → 404', async () => {
+    expect((await publicGet('/locations/nowhere-city', KEY_MAIN)).status).toBe(404);
+    expect((await publicGet('/case-studies/no-such-case', KEY_MAIN)).status).toBe(404);
+  });
+});
+
+describe('tenant isolation: locations and case studies', () => {
+  it('portfolio-1 cannot open a location mapped only to main', async () => {
+    expect((await publicGet('/locations/cloud-architecture-new-york', KEY_P1)).status).toBe(404);
+  });
+
+  it('portfolio-1 lists no city pages', async () => {
+    expect((await body('/locations', KEY_P1)).data).toEqual([]);
+  });
+
+  it('portfolio-1 sees only its one case study, and cannot open the other', async () => {
+    const res = await body('/case-studies', KEY_P1);
+    expect(res.data).toHaveLength(1);
+    const other = res.data[0].slug === 'fintech-migration' ? 'retail-platform' : 'fintech-migration';
+    expect((await publicGet(`/case-studies/${res.data[0].slug}`, KEY_P1)).status).toBe(200);
+    expect((await publicGet(`/case-studies/${other}`, KEY_P1)).status).toBe(404);
+  });
+
+  it('a site with no mappings gets empty lists, not someone else’s', async () => {
+    const KEY_P2 = 'exp_dev_portfolio-2';
+    for (const path of ['/services', '/locations', '/case-studies'])
+      expect((await body(path, KEY_P2)).data).toEqual([]);
+  });
+});
+
+describe('cache: detach', () => {
+  it('detaching a case study removes it from that site at once', async () => {
+    const writer = await loginAs('writer@exprovia.test');
+    const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'portfolio-1'));
+    const before = await body('/case-studies', KEY_P1); // now cached
+    const list = await (
+      await adminReq(writer, 'GET', `/mappings?siteId=${site!.id}&entityType=CASE_STUDY`)
+    ).json();
+    const mapping = list.data[0];
+    await adminReq(writer, 'DELETE', `/mappings/${mapping.id}`);
+    expect((await body('/case-studies', KEY_P1)).data).toEqual([]);
+    expect((await publicGet(`/case-studies/${before.data[0].slug}`, KEY_P1)).status).toBe(404);
+    // put it back
+    await adminReq(writer, 'POST', '/mappings', {
+      siteId: site!.id,
+      entityType: 'CASE_STUDY',
+      entityId: mapping.entityId,
+      displayOrder: mapping.displayOrder,
+    });
+    expect((await body('/case-studies', KEY_P1)).data).toHaveLength(1);
+  });
+});
