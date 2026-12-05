@@ -95,12 +95,16 @@ r.patch('/:id', validate('param', idParam), validate('json', updateServiceSchema
 // DELETE — service + তার location page + সবার mapping
 r.delete('/:id', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
-  const target = await Revalidation.collect('SERVICE', id); // delete-এর আগে!
+  // collect before deleting: its city pages go too, so the sites that showed them must refresh as well
+  const locs = await db
+    .select({ id: locationPages.id })
+    .from(locationPages)
+    .where(eq(locationPages.serviceId, id));
+  const target = Revalidation.merge(
+    await Revalidation.collect('SERVICE', id),
+    ...(await Promise.all(locs.map((l) => Revalidation.collect('LOCATION', l.id)))),
+  );
   const deleted = await db.transaction(async (tx) => {
-    const locs = await tx
-      .select({ id: locationPages.id })
-      .from(locationPages)
-      .where(eq(locationPages.serviceId, id));
     await deleteMappings(
       tx,
       'LOCATION',
