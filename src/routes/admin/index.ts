@@ -8,6 +8,14 @@ import type { AppEnv } from '../../types';
 import authRoute from './auth.route';
 import sitesRoute from './sites.route';
 import usersRoute from './users.route';
+import servicesRoute from './services.route';
+import serviceCategoriesRoute from './serviceCategories.route';
+import locationsRoute from './locations.route';
+import caseStudiesRoute from './caseStudies.route';
+import sectionsRoute from './sections.route';
+import revalidationRoute from './revalidation.route';
+import mappingsRoute from './mappings.route';
+import leadsRoute from './leads.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -41,9 +49,14 @@ const secured = new Hono<AppEnv>();
 secured.use('*', adminAuth);
 secured.route('/sites', sitesRoute);
 secured.route('/users', usersRoute);
-// Day 3: services, locations, case-studies, sections
-// Day 4: mappings, revalidation
-// Day 6: leads
+secured.route('/services', servicesRoute);
+secured.route('/service-categories', serviceCategoriesRoute);
+secured.route('/locations', locationsRoute);
+secured.route('/case-studies', caseStudiesRoute);
+secured.route('/sections', sectionsRoute);
+secured.route('/revalidation', revalidationRoute);
+secured.route('/mappings', mappingsRoute);
+secured.route('/leads', leadsRoute);
 
 admin.route('/', secured);
 export default admin;

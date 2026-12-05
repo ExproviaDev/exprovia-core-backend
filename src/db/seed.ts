@@ -7,6 +7,7 @@ import {
   sites,
   users,
   services,
+  serviceCategories,
   locationPages,
   caseStudies,
   contentSiteMappings,
@@ -24,12 +25,6 @@ const SITE_DEFS = [
   { slug: 'portfolio-4', name: 'Portfolio Four', port: 3005 },
   { slug: 'portfolio-5', name: 'Portfolio Five', port: 3006 },
 ];
-
-const seo = (title: string) => ({
-  metaTitle: `${title} | Exprovia`,
-  metaDescription: `${title} services by Exprovia.`,
-  keywords: [title.toLowerCase()],
-});
 
 export async function seed() {
   if (process.env.NODE_ENV === 'production') throw new Error('Do not run seed in production');
@@ -66,20 +61,36 @@ export async function seed() {
     ])
     .onConflictDoNothing();
 
-  // 3. Services
+  // 3. Services — the 6 categories come from migration 0002; each service sits in one
+  const cats = new Map((await db.select().from(serviceCategories)).map((c) => [c.slug, c]));
   const svcDefs = [
-    { slug: 'custom-software', title: 'Custom Software', iconName: 'code' },
-    { slug: 'cloud-architecture', title: 'Cloud Architecture & DevOps', iconName: 'server' },
-    { slug: 'ai-automation', title: 'AI Automation', iconName: 'sparkles' },
-  ];
+    { slug: 'custom-software', title: 'Custom Software', iconName: 'code', category: 'ai-web-product' },
+    {
+      slug: 'cloud-architecture',
+      title: 'Cloud Architecture & DevOps',
+      iconName: 'database',
+      category: 'ai-integration-data',
+    },
+    { slug: 'ai-automation', title: 'AI Automation', iconName: 'spark', category: 'ai-agents' },
+  ] as const;
   await db
     .insert(services)
     .values(
-      svcDefs.map((s) => ({
+      svcDefs.map(({ category, ...s }, i) => ({
         ...s,
         shortDescription: `${s.title} for growing teams.`,
-        fullContentHtml: `<p>${s.title} — full description.</p>`,
-        seoMetadata: seo(s.title),
+        categoryId: cats.get(category)!.id,
+        categoryPosition: i,
+        cardPoints: ['Fixed scope', 'Weekly demos', 'You own the code'],
+        status: 'published' as const,
+        publishedAt: new Date(),
+        metaTitle: `${s.title} | Exprovia`,
+        metaDescription: `${s.title} services by Exprovia.`,
+        keywords: [s.title.toLowerCase()],
+        ctaLabel: 'Book a free consultation',
+        ctaHref: '/#contact',
+        heroHeading: s.title,
+        heroIntro: `${s.title} for growing teams.`,
       })),
     )
     .onConflictDoNothing();
