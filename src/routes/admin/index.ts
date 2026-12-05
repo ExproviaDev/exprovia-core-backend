@@ -13,6 +13,7 @@ import locationsRoute from './locations.route';
 import caseStudiesRoute from './caseStudies.route';
 import sectionsRoute from './sections.route';
 import revalidationRoute from './revalidation.route';
+import mappingsRoute from './mappings.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -51,7 +52,7 @@ secured.route('/locations', locationsRoute);
 secured.route('/case-studies', caseStudiesRoute);
 secured.route('/sections', sectionsRoute);
 secured.route('/revalidation', revalidationRoute);
-// Day 4: mappings
+secured.route('/mappings', mappingsRoute);
 // Day 6: leads
 
 admin.route('/', secured);
