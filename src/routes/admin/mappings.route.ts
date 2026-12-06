@@ -26,6 +26,7 @@ import { entityExists } from '../../services/entity.service';
 import {
   ALL_TAGS,
   Revalidation,
+  type RevalTarget,
   SERVICE_LIST_TAGS,
   tagsForEntity,
 } from '../../services/revalidation.service';
@@ -41,6 +42,19 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   CASE_STUDY: ['case-studies'],
   SERVICE_CATEGORY: SERVICE_LIST_TAGS,
 };
+
+/**
+ * What to refresh when one mapping changes. A main service row also changes the other websites
+ * (it limits the main service to its websites), so every site that shows its services refreshes.
+ */
+async function targetFor(type: EntityType, entityId: string, siteId: string): Promise<RevalTarget> {
+  if (type === 'SERVICE_CATEGORY')
+    return Revalidation.merge(await Revalidation.collectCategory(entityId), {
+      siteIds: [siteId],
+      tags: SERVICE_LIST_TAGS,
+    });
+  return { siteIds: [siteId], tags: await tagsForEntity(type, entityId) };
+}
 
 async function assertSite(siteId: string) {
   const [s] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
@@ -133,10 +147,7 @@ r.post('/', validate('json', attachSchema), async (c) => {
       },
     })
     .returning();
-  Revalidation.dispatch(
-    { siteIds: [body.siteId], tags: await tagsForEntity(body.entityType, body.entityId) },
-    'mapping.attach',
-  );
+  Revalidation.dispatch(await targetFor(body.entityType, body.entityId, body.siteId), 'mapping.attach');
   return c.json({ success: true, data: row }, 201);
 });
 
@@ -170,10 +181,19 @@ r.post('/bulk', validate('json', bulkAttachSchema), async (c) => {
       .insert(m)
       .values(fresh.map((entityId, i) => ({ siteId, entityType, entityId, displayOrder: start + i })))
       .onConflictDoNothing() // a parallel request attached it meanwhile
-      .returning({ id: m.id });
+      .returning({ id: m.id, entityId: m.entityId });
   });
   // many pages at once: refresh the whole site
-  if (inserted.length) Revalidation.dispatch({ siteIds: [siteId], tags: ALL_TAGS }, 'mapping.bulk-attach');
+  if (inserted.length)
+    Revalidation.dispatch(
+      Revalidation.merge(
+        { siteIds: [siteId], tags: ALL_TAGS },
+        ...(entityType === 'SERVICE_CATEGORY'
+          ? await Promise.all(inserted.map((row) => Revalidation.collectCategory(row.entityId)))
+          : []),
+      ),
+      'mapping.bulk-attach',
+    );
   return c.json(
     {
       success: true,
@@ -223,10 +243,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateMappingSchema
     .where(eq(m.id, c.req.valid('param').id))
     .returning();
   if (!row) throw notFound('Mapping');
-  Revalidation.dispatch(
-    { siteIds: [row.siteId], tags: await tagsForEntity(row.entityType, row.entityId) },
-    'mapping.update',
-  );
+  Revalidation.dispatch(await targetFor(row.entityType, row.entityId, row.siteId), 'mapping.update');
   return c.json({ success: true, data: row });
 });
 
@@ -237,10 +254,7 @@ r.delete('/:id', validate('param', idParam), async (c) => {
     .where(eq(m.id, c.req.valid('param').id))
     .returning();
   if (!row) throw notFound('Mapping');
-  Revalidation.dispatch(
-    { siteIds: [row.siteId], tags: await tagsForEntity(row.entityType, row.entityId) },
-    'mapping.detach',
-  );
+  Revalidation.dispatch(await targetFor(row.entityType, row.entityId, row.siteId), 'mapping.detach');
   return c.json({ success: true, data: { deleted: true } });
 });
 

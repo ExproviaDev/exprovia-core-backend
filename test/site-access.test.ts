@@ -96,6 +96,26 @@ describe('which websites show a main service and its services', () => {
     expect((await publicGet('/services/custom-software', KEY_P1)).status).toBe(200);
   });
 
+  it('the Mappings page does the same, and the other websites refresh too', async () => {
+    expect(slugs((await body('/service-categories', KEY_P1)).data)).toEqual(['ai-web-product']); // cached
+    const add = await adminReq(writer, 'POST', '/mappings/bulk', {
+      siteId: mainId,
+      entityType: 'SERVICE_CATEGORY',
+      entityIds: [webId],
+    });
+    expect(add.status).toBe(201);
+    expect((await body('/service-categories', KEY_P1)).data).toEqual([]);
+    expect((await publicGet('/services/custom-software', KEY_P1)).status).toBe(403);
+
+    const list = await (
+      await adminReq(writer, 'GET', `/mappings?siteId=${mainId}&entityType=SERVICE_CATEGORY`)
+    ).json();
+    expect(list.data.map((r: { entity: { slug: string } }) => r.entity.slug)).toEqual(['ai-web-product']);
+    expect((await adminReq(writer, 'DELETE', `/mappings/${list.data[0].id}`)).status).toBe(200);
+    // no website left: every website again
+    expect(slugs((await body('/service-categories', KEY_P1)).data)).toEqual(['ai-web-product']);
+  });
+
   it('unknown slug stays 404, unknown site 400, a lead manager 403', async () => {
     expect((await publicGet('/services/no-such-service', KEY_P1)).status).toBe(404);
     expect((await publicGet('/service-categories/no-such-thing', KEY_P1)).status).toBe(404);
