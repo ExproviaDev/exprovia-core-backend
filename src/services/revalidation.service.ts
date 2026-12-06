@@ -52,6 +52,7 @@ export async function tagsForEntity(type: EntityType, id: string): Promise<strin
     const [s] = await db.select({ slug: services.slug }).from(services).where(eq(services.id, id));
     return s ? serviceTags(s.slug) : SERVICE_LIST_TAGS;
   }
+  if (type === 'SERVICE_CATEGORY') return (await Revalidation.collectCategory(id)).tags;
   if (type === 'LOCATION') {
     const [l] = await db
       .select({ slug: locationPages.fullSlug })
@@ -115,14 +116,17 @@ export const Revalidation = {
     return { siteIds: rows.map((r) => r.siteId), tags };
   },
 
-  /** A category is not mapped itself: the sites that show any of its services must refresh their lists */
+  /** The sites that show any of the category's services must refresh their lists and those service pages */
   async collectCategory(categoryId: string): Promise<RevalTarget> {
     const rows = await db
-      .selectDistinct({ siteId: contentSiteMappings.siteId })
+      .selectDistinct({ siteId: contentSiteMappings.siteId, slug: services.slug })
       .from(contentSiteMappings)
       .innerJoin(services, eq(services.id, contentSiteMappings.entityId))
       .where(and(eq(contentSiteMappings.entityType, 'SERVICE'), eq(services.categoryId, categoryId)));
-    return { siteIds: rows.map((r) => r.siteId), tags: SERVICE_LIST_TAGS };
+    return {
+      siteIds: [...new Set(rows.map((r) => r.siteId))],
+      tags: [...SERVICE_LIST_TAGS, ...new Set(rows.map((r) => `service-page:${r.slug}`))],
+    };
   },
 
   merge(...targets: RevalTarget[]): RevalTarget {

@@ -1,6 +1,13 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../config/db';
-import { caseStudies, contentSiteMappings, locationPages, services, type EntityType } from '../db/schema';
+import {
+  caseStudies,
+  contentSiteMappings,
+  locationPages,
+  serviceCategories,
+  services,
+  type EntityType,
+} from '../db/schema';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -17,6 +24,16 @@ export async function entityExists(type: EntityType, id: string): Promise<boolea
             .select({ id: locationPages.id })
             .from(locationPages)
             .where(eq(locationPages.id, id))
+            .limit(1)
+        ).length > 0
+      );
+    case 'SERVICE_CATEGORY':
+      return (
+        (
+          await db
+            .select({ id: serviceCategories.id })
+            .from(serviceCategories)
+            .where(eq(serviceCategories.id, id))
             .limit(1)
         ).length > 0
       );

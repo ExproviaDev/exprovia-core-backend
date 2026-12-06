@@ -5,6 +5,7 @@ import {
   caseStudies,
   contentSiteMappings as m,
   locationPages,
+  serviceCategories,
   services,
   sites,
   type EntityType,
@@ -38,6 +39,7 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   SERVICE: SERVICE_LIST_TAGS,
   LOCATION: ['locations'],
   CASE_STUDY: ['case-studies'],
+  SERVICE_CATEGORY: SERVICE_LIST_TAGS,
 };
 
 async function assertSite(siteId: string) {
@@ -47,7 +49,14 @@ async function assertSite(siteId: string) {
 
 /** Which of these ids exist as content of this type */
 async function existingIds(type: EntityType, ids: string[]) {
-  const table = type === 'SERVICE' ? services : type === 'LOCATION' ? locationPages : caseStudies;
+  const table =
+    type === 'SERVICE'
+      ? services
+      : type === 'LOCATION'
+        ? locationPages
+        : type === 'SERVICE_CATEGORY'
+          ? serviceCategories
+          : caseStudies;
   const rows = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids));
   return new Set(rows.map((row) => row.id));
 }
@@ -67,11 +76,17 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         locationSlug: locationPages.fullSlug,
         caseStudyTitle: caseStudies.title,
         caseStudySlug: caseStudies.slug,
+        categoryName: serviceCategories.name,
+        categorySlug: serviceCategories.slug,
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
       .leftJoin(locationPages, and(eq(m.entityType, 'LOCATION'), eq(locationPages.id, m.entityId)))
       .leftJoin(caseStudies, and(eq(m.entityType, 'CASE_STUDY'), eq(caseStudies.id, m.entityId)))
+      .leftJoin(
+        serviceCategories,
+        and(eq(m.entityType, 'SERVICE_CATEGORY'), eq(serviceCategories.id, m.entityId)),
+      )
       .where(where)
       .orderBy(asc(m.entityType), asc(m.displayOrder), asc(m.id))
       .limit(limit)
@@ -79,11 +94,21 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
     db.select({ total: count() }).from(m).where(where),
   ]);
   const data = rows.map(
-    ({ serviceTitle, serviceSlug, locationTitle, locationSlug, caseStudyTitle, caseStudySlug, ...row }) => ({
+    ({
+      serviceTitle,
+      serviceSlug,
+      locationTitle,
+      locationSlug,
+      caseStudyTitle,
+      caseStudySlug,
+      categoryName,
+      categorySlug,
+      ...row
+    }) => ({
       ...row,
       entity: {
-        title: serviceTitle ?? locationTitle ?? caseStudyTitle,
-        slug: serviceSlug ?? locationSlug ?? caseStudySlug,
+        title: serviceTitle ?? locationTitle ?? caseStudyTitle ?? categoryName,
+        slug: serviceSlug ?? locationSlug ?? caseStudySlug ?? categorySlug,
       },
     }),
   );

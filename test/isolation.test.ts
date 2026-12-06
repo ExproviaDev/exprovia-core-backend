@@ -161,7 +161,7 @@ describe('tenant isolation', () => {
   });
 
   it('portfolio-1 cannot open a service mapped only to main', async () => {
-    expect((await publicGet('/services/cloud-architecture', KEY_P1)).status).toBe(404);
+    expect((await publicGet('/services/cloud-architecture', KEY_P1)).status).toBe(403);
   });
 
   it('a shared service lists only the city pages mapped to that site', async () => {

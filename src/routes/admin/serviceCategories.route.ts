@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { asc, count, eq, max, sql } from 'drizzle-orm';
+import { asc, count, eq, getTableColumns, max, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { serviceCategories, services } from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
@@ -9,12 +9,16 @@ import { idParam } from '../../validators/common.validator';
 import {
   createCategorySchema,
   reorderIdsSchema,
+  siteIdsSchema,
   updateCategorySchema,
 } from '../../validators/service.validator';
 import { Revalidation } from '../../services/revalidation.service';
+import { deleteMappings } from '../../services/entity.service';
+import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import type { AppEnv } from '../../types';
 
-// The 6 main services. Not mapped to sites: a site shows a category when it shows one of its services.
+// The 6 main services. A site shows a category when it shows one of its services, and the category
+// is not limited to other sites (siteIds: empty = every site, see siteAccess.service.ts).
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
@@ -33,6 +37,7 @@ r.get('/', async (c) => {
       status: serviceCategories.status,
       updatedAt: serviceCategories.updatedAt,
       serviceCount: count(services.id),
+      siteIds: mappedSiteIds('SERVICE_CATEGORY', serviceCategories.id),
     })
     .from(serviceCategories)
     .leftJoin(services, eq(services.categoryId, serviceCategories.id))
@@ -43,11 +48,29 @@ r.get('/', async (c) => {
 
 r.get('/:id', validate('param', idParam), async (c) => {
   const [row] = await db
-    .select()
+    .select({
+      ...getTableColumns(serviceCategories),
+      siteIds: mappedSiteIds('SERVICE_CATEGORY', serviceCategories.id),
+    })
     .from(serviceCategories)
     .where(eq(serviceCategories.id, c.req.valid('param').id));
   if (!row) throw notFound('Category');
   return c.json({ success: true, data: row });
+});
+
+// PUT /admin/service-categories/:id/sites { siteIds } — the only sites that show it and its services.
+// [] = every site again. Its services keep their own mappings; they are only hidden on the other sites.
+r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema), async (c) => {
+  const { id } = c.req.valid('param');
+  const [cat] = await db
+    .select({ id: serviceCategories.id })
+    .from(serviceCategories)
+    .where(eq(serviceCategories.id, id));
+  if (!cat) throw notFound('Category');
+  const { after } = await setSites('SERVICE_CATEGORY', id, c.req.valid('json').siteIds);
+  // only sites that show its services can change
+  Revalidation.dispatch(await Revalidation.collectCategory(id), 'category.sites');
+  return c.json({ success: true, data: { siteIds: after } });
 });
 
 // CREATE: goes to the end of the list. No services yet, so nothing to revalidate.
@@ -119,10 +142,14 @@ r.delete('/:id', validate('param', idParam), async (c) => {
   const [used] = await db.select({ n: count() }).from(services).where(eq(services.categoryId, id));
   if ((used?.n ?? 0) > 0)
     throw new AppError(409, 'CATEGORY_IN_USE', 'Move or delete the services of this category first');
-  const [row] = await db
-    .delete(serviceCategories)
-    .where(eq(serviceCategories.id, id))
-    .returning({ id: serviceCategories.id });
+  const row = await db.transaction(async (tx) => {
+    const [deleted] = await tx
+      .delete(serviceCategories)
+      .where(eq(serviceCategories.id, id))
+      .returning({ id: serviceCategories.id });
+    if (deleted) await deleteMappings(tx, 'SERVICE_CATEGORY', [id]);
+    return deleted;
+  });
   if (!row) throw notFound('Category');
   return c.json({ success: true, data: { deleted: true } });
 });

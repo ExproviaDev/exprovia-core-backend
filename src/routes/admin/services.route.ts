@@ -45,8 +45,10 @@ import {
   serviceSort,
   stagesSchema,
   updateServiceSchema,
+  siteIdsSchema,
 } from '../../validators/service.validator';
 import { deleteMappings } from '../../services/entity.service';
+import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { Revalidation, type RevalTarget } from '../../services/revalidation.service';
 import {
   buildServicePage,
@@ -368,6 +370,32 @@ r.delete('/:id', validate('param', idParam), async (c) => {
   if (!deleted) throw notFound('Service');
   Revalidation.dispatch(target, 'service.delete');
   return c.json({ success: true, data: { deleted: true } });
+});
+
+// ───────── Websites ─────────
+
+// GET /admin/services/:id/sites — the sites it is mapped to, and the sites its main service is limited to ([] = all)
+r.get('/:id/sites', validate('param', idParam), async (c) => {
+  const [row] = await db
+    .select({
+      siteIds: mappedSiteIds('SERVICE', services.id),
+      categorySiteIds: mappedSiteIds('SERVICE_CATEGORY', services.categoryId),
+    })
+    .from(services)
+    .where(eq(services.id, c.req.valid('param').id));
+  if (!row) throw notFound('Service');
+  return c.json({ success: true, data: row });
+});
+
+// PUT /admin/services/:id/sites { siteIds } — the sites that show it (same rows as Mappings). [] = no site.
+r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema), async (c) => {
+  const { id } = c.req.valid('param');
+  const [svc] = await db.select({ slug: services.slug }).from(services).where(eq(services.id, id));
+  if (!svc) throw notFound('Service');
+  const { before, after } = await setSites('SERVICE', id, c.req.valid('json').siteIds);
+  const target = await Revalidation.collect('SERVICE', id);
+  Revalidation.dispatch(Revalidation.merge(target, { siteIds: before, tags: [] }), 'service.sites');
+  return c.json({ success: true, data: { siteIds: after } });
 });
 
 // ───────── Publish ─────────

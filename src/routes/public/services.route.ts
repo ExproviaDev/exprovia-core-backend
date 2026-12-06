@@ -6,6 +6,7 @@ import { notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { slugParam } from '../../validators/common.validator';
 import { cached, siteCacheKey } from '../../services/cache.service';
+import { categoryShownOn, notOnThisSite } from '../../services/siteAccess.service';
 import type { AppEnv } from '../../types';
 
 const TTL = 300;
@@ -28,13 +29,21 @@ r.get('/', async (c) => {
       })
       .from(m)
       .innerJoin(services, eq(services.id, m.entityId))
-      .where(and(eq(m.siteId, site.id), eq(m.entityType, 'SERVICE'), eq(services.status, 'published')))
+      .where(
+        and(
+          eq(m.siteId, site.id),
+          eq(m.entityType, 'SERVICE'),
+          eq(services.status, 'published'),
+          categoryShownOn(site.id, services.categoryId),
+        ),
+      )
       .orderBy(asc(m.displayOrder), asc(services.title)),
   );
   return c.json({ success: true, data });
 });
 
-// GET /public/services/:slug — the card + the city pages this site shows. Not mapped here → 404.
+// GET /public/services/:slug — the card + the city pages this site shows.
+// 404: no such published service. 403: it exists, but this site does not show it (not mapped, or its main service is limited to other sites).
 r.get('/:slug', validate('param', slugParam), async (c) => {
   const site = c.get('site');
   const { slug } = c.req.valid('param');
@@ -57,9 +66,22 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
       })
       .from(services)
       .innerJoin(m, and(eq(m.entityId, services.id), eq(m.entityType, 'SERVICE'), eq(m.siteId, site.id)))
-      .where(and(eq(services.slug, slug), eq(services.status, 'published')))
+      .where(
+        and(
+          eq(services.slug, slug),
+          eq(services.status, 'published'),
+          categoryShownOn(site.id, services.categoryId),
+        ),
+      )
       .limit(1);
-    if (!row) throw notFound('Service');
+    if (!row) {
+      const [elsewhere] = await db
+        .select({ id: services.id })
+        .from(services)
+        .where(and(eq(services.slug, slug), eq(services.status, 'published')))
+        .limit(1);
+      throw elsewhere ? notOnThisSite('This service') : notFound('Service');
+    }
     const locations = await db
       .select({
         fullSlug: locationPages.fullSlug,

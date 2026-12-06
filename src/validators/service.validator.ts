@@ -107,6 +107,14 @@ export const reorderIdsSchema = z.object({
     .refine((ids) => new Set(ids).size === ids.length, 'Each id only once'),
 });
 
+// PUT /admin/services/:id/sites and /admin/service-categories/:id/sites — the whole list of sites
+export const siteIdsSchema = z.object({
+  siteIds: z
+    .array(z.string().uuid())
+    .max(200)
+    .refine((ids) => new Set(ids).size === ids.length, 'Each site only once'),
+});
+
 // ───────── Service: main fields (PATCH /admin/services/:id) ─────────
 
 const serviceFields = {

@@ -170,7 +170,7 @@ describe('service page contract: the website mock goes in through the tabs and c
   });
 
   it('another site cannot open it', async () => {
-    expect((await publicGet(`/service-pages/${page.slug}`, KEY_P1)).status).toBe(404);
+    expect((await publicGet(`/service-pages/${page.slug}`, KEY_P1)).status).toBe(403);
     const list = await body('/service-pages', KEY_P1);
     expect(list.data.map((p: { slug: string }) => p.slug)).not.toContain(page.slug);
   });

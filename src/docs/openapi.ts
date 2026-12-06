@@ -58,6 +58,7 @@ import {
   reorderIdsSchema,
   sectionSchema,
   serviceListQuery,
+  siteIdsSchema,
   stagesSchema,
   updateCategorySchema,
   updateServiceSchema,
@@ -129,6 +130,15 @@ export const DOC_ROUTES: DocRoute[] = [
   },
   {
     method: 'get',
+    path: `${P}/service-categories/:slug`,
+    tag: 'Public: services',
+    summary: 'One main service with the services this site shows',
+    description:
+      'The same fields as one item of /service-categories; services may be []. 404 NOT_FOUND: no such published main service. 403 NOT_ON_THIS_SITE: it is limited to other websites.',
+    ...site,
+  },
+  {
+    method: 'get',
     path: `${P}/services`,
     tag: 'Public: services',
     summary: 'All services this site shows (flat list)',
@@ -140,7 +150,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/services/:slug`,
     tag: 'Public: services',
     summary: 'One service (card level data)',
-    description: '404 when it is not published or this site does not show it.',
+    description:
+      '404 NOT_FOUND: no such published service. 403 NOT_ON_THIS_SITE: it exists, but this site does not show it (not mapped here, or its main service is limited to other websites).',
     ...site,
   },
   {
@@ -156,7 +167,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/service-pages/:slug`,
     tag: 'Public: services',
     summary: 'One full service page: hero, sections, cards, FAQs, plans, chat scenarios, SEO',
-    description: '404 when the page is not published or this site does not show the service.',
+    description:
+      '404 NOT_FOUND: no such published page. 403 NOT_ON_THIS_SITE: it is published, but this site does not show the service.',
     ...site,
   },
   {
@@ -324,7 +336,8 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${A}/service-categories`,
     tag: 'Admin: main services',
-    summary: 'All main services in order, with how many services each has',
+    summary: 'All main services in order, with how many services each has and their siteIds',
+    description: 'siteIds: the only websites that show it. [] = every website.',
     ...writer,
   },
   {
@@ -368,6 +381,16 @@ export const DOC_ROUTES: DocRoute[] = [
     ...writer,
   },
   {
+    method: 'put',
+    path: `${A}/service-categories/:id/sites`,
+    tag: 'Admin: main services',
+    summary: 'Show this main service (and its services) only on these websites',
+    description:
+      'The whole list. [] = every website again. Other websites then hide it and its services, and get 403 NOT_ON_THIS_SITE for them. Its services keep their own site mappings.',
+    body: siteIdsSchema,
+    ...writer,
+  },
+  {
     method: 'delete',
     path: `${A}/service-categories/:id`,
     tag: 'Admin: main services',
@@ -391,6 +414,25 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/services/:id`,
     tag: 'Admin: services',
     summary: 'One service with all its page parts',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/services/:id/sites`,
+    tag: 'Admin: services',
+    summary: 'The websites that show this service',
+    description:
+      '`{ siteIds, categorySiteIds }`. categorySiteIds: the websites its main service is limited to ([] = every website); on any other website the service stays hidden.',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/sites`,
+    tag: 'Admin: services',
+    summary: 'Show this service only on these websites',
+    description:
+      'The whole list (the same rows as the Mappings page). [] = no website. A website that stays keeps its order; a new one gets it at the end.',
+    body: siteIdsSchema,
     ...writer,
   },
   {
