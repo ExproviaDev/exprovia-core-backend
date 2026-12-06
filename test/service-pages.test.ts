@@ -391,7 +391,12 @@ describe('service categories', () => {
 
 describe('public service categories', () => {
   it('needs a site key, like every public route', async () => {
-    for (const path of ['/service-categories', '/service-pages', '/service-pages/ai-chatbots']) {
+    for (const path of [
+      '/service-categories',
+      '/service-categories/menu',
+      '/service-pages',
+      '/service-pages/ai-chatbots',
+    ]) {
       expect((await publicGet(path)).status).toBe(401);
       expect((await publicGet(path, 'exp_live_wrong')).status).toBe(403);
     }
@@ -422,12 +427,47 @@ describe('public service categories', () => {
     expect((await body('/service-categories', 'exp_dev_portfolio-2')).data).toEqual([]);
   });
 
+  it('the mega menu gets only names, slugs and hasPage, in the same order as the full list', async () => {
+    const full = await body('/service-categories', KEY_MAIN);
+    const menu = await body('/service-categories/menu', KEY_MAIN);
+    expect(menu.success).toBe(true);
+    // same main services and sub-services, same order
+    type Full = {
+      slug: string;
+      name: string;
+      services: { slug: string; title: string; pagePublished: boolean }[];
+    };
+    expect(menu.data).toEqual(
+      full.data.map((c: Full) => ({
+        name: c.name,
+        slug: c.slug,
+        services: c.services.map((s) => ({ name: s.title, slug: s.slug, hasPage: s.pagePublished })),
+      })),
+    );
+    // nothing else: no texts, colors or pictures
+    for (const c of menu.data) {
+      expect(Object.keys(c).sort()).toEqual(['name', 'services', 'slug']);
+      for (const s of c.services) expect(Object.keys(s).sort()).toEqual(['hasPage', 'name', 'slug']);
+    }
+    expect(menu.data[1]).toEqual({
+      name: 'AI Web & Product',
+      slug: 'ai-web-product',
+      services: [expect.objectContaining({ slug: 'custom-software', hasPage: false })],
+    });
+    // another site: only its own
+    const p1 = await body('/service-categories/menu', KEY_P1);
+    expect(p1.data.map((c: { slug: string }) => c.slug)).toEqual(['ai-web-product']);
+    expect((await body('/service-categories/menu', 'exp_dev_portfolio-2')).data).toEqual([]);
+  });
+
   it('a draft category or a draft service leaves the list at once', async () => {
     const writer = await loginAs('writer@exprovia.test');
     const web = await categoryId('ai-web-product');
     await body('/service-categories', KEY_P1); // cached
+    await body('/service-categories/menu', KEY_P1); // cached too
     await adminReq(writer, 'PATCH', `/service-categories/${web}`, { status: 'draft' });
     expect((await body('/service-categories', KEY_P1)).data).toEqual([]);
+    expect((await body('/service-categories/menu', KEY_P1)).data).toEqual([]);
     await adminReq(writer, 'PATCH', `/service-categories/${web}`, { status: 'published' });
 
     const [svc] = await db
