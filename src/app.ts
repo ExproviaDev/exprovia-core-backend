@@ -3,9 +3,11 @@ import { sql } from 'drizzle-orm';
 import { requestId } from 'hono/request-id';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
+import { swaggerUI } from '@hono/swagger-ui';
 import { db } from './config/db';
 import { env } from './config/env';
 import { errorHandler } from './lib/errorHandler';
+import { buildOpenApi } from './docs/openapi';
 import adminRoutes from './routes/admin';
 import publicRoutes from './routes/public';
 import unsubscribeRoute from './routes/email/unsubscribe.route';
@@ -28,6 +30,16 @@ app.route('/api/v1/public', publicRoutes);
 // no site key: people open these from an email
 app.route('/api/v1/email/unsubscribe', unsubscribeRoute);
 app.route('/api/v1/email/resend-webhook', resendWebhookRoute);
+
+// API docs for the website and dashboard developers (turn off with API_DOCS=false)
+if (env.API_DOCS) {
+  const spec = buildOpenApi();
+  app.get('/api/docs/openapi.json', (c) => c.json(spec));
+  app.get(
+    '/api/docs',
+    swaggerUI({ url: '/api/docs/openapi.json', persistAuthorization: true, title: 'Exprovia Core API' }),
+  );
+}
 
 app.notFound((c) =>
   c.json(

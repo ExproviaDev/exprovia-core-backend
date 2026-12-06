@@ -24,6 +24,11 @@ const EnvSchema = z.object({
   MARKETING_REPLY_TO: z.string().optional(),
   // Resend → Webhooks: without it, delivered / bounced / complained are not recorded
   RESEND_WEBHOOK_SECRET: z.string().optional(),
+  // Swagger docs at /api/docs (on unless set to false)
+  API_DOCS: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
