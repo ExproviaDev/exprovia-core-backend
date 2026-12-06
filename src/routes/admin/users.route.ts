@@ -26,7 +26,7 @@ const sort = sortable(
   { createdAt: users.createdAt, name: users.name, email: users.email, lastLoginAt: users.lastLoginAt },
   'createdAt',
 );
-const userListQuery = listQuery.extend(sort.schema);
+export const userListQuery = listQuery.extend(sort.schema);
 
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('SUPER_ADMIN'));

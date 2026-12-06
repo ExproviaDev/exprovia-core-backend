@@ -15,6 +15,48 @@
       "when": 1796209539696,
       "tag": "0001_shiny_forge",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796469885533,
+      "tag": "0002_service_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796469928634,
+      "tag": "0003_drop_service_html_seo",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796490640437,
+      "tag": "0004_lead_marketing",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796491091980,
+      "tag": "0005_email_campaigns",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796531463153,
+      "tag": "0006_category_color_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796535639904,
+      "tag": "0007_main_service_site_rows",
+      "breakpoints": true
     }
   ]
 }

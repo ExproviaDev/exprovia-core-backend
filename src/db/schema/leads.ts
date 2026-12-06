@@ -1,4 +1,14 @@
-import { pgTable, uuid, varchar, text, jsonb, timestamp, index } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  varchar,
+  text,
+  jsonb,
+  timestamp,
+  index,
+  boolean,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { createdAt } from './_shared';
 import { sites } from './sites';
@@ -20,6 +30,19 @@ export const leads = pgTable(
     email: varchar('email', { length: 255 }).notNull(),
     phone: varchar('phone', { length: 50 }),
     message: text('message').notNull(),
+    company: varchar('company', { length: 255 }),
+    serviceInterest: varchar('service_interest', { length: 255 }),
+    // promotional email only goes to leads who ticked the box on the form
+    marketingConsent: boolean('marketing_consent').notNull().default(false),
+    consentAt: timestamp('consent_at', { withTimezone: true }),
+    // the secret in this lead's unsubscribe link (old rows get one from the migration)
+    unsubscribeToken: varchar('unsubscribe_token', { length: 64 })
+      .notNull()
+      .default(sql`replace(gen_random_uuid()::text, '-', '')`),
+    utmSource: varchar('utm_source', { length: 255 }),
+    utmMedium: varchar('utm_medium', { length: 255 }),
+    utmCampaign: varchar('utm_campaign', { length: 255 }),
+    referrer: text('referrer'),
     extraFields: jsonb('extra_fields').$type<Record<string, unknown>>(),
     status: varchar('status', { length: 50 }).$type<LeadStatus>().notNull().default('NEW'),
     thirdPartySyncStatus: varchar('third_party_sync_status', { length: 50 })
@@ -37,7 +60,9 @@ export const leads = pgTable(
     index('idx_leads_site_status_created').on(t.sourceSiteId, t.status, t.createdAt),
     index('idx_leads_site_created').on(t.sourceSiteId, t.createdAt),
     index('idx_leads_status_created').on(t.status, t.createdAt),
-    index('idx_leads_created').on(t.createdAt), // filter ছাড়া list + from/to
+    index('idx_leads_created').on(t.createdAt),
+    uniqueIndex('uq_leads_unsubscribe_token').on(t.unsubscribeToken),
+    index('idx_leads_email').on(t.email), // filter ছাড়া list + from/to
     // ?q= search
     index('idx_leads_name_trgm').using('gin', t.fullName.op('gin_trgm_ops')),
     index('idx_leads_email_trgm').using('gin', t.email.op('gin_trgm_ops')),

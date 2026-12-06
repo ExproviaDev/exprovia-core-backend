@@ -2,10 +2,16 @@ import { serve } from '@hono/node-server';
 import { app } from './app';
 import { queryClient } from './config/db';
 import { env } from './config/env';
+import { LeadDispatcher } from './services/leadDispatcher.service';
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`🚀 Exprovia API running on http://localhost:${info.port} (${env.NODE_ENV})`);
 });
+
+// 5 s after start: finish the leads a restart left half done (email not sent, CRM still PENDING)
+setTimeout(() => {
+  LeadDispatcher.recoverPending().catch((e) => console.error('[lead] recover failed', e));
+}, 5000).unref();
 
 // Ctrl+C or "docker stop": stop taking new requests, finish open ones, close the DB pool, exit.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

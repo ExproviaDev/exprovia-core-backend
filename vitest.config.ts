@@ -8,6 +8,11 @@ const fromFile = (file: string): Record<string, string> =>
 const fileEnv = { ...fromFile('.env'), ...fromFile('.env.test') };
 for (const [key, value] of Object.entries(fileEnv)) process.env[key] ??= value;
 process.env.NODE_ENV = 'test';
+// Tests never send real email, even when .env has Resend settings for local runs
+delete process.env.RESEND_API_KEY;
+delete process.env.RESEND_WEBHOOK_SECRET;
+delete process.env.MARKETING_FROM;
+delete process.env.MARKETING_REPLY_TO;
 
 export default defineConfig({
   test: {

@@ -2,7 +2,8 @@ import { pgTable, uuid, varchar, integer, boolean, index, uniqueIndex } from 'dr
 import { createdAt } from './_shared';
 import { sites } from './sites';
 
-export const ENTITY_TYPES = ['SERVICE', 'LOCATION', 'CASE_STUDY'] as const;
+// SERVICE_CATEGORY: a main service limited to some sites (no row = every site), see siteAccess.service.ts
+export const ENTITY_TYPES = ['SERVICE', 'LOCATION', 'CASE_STUDY', 'SERVICE_CATEGORY'] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
 export const contentSiteMappings = pgTable(
