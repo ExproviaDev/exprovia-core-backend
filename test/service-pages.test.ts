@@ -316,8 +316,8 @@ describe('service categories', () => {
     cardDescription: 'Home card text.',
     tags: ['One'],
     icon: 'chat',
-    accent: 'primary',
-    visual: 'agents',
+    color: '#5b3df5',
+    imageUrl: 'https://cdn.example.com/agents.png',
   };
 
   it('lists the 6 categories in order, with their service counts', async () => {
@@ -338,12 +338,34 @@ describe('service categories', () => {
     expect(res.status).toBe(201);
     const { data } = await res.json();
     created.push(data.id);
-    expect(data).toMatchObject({ status: 'draft', position: 6 });
+    expect(data).toMatchObject({ status: 'draft', position: 6, color: '#5B3DF5' }); // stored in capitals
     expect((await adminReq(writer, 'POST', '/service-categories', newCategory)).status).toBe(409);
     expect(
-      (await adminReq(writer, 'POST', '/service-categories', { ...newCategory, slug: 'x', accent: 'red' }))
+      (await adminReq(writer, 'POST', '/service-categories', { ...newCategory, slug: 'x', color: 'red' }))
         .status,
     ).toBe(400);
+  });
+
+  it('takes a #rrggbb color and an https picture link, nothing else', async () => {
+    const base = { ...newCategory, slug: 'qa-category-bad' };
+    const { imageUrl: _, ...noPicture } = base;
+    for (const bad of [
+      { ...base, color: '#5b3df' },
+      { ...base, color: 'rgb(1,2,3)' },
+      { ...base, imageUrl: 'http://cdn.example.com/a.png' },
+      { ...base, imageUrl: '' },
+      noPicture,
+    ])
+      expect((await adminReq(writer, 'POST', '/service-categories', bad)).status).toBe(400);
+    const res = await adminReq(writer, 'PATCH', `/service-categories/${created[0]}`, {
+      color: ' #0b8f6e ',
+      imageUrl: 'https://cdn.example.com/new.png',
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({
+      color: '#0B8F6E',
+      imageUrl: 'https://cdn.example.com/new.png',
+    });
   });
 
   it('reorder needs every id once', async () => {
@@ -383,8 +405,8 @@ describe('public service categories', () => {
     expect(slugs).toEqual(['ai-agents', 'ai-web-product', 'ai-integration-data']);
     expect(main.data[1]).toMatchObject({
       name: 'AI Web & Product',
-      accent: 'secondary',
-      visual: 'web',
+      color: '#E85F2A', // was secondary (orange) before the color picker
+      imageUrl: null,
       services: [expect.objectContaining({ slug: 'custom-software', pagePublished: false })],
     });
   });

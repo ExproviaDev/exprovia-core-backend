@@ -43,6 +43,13 @@
       "when": 1796491091980,
       "tag": "0005_email_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796531463153,
+      "tag": "0006_category_color_image",
+      "breakpoints": true
     }
   ]
 }

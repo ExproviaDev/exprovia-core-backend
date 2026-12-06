@@ -28,8 +28,8 @@ r.get('/', async (c) => {
           cardDescription: cat.cardDescription,
           tags: cat.tags,
           icon: cat.icon,
-          accent: cat.accent,
-          visual: cat.visual,
+          color: cat.color,
+          imageUrl: cat.imageUrl,
         },
         service: {
           slug: services.slug,

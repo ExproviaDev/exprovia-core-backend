@@ -75,8 +75,6 @@ export const EXTRA_SECTION_AFTER = [
   'faq',
 ] as const;
 export const SECTION_BACKGROUNDS = ['plain', 'dotted', 'lavender', 'peach'] as const;
-export const CATEGORY_ACCENTS = ['primary', 'secondary', 'tertiary'] as const;
-export const CATEGORY_VISUALS = ['agents', 'web', 'commerce', 'integration', 'growth', 'operations'] as const;
 export const MEDIA_TYPES = ['image', 'video'] as const;
 
 export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
@@ -92,8 +90,6 @@ export const chatSender = pgEnum('chat_sender', CHAT_SENDERS);
 export const extraSectionType = pgEnum('extra_section_type', EXTRA_SECTION_TYPES);
 export const extraSectionAfter = pgEnum('extra_section_after', EXTRA_SECTION_AFTER);
 export const sectionBackground = pgEnum('section_background', SECTION_BACKGROUNDS);
-export const categoryAccent = pgEnum('category_accent', CATEGORY_ACCENTS);
-export const categoryVisual = pgEnum('category_visual', CATEGORY_VISUALS);
 export const serviceMediaType = pgEnum('service_media_type', MEDIA_TYPES);
 
 const textList = (name: string) =>
@@ -120,8 +116,8 @@ export const serviceCategories = pgTable(
     cardDescription: text('card_description').notNull(), // home card (longer)
     tags: textList('tags'), // home card chips
     icon: serviceIcon('icon').notNull(),
-    accent: categoryAccent('accent').notNull(),
-    visual: categoryVisual('visual').notNull(), // which frontend illustration
+    color: varchar('color', { length: 7 }).notNull(), // card and chip color, #rrggbb
+    imageUrl: text('image_url'), // home card and block picture (https); null only for rows made before it
     position: position(),
     status: serviceStatus('status').notNull().default('draft'),
     createdAt: createdAt(),

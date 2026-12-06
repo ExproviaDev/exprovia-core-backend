@@ -2,8 +2,6 @@ import { z } from 'zod';
 import { slugSchema } from './common.validator';
 import {
   CARD_SECTIONS,
-  CATEGORY_ACCENTS,
-  CATEGORY_VISUALS,
   CHAT_SENDERS,
   EXTRA_SECTION_AFTER,
   MEDIA_TYPES,
@@ -42,6 +40,12 @@ const httpsUrl = z
   .max(2000)
   .regex(/^https:\/\/\S+$/, 'Use an https:// link');
 const icon = z.enum(SERVICE_ICONS);
+/** "#5B3DF5": stored in capitals, so the same color is always the same text */
+const hexColor = z
+  .string()
+  .trim()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Use a color like #5B3DF5')
+  .transform((v) => v.toUpperCase());
 /** Anchor ids and chat scenario ids: "compliance", "order-status" */
 const anchorId = z
   .string()
@@ -82,8 +86,8 @@ const categoryFields = {
   cardDescription: longText,
   tags: strList(60, 8),
   icon,
-  accent: z.enum(CATEGORY_ACCENTS),
-  visual: z.enum(CATEGORY_VISUALS),
+  color: hexColor,
+  imageUrl: httpsUrl,
   status: z.enum(SERVICE_STATUSES),
 };
 export const createCategorySchema = z.object({
