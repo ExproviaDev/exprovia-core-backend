@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { UserRole } from '../db/schema';
 import { paginationQuery } from '../lib/pagination';
 import { revalidateBodySchema, revalidationLogsQuery } from '../routes/admin/revalidation.route';
+import { categoryListQuery } from '../routes/public/serviceCategories.route';
 import { userListQuery } from '../routes/admin/users.route';
 import {
   createSiteSchema,
@@ -116,15 +117,17 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/service-categories`,
     tag: 'Public: services',
-    summary: 'The main services with their service cards (home cards, /services blocks, footer)',
-    description: `Each main service: name, tagline, texts, tags, icon, color (#RRGGBB), imageUrl, and its services. A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
+    summary:
+      'The main services this site shows, with their service cards (home cards, /services blocks, footer)',
+    description: `Each main service: name, tagline, texts, tags, icon, color (#RRGGBB), imageUrl, isFeatured, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings). Order: this site's order (Mappings → Main services). A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
+    query: categoryListQuery,
     ...site,
   },
   {
     method: 'get',
     path: `${P}/service-categories/menu`,
     tag: 'Public: services',
-    summary: 'Mega menu: main service names with their sub-service names',
+    summary: 'Mega menu: every main service of this site (featured or not) with its sub-service names',
     description: `Small on purpose: \`[{ name, slug, services: [{ name, slug, hasPage }] }]\`. Link a sub-service to /services/<slug> when hasPage is true, otherwise to /services#<main service slug>. Tag the fetch \`service-categories\` so it refreshes when services change. ${SITE_CONTENT}`,
     ...site,
   },
@@ -134,7 +137,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary: 'One main service with the services this site shows',
     description:
-      'The same fields as one item of /service-categories; services may be []. 404 NOT_FOUND: no such published main service. 403 NOT_ON_THIS_SITE: it is limited to other websites.',
+      'The same fields as one item of /service-categories; services may be []. 404 NOT_FOUND: no such published main service. 403 NOT_ON_THIS_SITE: this website does not show it.',
     ...site,
   },
   {
@@ -151,7 +154,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary: 'One service (card level data)',
     description:
-      '404 NOT_FOUND: no such published service. 403 NOT_ON_THIS_SITE: it exists, but this site does not show it (not mapped here, or its main service is limited to other websites).',
+      '404 NOT_FOUND: no such published service. 403 NOT_ON_THIS_SITE: it exists, but this site does not show it (it or its main service is not mapped here).',
     ...site,
   },
   {
@@ -337,7 +340,7 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/service-categories`,
     tag: 'Admin: main services',
     summary: 'All main services in order, with how many services each has and their siteIds',
-    description: 'siteIds: the only websites that show it. [] = every website.',
+    description: 'siteIds: the websites that show it (Mappings → Main services).',
     ...writer,
   },
   {
@@ -384,9 +387,9 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'put',
     path: `${A}/service-categories/:id/sites`,
     tag: 'Admin: main services',
-    summary: 'Show this main service (and its services) only on these websites',
+    summary: 'The websites that show this main service (and its services)',
     description:
-      'The whole list. [] = every website again. Other websites then hide it and its services, and get 403 NOT_ON_THIS_SITE for them. Its services keep their own site mappings.',
+      'The whole list ([] = no website). Other websites hide it and its services, and get 403 NOT_ON_THIS_SITE for them. A new website gets it at the end of its list, not featured (feature it in Mappings). Its services keep their own site mappings.',
     body: siteIdsSchema,
     ...writer,
   },
@@ -422,7 +425,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: services',
     summary: 'The websites that show this service',
     description:
-      '`{ siteIds, categorySiteIds }`. categorySiteIds: the websites its main service is limited to ([] = every website); on any other website the service stays hidden.',
+      '`{ siteIds, categorySiteIds }`. categorySiteIds: the websites of its main service; on any other website the service stays hidden.',
     ...writer,
   },
   {

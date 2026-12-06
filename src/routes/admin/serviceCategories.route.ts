@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { asc, count, eq, getTableColumns, max, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { serviceCategories, services } from '../../db/schema';
+import { contentSiteMappings, serviceCategories, services } from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
@@ -17,8 +17,8 @@ import { deleteMappings } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import type { AppEnv } from '../../types';
 
-// The 6 main services. A site shows a category when it shows one of its services, and the category
-// is not limited to other sites (siteIds: empty = every site, see siteAccess.service.ts).
+// The main services. A website shows one when it is mapped there (siteIds; Mappings → Main services)
+// and the website shows at least one of its services. Order and featured are per website (Mappings).
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
@@ -58,8 +58,8 @@ r.get('/:id', validate('param', idParam), async (c) => {
   return c.json({ success: true, data: row });
 });
 
-// PUT /admin/service-categories/:id/sites { siteIds } — the only sites that show it and its services.
-// [] = every site again. Its services keep their own mappings; they are only hidden on the other sites.
+// PUT /admin/service-categories/:id/sites { siteIds } — the websites that show it and its services ([] = none).
+// A new website gets it at the end of its list, not featured. Its services keep their own mappings.
 r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema), async (c) => {
   const { id } = c.req.valid('param');
   const [cat] = await db
@@ -111,6 +111,11 @@ r.put('/reorder', validate('json', reorderIdsSchema), async (c) => {
     UPDATE ${serviceCategories} SET position = v.ord, updated_at = now()
     FROM (VALUES ${values}) AS v(id, ord)
     WHERE ${serviceCategories.id} = v.id`);
+  // the same order on every website (Mappings can change one website afterwards)
+  await db.execute(sql`
+    UPDATE ${contentSiteMappings} SET display_order = v.ord + 1
+    FROM (VALUES ${values}) AS v(id, ord)
+    WHERE ${contentSiteMappings.entityType} = 'SERVICE_CATEGORY' AND ${contentSiteMappings.entityId} = v.id`);
   const targets = await Promise.all(ids.map((id) => Revalidation.collectCategory(id)));
   Revalidation.dispatch(Revalidation.merge(...targets), 'category.reorder');
   return c.json({ success: true, data: { reordered: ids.length } });

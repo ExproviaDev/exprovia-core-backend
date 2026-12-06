@@ -43,16 +43,8 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   SERVICE_CATEGORY: SERVICE_LIST_TAGS,
 };
 
-/**
- * What to refresh when one mapping changes. A main service row also changes the other websites
- * (it limits the main service to its websites), so every site that shows its services refreshes.
- */
+/** What to refresh when one mapping changes: only its own website */
 async function targetFor(type: EntityType, entityId: string, siteId: string): Promise<RevalTarget> {
-  if (type === 'SERVICE_CATEGORY')
-    return Revalidation.merge(await Revalidation.collectCategory(entityId), {
-      siteIds: [siteId],
-      tags: SERVICE_LIST_TAGS,
-    });
   return { siteIds: [siteId], tags: await tagsForEntity(type, entityId) };
 }
 
@@ -181,19 +173,10 @@ r.post('/bulk', validate('json', bulkAttachSchema), async (c) => {
       .insert(m)
       .values(fresh.map((entityId, i) => ({ siteId, entityType, entityId, displayOrder: start + i })))
       .onConflictDoNothing() // a parallel request attached it meanwhile
-      .returning({ id: m.id, entityId: m.entityId });
+      .returning({ id: m.id });
   });
   // many pages at once: refresh the whole site
-  if (inserted.length)
-    Revalidation.dispatch(
-      Revalidation.merge(
-        { siteIds: [siteId], tags: ALL_TAGS },
-        ...(entityType === 'SERVICE_CATEGORY'
-          ? await Promise.all(inserted.map((row) => Revalidation.collectCategory(row.entityId)))
-          : []),
-      ),
-      'mapping.bulk-attach',
-    );
+  if (inserted.length) Revalidation.dispatch({ siteIds: [siteId], tags: ALL_TAGS }, 'mapping.bulk-attach');
   return c.json(
     {
       success: true,

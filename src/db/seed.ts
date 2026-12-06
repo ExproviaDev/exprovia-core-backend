@@ -176,6 +176,26 @@ export async function seed() {
   ];
   await db.insert(contentSiteMappings).values(mapRows).onConflictDoNothing();
 
+  // Main services: on every website, featured (home page cards), in the Main services order
+  const catRows = await db
+    .select({ id: serviceCategories.id, position: serviceCategories.position })
+    .from(serviceCategories);
+  if (catRows.length)
+    await db
+      .insert(contentSiteMappings)
+      .values(
+        allSites.flatMap((s) =>
+          catRows.map((c) => ({
+            siteId: s.id,
+            entityType: 'SERVICE_CATEGORY' as const,
+            entityId: c.id,
+            displayOrder: c.position + 1,
+            isFeatured: true,
+          })),
+        ),
+      )
+      .onConflictDoNothing();
+
   // 7. Sections — hero + megaMenu (main site)
   await db
     .insert(siteSections)

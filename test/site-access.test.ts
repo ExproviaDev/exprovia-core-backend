@@ -4,22 +4,34 @@ import { db } from '../src/config/db';
 import { contentSiteMappings as m, serviceCategories, services, sites } from '../src/db/schema';
 import { KEY_MAIN, KEY_P1, adminReq, categoryId, loginAs, publicGet } from './helpers';
 
-// Seed: main shows every service; portfolio-1 shows only custom-software (main service ai-web-product)
+// Seed: every main service on every website, featured. Main shows every service; portfolio-1 only
+// custom-software (main service ai-web-product).
 const body = async (path: string, key: string) => (await publicGet(path, key)).json();
 const slugs = (rows: { slug: string }[]) => rows.map((r) => r.slug);
 
-describe('which websites show a main service and its services', () => {
+describe('which websites show a main service, its order and featured flag', () => {
   let writer: string;
   let leads: string;
   let mainId: string;
   let p1Id: string;
+  let allIds: string[];
   let webId: string;
   let svcId: string;
+
+  /** portfolio-1's own row of ai-web-product (Mappings → Main services) */
+  const p1Row = async () => {
+    const list = await (
+      await adminReq(writer, 'GET', `/mappings?siteId=${p1Id}&entityType=SERVICE_CATEGORY`)
+    ).json();
+    return list.data.find((r: { entityId: string }) => r.entityId === webId) as
+      { id: string; isFeatured: boolean } | undefined;
+  };
 
   beforeAll(async () => {
     writer = await loginAs('writer@exprovia.test');
     leads = await loginAs('leads@exprovia.test');
     const all = await db.select({ id: sites.id, slug: sites.slug }).from(sites);
+    allIds = all.map((s) => s.id);
     mainId = all.find((s) => s.slug === 'exprovia-main')!.id;
     p1Id = all.find((s) => s.slug === 'portfolio-1')!.id;
     webId = await categoryId('ai-web-product');
@@ -31,27 +43,54 @@ describe('which websites show a main service and its services', () => {
   });
 
   afterAll(async () => {
-    // back to the seed: main service on every site, the service on both sites
-    await db.delete(m).where(and(eq(m.entityType, 'SERVICE_CATEGORY'), eq(m.entityId, webId)));
+    // back to the seed: on every website, featured; the service on main and portfolio-1
+    await adminReq(writer, 'PUT', `/service-categories/${webId}/sites`, { siteIds: allIds });
+    await db
+      .update(m)
+      .set({ isFeatured: true })
+      .where(and(eq(m.entityType, 'SERVICE_CATEGORY'), eq(m.entityId, webId)));
     await adminReq(writer, 'PUT', `/services/${svcId}/sites`, { siteIds: [mainId, p1Id] });
   });
 
-  it('no site picked: every site that shows its services shows the main service', async () => {
-    const list = await (await adminReq(writer, 'GET', '/service-categories')).json();
-    expect(list.data.find((c: { id: string }) => c.id === webId).siteIds).toEqual([]);
-    expect(slugs((await body('/service-categories', KEY_P1)).data)).toEqual(['ai-web-product']);
+  it('a main service on a website shows there, featured on the home page', async () => {
+    const list = await body('/service-categories', KEY_P1);
+    expect(slugs(list.data)).toEqual(['ai-web-product']);
+    expect(list.data[0].isFeatured).toBe(true);
+    expect(slugs((await body('/service-categories?featured=true', KEY_P1)).data)).toEqual(['ai-web-product']);
     const one = await body('/service-categories/ai-web-product', KEY_P1);
     expect(one.data.color).toMatch(/^#[0-9A-F]{6}$/);
     expect(slugs(one.data.services)).toEqual(['custom-software']);
+
+    const admin = await (await adminReq(writer, 'GET', '/service-categories')).json();
+    expect([...admin.data.find((c: { id: string }) => c.id === webId).siteIds].sort()).toEqual(
+      [...allIds].sort(),
+    );
   });
 
-  it('limited to main: portfolio-1 loses it and its services, and gets 403', async () => {
-    // fill portfolio-1's cache first: the change must clear it
-    await body('/service-categories/menu', KEY_P1);
-    await body('/services', KEY_P1);
-    const res = await adminReq(writer, 'PUT', `/service-categories/${webId}/sites`, { siteIds: [mainId] });
+  it('not featured: off the home page, still in the menu and on its pages', async () => {
+    await body('/service-categories?featured=true', KEY_P1); // cached: the change must clear it
+    const row = (await p1Row())!;
+    expect((await adminReq(writer, 'PATCH', `/mappings/${row.id}`, { isFeatured: false })).status).toBe(200);
+
+    expect((await body('/service-categories?featured=true', KEY_P1)).data).toEqual([]);
+    const list = await body('/service-categories', KEY_P1);
+    expect(slugs(list.data)).toEqual(['ai-web-product']);
+    expect(list.data[0].isFeatured).toBe(false);
+    expect(slugs((await body('/service-categories/menu', KEY_P1)).data)).toEqual(['ai-web-product']);
+    expect((await publicGet('/services/custom-software', KEY_P1)).status).toBe(200);
+    // main keeps its own flag
+    expect(slugs((await body('/service-categories?featured=true', KEY_MAIN)).data)).toContain(
+      'ai-web-product',
+    );
+
+    await adminReq(writer, 'PATCH', `/mappings/${row.id}`, { isFeatured: true });
+  });
+
+  it('taken off portfolio-1: it and its services are hidden there and answer 403', async () => {
+    await body('/service-categories/menu', KEY_P1); // cached
+    const others = allIds.filter((id) => id !== p1Id);
+    const res = await adminReq(writer, 'PUT', `/service-categories/${webId}/sites`, { siteIds: others });
     expect(res.status).toBe(200);
-    expect((await res.json()).data.siteIds).toEqual([mainId]);
 
     expect((await body('/service-categories', KEY_P1)).data).toEqual([]);
     expect((await body('/service-categories/menu', KEY_P1)).data).toEqual([]);
@@ -61,59 +100,60 @@ describe('which websites show a main service and its services', () => {
       expect(r.status, path).toBe(403);
       expect((await r.json()).error.code).toBe('NOT_ON_THIS_SITE');
     }
-
-    // main still has all of it
-    expect(slugs((await body('/service-categories', KEY_MAIN)).data)).toContain('ai-web-product');
-    const one = await body('/service-categories/ai-web-product', KEY_MAIN);
-    expect(slugs(one.data.services)).toContain('custom-software');
     expect((await publicGet('/services/custom-software', KEY_MAIN)).status).toBe(200);
 
-    const admin = await (await adminReq(writer, 'GET', `/service-categories/${webId}`)).json();
-    expect(admin.data.siteIds).toEqual([mainId]);
     const svcSites = await (await adminReq(writer, 'GET', `/services/${svcId}/sites`)).json();
-    expect(svcSites.data.categorySiteIds).toEqual([mainId]);
-    // the service keeps its own mapping, so it comes back when the main service does
+    expect(svcSites.data.categorySiteIds).not.toContain(p1Id);
+    // the service keeps its own row, so it comes back with its main service
     expect(svcSites.data.siteIds).toContain(p1Id);
   });
 
-  it('back to every site: portfolio-1 shows it again', async () => {
-    await adminReq(writer, 'PUT', `/service-categories/${webId}/sites`, { siteIds: [] });
-    expect(slugs((await body('/service-categories', KEY_P1)).data)).toEqual(['ai-web-product']);
+  it('added back: shown again, at the end of the list and not featured', async () => {
+    await adminReq(writer, 'PUT', `/service-categories/${webId}/sites`, { siteIds: allIds });
+    const list = await body('/service-categories', KEY_P1);
+    expect(slugs(list.data)).toEqual(['ai-web-product']);
+    expect(list.data[0].isFeatured).toBe(false);
     expect((await publicGet('/services/custom-software', KEY_P1)).status).toBe(200);
+    const row = (await p1Row())!;
+    await adminReq(writer, 'PATCH', `/mappings/${row.id}`, { isFeatured: true });
+  });
+
+  it('order: Mappings changes one website, Main services sets every website', async () => {
+    const order = async (key: string) => slugs((await body('/service-categories/menu', key)).data);
+    const before = await order(KEY_MAIN);
+    expect(before.length).toBeGreaterThan(1);
+    const ids = (await (await adminReq(writer, 'GET', '/service-categories')).json()).data.map(
+      (c: { id: string; slug: string }) => c,
+    ) as { id: string; slug: string }[];
+    const idOf = (slug: string) => ids.find((c) => c.slug === slug)!.id;
+
+    // reverse main's main services only
+    const reversed = [...before].reverse();
+    const r = await adminReq(writer, 'PUT', '/mappings/reorder', {
+      siteId: mainId,
+      entityType: 'SERVICE_CATEGORY',
+      entityIds: reversed.map(idOf),
+    });
+    expect(r.status).toBe(200);
+    expect(await order(KEY_MAIN)).toEqual(reversed);
+
+    // Main services → reorder (the same order as now) puts every website back in that order
+    expect(
+      (await adminReq(writer, 'PUT', '/service-categories/reorder', { ids: ids.map((c) => c.id) })).status,
+    ).toBe(200);
+    expect(await order(KEY_MAIN)).toEqual(before);
   });
 
   it('a service limited to main: portfolio-1 gets 403, main keeps its place in the list', async () => {
     const before = slugs((await body('/services', KEY_MAIN)).data);
     const res = await adminReq(writer, 'PUT', `/services/${svcId}/sites`, { siteIds: [mainId] });
     expect((await res.json()).data.siteIds).toEqual([mainId]);
-    const r = await publicGet('/services/custom-software', KEY_P1);
-    expect(r.status).toBe(403);
+    expect((await publicGet('/services/custom-software', KEY_P1)).status).toBe(403);
     expect((await body('/service-categories', KEY_P1)).data).toEqual([]);
     expect(slugs((await body('/services', KEY_MAIN)).data)).toEqual(before);
 
-    // added back: at the end of portfolio-1's list
     await adminReq(writer, 'PUT', `/services/${svcId}/sites`, { siteIds: [mainId, p1Id] });
     expect((await publicGet('/services/custom-software', KEY_P1)).status).toBe(200);
-  });
-
-  it('the Mappings page does the same, and the other websites refresh too', async () => {
-    expect(slugs((await body('/service-categories', KEY_P1)).data)).toEqual(['ai-web-product']); // cached
-    const add = await adminReq(writer, 'POST', '/mappings/bulk', {
-      siteId: mainId,
-      entityType: 'SERVICE_CATEGORY',
-      entityIds: [webId],
-    });
-    expect(add.status).toBe(201);
-    expect((await body('/service-categories', KEY_P1)).data).toEqual([]);
-    expect((await publicGet('/services/custom-software', KEY_P1)).status).toBe(403);
-
-    const list = await (
-      await adminReq(writer, 'GET', `/mappings?siteId=${mainId}&entityType=SERVICE_CATEGORY`)
-    ).json();
-    expect(list.data.map((r: { entity: { slug: string } }) => r.entity.slug)).toEqual(['ai-web-product']);
-    expect((await adminReq(writer, 'DELETE', `/mappings/${list.data[0].id}`)).status).toBe(200);
-    // no website left: every website again
-    expect(slugs((await body('/service-categories', KEY_P1)).data)).toEqual(['ai-web-product']);
   });
 
   it('unknown slug stays 404, unknown site 400, a lead manager 403', async () => {
@@ -148,8 +188,7 @@ describe('which websites show a main service and its services', () => {
     const id = (await created.json()).data.id as string;
     await adminReq(writer, 'PUT', `/service-categories/${id}/sites`, { siteIds: [p1Id] });
     expect((await adminReq(writer, 'DELETE', `/service-categories/${id}`)).status).toBe(200);
-    const left = await db.select().from(m).where(eq(m.entityId, id));
-    expect(left).toEqual([]);
+    expect(await db.select().from(m).where(eq(m.entityId, id))).toEqual([]);
     await db.delete(serviceCategories).where(eq(serviceCategories.id, id));
   });
 });

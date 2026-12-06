@@ -9,19 +9,15 @@ const qualified = (col: Column) =>
   sql`${sql.identifier(getTableName(col.table))}.${sql.identifier(col.name)}`;
 
 /**
- * Which websites show a main service (category):
- * - no site picked → every site (as before this rule existed);
- * - some sites picked → only those. Its services are then hidden everywhere else, even if they are mapped there.
- * A service still needs its own mapping to a site (Mappings, or the Websites tab of the service).
+ * A main service (category) shows on a website only when it is mapped there (Mappings → Main services,
+ * or its Websites part), like a service. Its services stay hidden on any website it is not on,
+ * even when they are mapped there.
  *
- * `categoryId` is the column holding the category id in the outer query (service_categories.id or services.category_id).
+ * `column` holds the category id in the outer query (service_categories.id or services.category_id).
  */
 export function categoryShownOn(siteId: string, column: Column): SQL {
   const categoryId = qualified(column);
-  return sql`(
-    NOT EXISTS (SELECT 1 FROM ${m} cm WHERE cm.entity_type = 'SERVICE_CATEGORY' AND cm.entity_id = ${categoryId})
-    OR EXISTS (SELECT 1 FROM ${m} cm WHERE cm.entity_type = 'SERVICE_CATEGORY' AND cm.entity_id = ${categoryId} AND cm.site_id = ${siteId})
-  )`;
+  return sql`EXISTS (SELECT 1 FROM ${m} cm WHERE cm.entity_type = 'SERVICE_CATEGORY' AND cm.entity_id = ${categoryId} AND cm.site_id = ${siteId})`;
 }
 
 /** The ids of the sites this entity is mapped to, as a JSON array (for admin lists) */
