@@ -167,7 +167,7 @@ r.get('/', validate('query', solutionListQuery), async (c) => {
         name: solutions.name,
         summary: solutions.summary,
         iconUrl: solutions.iconUrl,
-        tone: solutions.tone,
+        color: solutions.color,
         status: solutions.status,
         groupId: solutions.groupId,
         groupPosition: solutions.groupPosition,

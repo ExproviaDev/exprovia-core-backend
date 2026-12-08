@@ -10,6 +10,7 @@ import {
   solutions,
   SOLUTION_TONES,
   type SolutionTone,
+  TONE_HEX,
 } from '../db/schema';
 import { categoryShownOn } from './siteAccess.service';
 
@@ -18,9 +19,26 @@ import { categoryShownOn } from './siteAccess.service';
  * with `iconUrl` (a Cloudinary SVG) instead of an icon name.
  */
 
-/** A null tone takes its colour from its place: p, s, t, p, s, t … */
-export const toneAt = (tone: SolutionTone | null, index: number): SolutionTone =>
-  tone ?? SOLUTION_TONES[((index % 3) + 3) % 3]!;
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** The website tone (p, s, t) closest to a colour */
+export function nearestTone(hex: string): SolutionTone {
+  const [r, g, b] = rgb(hex);
+  const dist = (t: SolutionTone) => {
+    const [r2, g2, b2] = rgb(TONE_HEX[t]);
+    return (r! - r2!) ** 2 + (g! - g2!) ** 2 + (b! - b2!) ** 2;
+  };
+  return SOLUTION_TONES.reduce((best, t) => (dist(t) < dist(best) ? t : best));
+}
+
+/**
+ * A colour and its tone. A null colour takes both from its place: p, s, t, p, s, t …
+ * tone is for the website's .c-p / .c-s / .c-t classes; color is the exact #RRGGBB.
+ */
+export function colorAt(color: string | null, index: number): { tone: SolutionTone; color: string } {
+  if (color) return { tone: nearestTone(color), color };
+  const tone = SOLUTION_TONES[((index % 3) + 3) % 3]!;
+  return { tone, color: TONE_HEX[tone] };
+}
 
 /** "2026-12-08" */
 export const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
@@ -147,7 +165,7 @@ export function buildSolutionPage(
     slug: s.slug,
     name: s.name,
     group: s.group.slug,
-    tone: toneAt(s.tone, opts.index),
+    ...colorAt(s.color, opts.index),
     iconUrl: s.iconUrl,
     summary: s.summary,
     featured: opts.featured,
@@ -208,7 +226,7 @@ export async function siteGroups(siteId: string) {
       title: solutionGroups.title,
       intro: solutionGroups.intro,
       iconUrl: solutionGroups.iconUrl,
-      tone: solutionGroups.tone,
+      color: solutionGroups.color,
       statLabel: solutionGroups.statLabel,
       badge: solutionGroups.badge,
       order: m.displayOrder,
@@ -220,11 +238,11 @@ export async function siteGroups(siteId: string) {
     )
     .where(eq(solutionGroups.status, 'published'))
     .orderBy(asc(m.displayOrder), asc(solutionGroups.position), asc(solutionGroups.slug));
-  return rows.map(({ slug, anchor, tone, ...g }, i) => ({
+  return rows.map(({ slug, anchor, color, ...g }, i) => ({
     id: slug,
     anchor: anchor ?? slug,
     ...g,
-    tone: toneAt(tone, i),
+    ...colorAt(color, i),
   }));
 }
 
@@ -246,7 +264,7 @@ export async function sitePages(siteId: string) {
       group: solutionGroups.slug,
       groupId: solutions.groupId,
       groupPublished: sql<boolean>`${solutionGroups.status} = 'published' AND ${gm.id} IS NOT NULL`,
-      tone: solutions.tone,
+      color: solutions.color,
       index: idx.index,
       iconUrl: solutions.iconUrl,
       summary: solutions.summary,
@@ -268,9 +286,9 @@ export async function sitePages(siteId: string) {
       asc(solutions.groupPosition),
       asc(solutions.name),
     );
-  return rows.map(({ tone, index, updatedAt, ...p }) => ({
+  return rows.map(({ color, index, updatedAt, ...p }) => ({
     ...p,
-    tone: toneAt(tone, index),
+    ...colorAt(color, index),
     updatedAt: dateOnly(updatedAt),
   }));
 }
@@ -317,6 +335,7 @@ export async function solutionMenuColumns(siteId: string) {
         category_title: g.label,
         iconUrl: g.iconUrl,
         tone: g.tone,
+        color: g.color,
         href,
         view_all: { label: 'View all', href },
         items: items.slice(0, MENU_ITEMS_PER_COLUMN).map((p, i) => ({

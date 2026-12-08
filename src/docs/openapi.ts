@@ -234,7 +234,7 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/solution-pages`,
     tag: 'Public: solutions',
     summary: 'The solution pages this site shows, listing fields only (cards, menu items, sitemap)',
-    description: `[{ slug, name, group, tone, iconUrl, summary, featured, updatedAt }]. featured is "Most requested" for this site (Mappings → Solutions). A page whose group is unpublished or not on this site is still listed: the website leaves it out of the menu and /solutions only. ${SITE_CONTENT}`,
+    description: `[{ slug, name, group, tone, color, iconUrl, summary, featured, updatedAt }]. featured is "Most requested" for this site (Mappings → Solutions). A page whose group is unpublished or not on this site is still listed: the website leaves it out of the menu and /solutions only. ${SITE_CONTENT}`,
     ...site,
   },
   {

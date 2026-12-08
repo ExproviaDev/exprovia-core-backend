@@ -29,10 +29,11 @@ export const SOLUTION_SECTION_KEYS = ['challenges', 'capabilities', 'process', '
 export const SOLUTION_STAT_BLOCKS = ['hero', 'results'] as const;
 
 export type SolutionTone = (typeof SOLUTION_TONES)[number];
+/** The website's three tones as colours (the same as the main services' colours) */
+export const TONE_HEX: Record<SolutionTone, string> = { p: '#5B3DF5', s: '#E85F2A', t: '#0B8F6E' };
 export type SolutionSectionKey = (typeof SOLUTION_SECTION_KEYS)[number];
 export type SolutionStatBlock = (typeof SOLUTION_STAT_BLOCKS)[number];
 
-export const solutionTone = pgEnum('solution_tone', SOLUTION_TONES);
 export const solutionSectionKey = pgEnum('solution_section_key', SOLUTION_SECTION_KEYS);
 export const solutionStatBlock = pgEnum('solution_stat_block', SOLUTION_STAT_BLOCKS);
 
@@ -59,7 +60,7 @@ export const solutionGroups = pgTable(
     title: varchar('title', { length: 255 }).notNull(),
     intro: text('intro').notNull(),
     iconUrl: text('icon_url'), // Cloudinary SVG
-    tone: solutionTone('tone'), // null = by position
+    color: varchar('color', { length: 7 }), // #RRGGBB; null = by position
     statLabel: varchar('stat_label', { length: 100 }), // "industries"
     badge: varchar('badge', { length: 100 }), // "Industry solution"
     position: position(), // admin order; each website has its own (display_order)
@@ -84,7 +85,7 @@ export const solutions = pgTable(
     name: varchar('name', { length: 255 }).notNull(),
     summary: text('summary').notNull(),
     iconUrl: text('icon_url'),
-    tone: solutionTone('tone'),
+    color: varchar('color', { length: 7 }), // #RRGGBB; null = by position
     status: serviceStatus('status').notNull().default('draft'),
     publishedAt: timestamp('published_at', { withTimezone: true }),
 

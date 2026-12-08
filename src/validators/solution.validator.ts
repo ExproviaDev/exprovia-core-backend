@@ -1,11 +1,5 @@
 import { z } from 'zod';
-import {
-  SERVICE_STATUSES,
-  SOLUTION_SECTION_KEYS,
-  SOLUTION_STAT_BLOCKS,
-  SOLUTION_TONES,
-  solutions,
-} from '../db/schema';
+import { SERVICE_STATUSES, SOLUTION_SECTION_KEYS, SOLUTION_STAT_BLOCKS, solutions } from '../db/schema';
 import { paginationQuery, searchQuery, sortable } from '../lib/pagination';
 import { HREF_RE } from './service.validator';
 
@@ -41,7 +35,12 @@ export const cloudinarySvgUrl = z
   .max(2000)
   .regex(CLOUDINARY_SVG_RE, 'Use a Cloudinary SVG link: https://res.cloudinary.com/….svg');
 
-const tone = z.enum(SOLUTION_TONES);
+/** #RRGGBB, saved in capitals */
+const color = z
+  .string()
+  .trim()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #5B3DF5')
+  .transform((v) => v.toUpperCase());
 const uuid = z.string().uuid();
 const uniqueIds = (max: number, what: string) =>
   z
@@ -61,7 +60,7 @@ const groupFields = {
   title: text(255),
   intro: longText,
   iconUrl: opt(cloudinarySvgUrl),
-  tone: opt(tone),
+  color: opt(color),
   statLabel: opt(text(100)),
   badge: opt(text(100)),
 };
@@ -87,7 +86,7 @@ const solutionFields = {
   name: text(255),
   summary: longText,
   iconUrl: opt(cloudinarySvgUrl),
-  tone: opt(tone),
+  color: opt(color),
 
   seoTitle: opt(text(255)),
   seoDescription: opt(text(320)),

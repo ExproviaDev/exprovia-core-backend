@@ -14,6 +14,7 @@ import {
   solutionServices,
   solutionStats,
   solutions,
+  TONE_HEX,
 } from './schema';
 import { SEED_DEFAULT_PROCESS, SEED_SOLUTION_GROUPS, SEED_SOLUTIONS } from './seedSolutions.data';
 
@@ -28,8 +29,9 @@ export async function seedSolutions(siteIds: string[]) {
   await db
     .insert(solutionGroups)
     .values(
-      SEED_SOLUTION_GROUPS.map(({ id, ...g }, position) => ({
+      SEED_SOLUTION_GROUPS.map(({ id, tone, ...g }, position) => ({
         ...g,
+        color: TONE_HEX[tone],
         slug: id,
         position,
         status: 'published' as const,
@@ -76,7 +78,7 @@ export async function seedSolutions(siteIds: string[]) {
         groupPosition,
         name: p.name,
         summary: p.summary,
-        tone: p.tone ?? null,
+        color: p.tone ? TONE_HEX[p.tone] : null,
         status: 'published',
         publishedAt: now,
         heroEyebrow: p.hero.eyebrow ?? null,
