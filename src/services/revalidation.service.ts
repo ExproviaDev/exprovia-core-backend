@@ -7,6 +7,9 @@ import {
   revalidationLogs,
   services,
   sites,
+  solutionRelated,
+  solutionServices,
+  solutions,
   type EntityType,
   type Site,
 } from '../db/schema';
@@ -37,8 +40,30 @@ export const ALL_TAGS = [
   'service-pages',
   'locations',
   'case-studies',
+  'solution-groups',
   'solution-pages',
 ];
+
+/** The solution lists: menu, /solutions and the page index */
+export const SOLUTION_LIST_TAGS = ['solution-groups', 'solution-pages', 'bootstrap'];
+const solutionPageTag = (slug: string) => `solution-page:${slug}`;
+
+/** The sites that show any of these solutions, and those pages' tags */
+async function solutionPagesTarget(ids: string[], listTags: string[]): Promise<RevalTarget> {
+  if (!ids.length) return { siteIds: [], tags: [] };
+  const rows = await db
+    .select({ slug: solutions.slug, siteId: contentSiteMappings.siteId })
+    .from(solutions)
+    .leftJoin(
+      contentSiteMappings,
+      and(eq(contentSiteMappings.entityType, 'SOLUTION'), eq(contentSiteMappings.entityId, solutions.id)),
+    )
+    .where(inArray(solutions.id, ids));
+  return {
+    siteIds: [...new Set(rows.flatMap((r) => (r.siteId ? [r.siteId] : [])))],
+    tags: [...listTags, ...new Set(rows.map((r) => solutionPageTag(r.slug)))],
+  };
+}
 
 /** The service lists: home cards, /services blocks, mega menu, footer and the page index */
 export const SERVICE_LIST_TAGS = ['bootstrap', 'services', 'service-categories', 'service-pages'];
@@ -53,6 +78,8 @@ export async function tagsForEntity(type: EntityType, id: string): Promise<strin
     return s ? serviceTags(s.slug) : SERVICE_LIST_TAGS;
   }
   if (type === 'SERVICE_CATEGORY') return (await Revalidation.collectCategory(id)).tags;
+  if (type === 'SOLUTION') return (await Revalidation.collectSolution(id)).tags;
+  if (type === 'SOLUTION_GROUP') return (await Revalidation.collectSolutionGroup(id)).tags;
   if (type === 'LOCATION') {
     const [l] = await db
       .select({ slug: locationPages.fullSlug })
@@ -113,7 +140,66 @@ export const Revalidation = {
         .where(and(eq(contentSiteMappings.entityType, type), eq(contentSiteMappings.entityId, id))),
       tagsForEntity(type, id),
     ]);
-    return { siteIds: rows.map((r) => r.siteId), tags };
+    const own = { siteIds: rows.map((r) => r.siteId), tags };
+    // a service card shows on the solution pages that list it
+    return type === 'SERVICE' ? Revalidation.merge(own, await Revalidation.collectServiceSolutions(id)) : own;
+  },
+
+  /**
+   * A solution page: the sites that show it, its tag, the lists, and the pages that list it
+   * as related (they show its name). Call before AND after a change (slug or sites may change).
+   */
+  async collectSolution(id: string): Promise<RevalTarget> {
+    const relatedBy = await db
+      .select({ id: solutionRelated.solutionId })
+      .from(solutionRelated)
+      .where(eq(solutionRelated.relatedId, id));
+    return solutionPagesTarget([id, ...relatedBy.map((r) => r.id)], ['solution-pages', 'bootstrap']);
+  },
+
+  /** A group: the sites that show it or any of its solutions, the lists, and all its pages (badge, tone) */
+  async collectSolutionGroup(groupId: string): Promise<RevalTarget> {
+    const [mine, groupSites] = await Promise.all([
+      db.select({ id: solutions.id }).from(solutions).where(eq(solutions.groupId, groupId)),
+      db
+        .select({ siteId: contentSiteMappings.siteId })
+        .from(contentSiteMappings)
+        .where(
+          and(
+            eq(contentSiteMappings.entityType, 'SOLUTION_GROUP'),
+            eq(contentSiteMappings.entityId, groupId),
+          ),
+        ),
+    ]);
+    const pages = await solutionPagesTarget(
+      mine.map((s) => s.id),
+      SOLUTION_LIST_TAGS,
+    );
+    return Revalidation.merge({ siteIds: groupSites.map((g) => g.siteId), tags: SOLUTION_LIST_TAGS }, pages);
+  },
+
+  /** Every page that uses the default process */
+  async collectDefaultProcess(): Promise<RevalTarget> {
+    const rows = await db
+      .select({ id: solutions.id })
+      .from(solutions)
+      .where(eq(solutions.useDefaultProcess, true));
+    return solutionPagesTarget(
+      rows.map((r) => r.id),
+      ['solution-pages'],
+    );
+  },
+
+  /** The solution pages that list this service (its card, or its slug in serviceIds) */
+  async collectServiceSolutions(serviceId: string): Promise<RevalTarget> {
+    const rows = await db
+      .select({ id: solutionServices.solutionId })
+      .from(solutionServices)
+      .where(eq(solutionServices.serviceId, serviceId));
+    return solutionPagesTarget(
+      rows.map((r) => r.id),
+      [],
+    );
   },
 
   /** The sites that show any of the category's services must refresh their lists and those service pages */
