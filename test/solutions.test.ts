@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../src/config/db';
 import { contentSiteMappings, services, sites, solutionGroups, solutions, TONE_HEX } from '../src/db/schema';
@@ -671,8 +671,27 @@ describe('revalidation', () => {
       .from(solutions)
       .where(eq(solutions.slug, 'support-agent-24-7'));
     const t = await Revalidation.collectSolution(s!.id);
+    expect(t.tags).toContain('solution-groups');
     expect(t.tags).toContain('solution-page:support-agent-24-7');
     expect(t.tags).toContain('solution-page:ecommerce-retail'); // lists it as related
+  });
+
+  it('reordering solution mappings refreshes the solution group list', async () => {
+    const rows = await db
+      .select({ entityId: contentSiteMappings.entityId })
+      .from(contentSiteMappings)
+      .where(and(eq(contentSiteMappings.siteId, mainId), eq(contentSiteMappings.entityType, 'SOLUTION')))
+      .orderBy(asc(contentSiteMappings.displayOrder));
+    const spy = vi.spyOn(Revalidation, 'dispatch');
+    await expectOk(
+      adminReq(writer, 'PUT', '/mappings/reorder', {
+        siteId: mainId,
+        entityType: 'SOLUTION',
+        entityIds: rows.map((r) => r.entityId),
+      }),
+    );
+    const [target] = spy.mock.calls.at(-1)!;
+    expect(target.tags).toEqual(expect.arrayContaining(['solution-groups', 'solution-pages', 'bootstrap']));
   });
 
   it('the default process refreshes every page that uses it', async () => {

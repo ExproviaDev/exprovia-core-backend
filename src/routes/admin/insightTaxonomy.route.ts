@@ -44,7 +44,7 @@ insightCategoriesAdmin.post('/', validate('json', createInsightCategorySchema), 
       .values({ ...c.req.valid('json'), position: Number(n) })
       .returning(),
   );
-  Revalidation.dispatch(await Revalidation.collectInsightCategory(row!.id), 'insight-category.create');
+  Revalidation.dispatch(await Revalidation.collectInsightCategories(), 'insight-category.create');
   return c.json({ success: true, data: row }, 201);
 });
 

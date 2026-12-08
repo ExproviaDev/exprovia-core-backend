@@ -175,7 +175,7 @@ export const Revalidation = {
       .select({ id: solutionRelated.solutionId })
       .from(solutionRelated)
       .where(eq(solutionRelated.relatedId, id));
-    return solutionPagesTarget([id, ...relatedBy.map((r) => r.id)], ['solution-pages', 'bootstrap']);
+    return solutionPagesTarget([id, ...relatedBy.map((r) => r.id)], SOLUTION_LIST_TAGS);
   },
 
   /**
@@ -195,12 +195,9 @@ export const Revalidation = {
     return insightTarget(eq(insights.categoryId, id), ['insight-categories', 'insights']);
   },
 
-  /** A new, moved or deleted category: the category list on every site that shows articles */
+  /** Categories are global, so every active site's category list must refresh */
   async collectInsightCategories(): Promise<RevalTarget> {
-    const rows = await db
-      .selectDistinct({ siteId: contentSiteMappings.siteId })
-      .from(contentSiteMappings)
-      .where(eq(contentSiteMappings.entityType, 'INSIGHT'));
+    const rows = await db.select({ siteId: sites.id }).from(sites).where(eq(sites.isActive, true));
     return { siteIds: rows.map((r) => r.siteId), tags: ['insight-categories'] };
   },
 
