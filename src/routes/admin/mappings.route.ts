@@ -92,7 +92,7 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         serviceSlug: services.slug,
         locationTitle: locationPages.localizedTitle,
         locationSlug: locationPages.fullSlug,
-        caseStudyTitle: caseStudies.title,
+        caseStudyTitle: caseStudies.headline,
         caseStudySlug: caseStudies.slug,
         categoryName: serviceCategories.name,
         categorySlug: serviceCategories.slug,

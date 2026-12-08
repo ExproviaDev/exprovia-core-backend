@@ -1,0 +1,88 @@
+{
+  "slug": "orbitly-saas",
+  "client": "Orbitly",
+  "headline": "An AI onboarding guide inside a SaaS product",
+  "summary": "An in-app assistant that walks new users through setup, answers how-to questions and alerts success managers to stuck accounts.",
+  "demo": true,
+  "cover": {
+    "src": "/images/home/photo-1603201667230-bd139210db18.jpg",
+    "alt": "Team working on an online store"
+  },
+  "metrics": [
+    {
+      "value": "+27%",
+      "label": "Trial-to-paid conversion"
+    },
+    {
+      "value": "−45%",
+      "label": "Onboarding tickets"
+    },
+    {
+      "value": "5 days",
+      "label": "Faster time to first value"
+    }
+  ],
+  "hero": {
+    "headline": "New users set up in one sitting, not one week",
+    "facts": [
+      {
+        "label": "Industry",
+        "value": "SaaS"
+      },
+      {
+        "label": "Delivery",
+        "value": "8 weeks"
+      }
+    ]
+  },
+  "phases": [
+    {
+      "title": "Discovery",
+      "sections": [
+        {
+          "id": "overview",
+          "navLabel": "Overview",
+          "title": "Project Overview",
+          "intro": "Most trial users stalled during setup and never reached the features they paid for.",
+          "blocks": [
+            {
+              "type": "facts",
+              "items": [
+                {
+                  "label": "Who it serves",
+                  "detail": "Trial users, customer success managers and the product team."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Results",
+      "sections": [
+        {
+          "id": "results",
+          "navLabel": "Results",
+          "title": "Measurable Results",
+          "blocks": [
+            {
+              "type": "metrics"
+            }
+          ]
+        },
+        {
+          "id": "contact",
+          "navLabel": "Discuss your project",
+          "title": "Discuss Your Software Project",
+          "intro": "Tell us where your workflows break down.",
+          "blocks": [
+            {
+              "type": "cta"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

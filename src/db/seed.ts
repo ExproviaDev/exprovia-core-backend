@@ -9,12 +9,12 @@ import {
   services,
   serviceCategories,
   locationPages,
-  caseStudies,
   contentSiteMappings,
   siteSections,
 } from './schema';
 import { seedSolutions } from './seedSolutions';
 import { seedInsights } from './seedInsights';
+import { seedCaseStudies } from './seedCaseStudies';
 
 export const DEV_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'DevPassword!2026';
 export const devKey = (slug: string) => `exp_dev_${slug}`;
@@ -125,29 +125,9 @@ export async function seed() {
   await db.insert(locationPages).values(locValues).onConflictDoNothing();
   const locRows = await db.select().from(locationPages);
 
-  // 5. Case studies
-  await db
-    .insert(caseStudies)
-    .values([
-      {
-        slug: 'fintech-migration',
-        clientName: 'FinTech Corp',
-        title: 'Migrating Core Banking to Microservices',
-        summary: 'Achieved 99.999% uptime with Hono & Postgres.',
-        metrics: [{ label: 'Latency Reduction', value: '45ms' }],
-      },
-      {
-        slug: 'retail-platform',
-        clientName: 'Retail Co',
-        title: 'Headless Commerce Rebuild',
-        summary: 'Page loads 3x faster.',
-        metrics: [{ label: 'Conversion', value: '+18%' }],
-      },
-    ])
-    .onConflictDoNothing();
-  const csRows = await db.select().from(caseStudies);
+  // 5. Case studies: see seedCaseStudies (after the solutions)
 
-  // 6. Mappings — main site সব পায়, portfolio-1 শুধু custom-software + 1টা case study
+  // 6. Mappings — main site সব পায়, portfolio-1 শুধু custom-software
   const mapRows = [
     ...svcRows.map((s, i) => ({
       siteId: main.id,
@@ -162,19 +142,12 @@ export async function seed() {
       entityId: l.id,
       displayOrder: i + 1,
     })),
-    ...csRows.map((c, i) => ({
-      siteId: main.id,
-      entityType: 'CASE_STUDY' as const,
-      entityId: c.id,
-      displayOrder: i + 1,
-    })),
     {
       siteId: p1.id,
       entityType: 'SERVICE' as const,
       entityId: svc.get('custom-software')!.id,
       displayOrder: 1,
     },
-    { siteId: p1.id, entityType: 'CASE_STUDY' as const, entityId: csRows[0]!.id, displayOrder: 1 },
   ];
   await db.insert(contentSiteMappings).values(mapRows).onConflictDoNothing();
 
@@ -223,8 +196,16 @@ export async function seed() {
   // 8. Solutions — groups and pages from the website mock, on every site
   const solutions = await seedSolutions(allSites.map((s) => s.id));
   const insights = await seedInsights(allSites.map((s) => s.id));
+  const caseStudies = await seedCaseStudies(allSites.map((s) => s.id));
 
-  return { sites: allSites.length, services: svcRows.length, locations: locRows.length, solutions, insights };
+  return {
+    sites: allSites.length,
+    services: svcRows.length,
+    locations: locRows.length,
+    solutions,
+    insights,
+    caseStudies,
+  };
 }
 
 if (isMain(import.meta.url)) {

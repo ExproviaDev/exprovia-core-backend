@@ -1,0 +1,88 @@
+{
+  "slug": "bluepeak-finance",
+  "client": "Bluepeak Finance",
+  "headline": "Invoice processing that reads, checks and posts on its own",
+  "summary": "Document AI that extracts invoice data, matches it to purchase orders and flags only the exceptions for review.",
+  "demo": true,
+  "cover": {
+    "src": "/images/home/photo-1629904869392-ae2a682d4d01.jpg",
+    "alt": "Developers reviewing a dashboard together"
+  },
+  "metrics": [
+    {
+      "value": "85%",
+      "label": "Invoices posted untouched"
+    },
+    {
+      "value": "4×",
+      "label": "Faster month-end close"
+    },
+    {
+      "value": "0.4%",
+      "label": "Extraction error rate"
+    }
+  ],
+  "hero": {
+    "headline": "From inbox to ledger without retyping a line",
+    "facts": [
+      {
+        "label": "Industry",
+        "value": "Finance"
+      },
+      {
+        "label": "Delivery",
+        "value": "10 weeks"
+      }
+    ]
+  },
+  "phases": [
+    {
+      "title": "Discovery",
+      "sections": [
+        {
+          "id": "overview",
+          "navLabel": "Overview",
+          "title": "Project Overview",
+          "intro": "The finance team keyed in more than 2,000 invoices a month by hand.",
+          "blocks": [
+            {
+              "type": "facts",
+              "items": [
+                {
+                  "label": "Who it serves",
+                  "detail": "Accounts payable clerks and the finance controller."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Results",
+      "sections": [
+        {
+          "id": "results",
+          "navLabel": "Results",
+          "title": "Measurable Results",
+          "blocks": [
+            {
+              "type": "metrics"
+            }
+          ]
+        },
+        {
+          "id": "contact",
+          "navLabel": "Discuss your project",
+          "title": "Discuss Your Software Project",
+          "intro": "Tell us where your workflows break down.",
+          "blocks": [
+            {
+              "type": "cta"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

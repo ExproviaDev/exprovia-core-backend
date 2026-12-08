@@ -101,11 +101,9 @@ describe('case studies admin', () => {
   let id: string;
   const cs = {
     slug: 'qa-case',
-    clientName: 'QA Client',
-    title: 'QA Case Study',
+    client: 'QA Client',
+    headline: 'QA Case Study',
     summary: 'A case study used in tests.',
-    fullContentHtml: '<p>ok</p><img src="a.png" onerror="alert(1)">',
-    metrics: [{ label: 'Speed', value: '2x' }],
   };
 
   beforeAll(async () => {
@@ -115,36 +113,34 @@ describe('case studies admin', () => {
     await db.delete(caseStudies).where(eq(caseStudies.slug, 'qa-case'));
   });
 
-  it('creates with defaults and cleans html', async () => {
+  it('creates a draft with empty optional fields, and 409s a taken slug', async () => {
     const res = await adminReq(writer, 'POST', '/case-studies', cs);
     expect(res.status).toBe(201);
     const { data } = await res.json();
     id = data.id;
-    expect(data.fullContentHtml).not.toContain('onerror');
-    expect(data.coverImage).toBeNull();
+    expect(data).toMatchObject({ status: 'draft', coverUrl: null, demo: false });
     expect((await adminReq(writer, 'POST', '/case-studies', cs)).status).toBe(409);
   });
 
-  it('PATCH without metrics keeps the old metrics', async () => {
-    const res = await adminReq(writer, 'PATCH', `/case-studies/${id}`, { title: 'QA Case Study Two' });
+  it('PATCH changes only what it is sent', async () => {
+    const res = await adminReq(writer, 'PATCH', `/case-studies/${id}`, { headline: 'QA Case Study Two' });
     const { data } = await res.json();
-    expect(data.title).toBe('QA Case Study Two');
-    expect(data.metrics).toEqual(cs.metrics);
+    expect(data).toMatchObject({ headline: 'QA Case Study Two', client: cs.client, summary: cs.summary });
   });
 
-  it('only takes http(s) cover images', async () => {
-    const bad = await adminReq(writer, 'PATCH', `/case-studies/${id}`, { coverImage: 'javascript:alert(1)' });
-    expect(bad.status).toBe(400);
-    const ok = await adminReq(writer, 'PATCH', `/case-studies/${id}`, {
-      coverImage: 'https://cdn.example.com/a.png',
-    });
-    expect(ok.status).toBe(200);
+  it('only takes a site path or an https:// cover', async () => {
+    for (const coverUrl of ['javascript:alert(1)', 'http://cdn.example.com/a.png', '//evil.example/a.png'])
+      expect((await adminReq(writer, 'PATCH', `/case-studies/${id}`, { coverUrl })).status).toBe(400);
+    for (const coverUrl of ['https://res.cloudinary.com/x/a.webp', '/images/a.webp'])
+      expect((await adminReq(writer, 'PATCH', `/case-studies/${id}`, { coverUrl })).status).toBe(200);
   });
 
-  it('searches by client name and sorts by a whitelisted column', async () => {
-    const res = await adminReq(writer, 'GET', '/case-studies?q=qa+cli&sortBy=clientName&sortOrder=asc');
+  it('searches by client name and filters by status', async () => {
+    const res = await adminReq(writer, 'GET', '/case-studies?q=qa+cli');
     expect((await res.json()).data.map((c: { slug: string }) => c.slug)).toEqual(['qa-case']);
-    expect((await adminReq(writer, 'GET', '/case-studies?sortBy=summary')).status).toBe(400);
+    const pub = await (await adminReq(writer, 'GET', '/case-studies?q=qa+cli&status=published')).json();
+    expect(pub.data).toEqual([]);
+    expect((await adminReq(writer, 'GET', '/case-studies?status=nope')).status).toBe(400);
   });
 
   it('deletes and then 404s', async () => {

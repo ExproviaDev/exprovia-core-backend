@@ -1,0 +1,88 @@
+{
+  "slug": "harbor-homes",
+  "client": "Harbor & Co Homes",
+  "headline": "Lead qualification for a busy property agency",
+  "summary": "A website and WhatsApp agent that qualifies buyers, answers listing questions and books viewings into agents’ calendars.",
+  "demo": true,
+  "cover": {
+    "src": "/images/home/photo-1556761175-b413da4baf72.jpg",
+    "alt": "Three colleagues in a meeting room"
+  },
+  "metrics": [
+    {
+      "value": "2.4×",
+      "label": "More viewings booked"
+    },
+    {
+      "value": "< 1 min",
+      "label": "First reply time"
+    },
+    {
+      "value": "31%",
+      "label": "Fewer no-shows"
+    }
+  ],
+  "hero": {
+    "headline": "Serious buyers booked, tyre-kickers filtered out",
+    "facts": [
+      {
+        "label": "Industry",
+        "value": "Real estate"
+      },
+      {
+        "label": "Delivery",
+        "value": "6 weeks"
+      }
+    ]
+  },
+  "phases": [
+    {
+      "title": "Discovery",
+      "sections": [
+        {
+          "id": "overview",
+          "navLabel": "Overview",
+          "title": "Project Overview",
+          "intro": "Agents lost evenings replying to listing enquiries that rarely turned into viewings.",
+          "blocks": [
+            {
+              "type": "facts",
+              "items": [
+                {
+                  "label": "Who it serves",
+                  "detail": "Property buyers, sales agents and the agency’s office team."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Results",
+      "sections": [
+        {
+          "id": "results",
+          "navLabel": "Results",
+          "title": "Measurable Results",
+          "blocks": [
+            {
+              "type": "metrics"
+            }
+          ]
+        },
+        {
+          "id": "contact",
+          "navLabel": "Discuss your project",
+          "title": "Discuss Your Software Project",
+          "intro": "Tell us where your workflows break down.",
+          "blocks": [
+            {
+              "type": "cta"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

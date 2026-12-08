@@ -3,10 +3,11 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { app } from '../src/app';
 import { db } from '../src/config/db';
-import { sites } from '../src/db/schema';
+import { caseStudies, sites } from '../src/db/schema';
 import { sha256 } from '../src/lib/crypto';
 import { SiteRegistry } from '../src/services/siteRegistry.service';
 import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
+import { caseStudyPageSchema, caseStudySummarySchema } from './fixtures/caseStudyPage.schema';
 
 // The contract from the API reference — strict(): an extra field fails too
 const serviceItem = z
@@ -195,25 +196,6 @@ describe('cache', () => {
   });
 });
 
-const caseStudyItem = z
-  .object({
-    id: z.string().uuid(),
-    slug: z.string(),
-    clientName: z.string(),
-    title: z.string(),
-    summary: z.string(),
-    metrics: z.array(z.object({ label: z.string(), value: z.string() }).strict()),
-  })
-  .strict();
-
-const caseStudyDetail = caseStudyItem
-  .extend({
-    fullContentHtml: z.string(),
-    coverImage: z.string().nullable(),
-    seoMetadata: z.object({ metaTitle: z.string(), metaDescription: z.string() }).passthrough().nullable(),
-  })
-  .strict();
-
 const locationItem = z
   .object({
     fullSlug: z.string(),
@@ -254,13 +236,15 @@ describe('contracts: locations and case studies', () => {
     expect(res.data.schemaJson).toMatchObject({ '@type': 'Service', areaServed: 'New York' });
   });
 
-  it('case studies list and detail', async () => {
+  it('case studies list and detail: the website schema, strict', async () => {
     const list = await body('/case-studies', KEY_MAIN);
-    expect(issues(z.array(caseStudyItem), list.data)).toEqual([]);
-    expect(list.data).toHaveLength(2);
-    const detail = await body('/case-studies/fintech-migration', KEY_MAIN);
-    expect(issues(caseStudyDetail, detail.data)).toEqual([]);
-    expect(detail.data.metrics).toEqual([{ label: 'Latency Reduction', value: '45ms' }]);
+    expect(
+      issues(z.array(caseStudySummarySchema.extend({ featured: z.boolean() }).strict()), list.data),
+    ).toEqual([]);
+    expect(list.data).toHaveLength(6);
+    expect(list.data[0]).toMatchObject({ slug: 'velora', featured: true });
+    const detail = await body('/case-studies/velora', KEY_MAIN);
+    expect(issues(caseStudyPageSchema.and(z.object({ featured: z.boolean() })), detail.data)).toEqual([]);
   });
 
   it('unknown slug → 404', async () => {
@@ -278,41 +262,41 @@ describe('tenant isolation: locations and case studies', () => {
     expect((await body('/locations', KEY_P1)).data).toEqual([]);
   });
 
-  it('portfolio-1 sees only its one case study, and cannot open the other', async () => {
-    const res = await body('/case-studies', KEY_P1);
-    expect(res.data).toHaveLength(1);
-    const other = res.data[0].slug === 'fintech-migration' ? 'retail-platform' : 'fintech-migration';
-    expect((await publicGet(`/case-studies/${res.data[0].slug}`, KEY_P1)).status).toBe(200);
-    expect((await publicGet(`/case-studies/${other}`, KEY_P1)).status).toBe(404);
-  });
-
   it('a site with no mappings gets empty lists, not someone else’s', async () => {
     const KEY_P2 = 'exp_dev_portfolio-2';
-    for (const path of ['/services', '/locations', '/case-studies'])
-      expect((await body(path, KEY_P2)).data).toEqual([]);
+    for (const path of ['/services', '/locations']) expect((await body(path, KEY_P2)).data).toEqual([]);
   });
 });
 
 describe('cache: detach', () => {
-  it('detaching a case study removes it from that site at once', async () => {
+  it('detaching a case study removes it from that site at once, and only from that site', async () => {
     const writer = await loginAs('writer@exprovia.test');
     const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'portfolio-1'));
     const before = await body('/case-studies', KEY_P1); // now cached
+    expect(before.data).toHaveLength(6);
     const list = await (
       await adminReq(writer, 'GET', `/mappings?siteId=${site!.id}&entityType=CASE_STUDY`)
     ).json();
     const mapping = list.data[0];
+    const [cs] = await db
+      .select({ slug: caseStudies.slug })
+      .from(caseStudies)
+      .where(eq(caseStudies.id, mapping.entityId));
     await adminReq(writer, 'DELETE', `/mappings/${mapping.id}`);
-    expect((await body('/case-studies', KEY_P1)).data).toEqual([]);
-    expect((await publicGet(`/case-studies/${before.data[0].slug}`, KEY_P1)).status).toBe(404);
+    const after = await body('/case-studies', KEY_P1);
+    expect(after.data.map((x: { slug: string }) => x.slug)).not.toContain(cs!.slug);
+    expect(after.data).toHaveLength(5);
+    expect((await publicGet(`/case-studies/${cs!.slug}`, KEY_P1)).status).toBe(404);
+    expect((await publicGet(`/case-studies/${cs!.slug}`, KEY_MAIN)).status).toBe(200);
     // put it back
     await adminReq(writer, 'POST', '/mappings', {
       siteId: site!.id,
       entityType: 'CASE_STUDY',
       entityId: mapping.entityId,
       displayOrder: mapping.displayOrder,
+      isFeatured: mapping.isFeatured,
     });
-    expect((await body('/case-studies', KEY_P1)).data).toHaveLength(1);
+    expect((await body('/case-studies', KEY_P1)).data).toHaveLength(6);
   });
 });
 

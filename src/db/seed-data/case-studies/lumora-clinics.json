@@ -1,0 +1,89 @@
+{
+  "slug": "lumora-clinics",
+  "client": "Lumora Clinics",
+  "headline": "A booking agent that fills cancelled appointments",
+  "summary": "An AI receptionist that answers patient messages, books visits and offers freed-up slots to the waiting list.",
+  "demo": true,
+  "cover": {
+    "src": "/images/home/photo-1551434678-e076c223a692.jpg",
+    "alt": "A small team working together at a shared desk"
+  },
+  "metrics": [
+    {
+      "value": "62%",
+      "label": "Cancelled slots refilled",
+      "detail": "Within 24 hours"
+    },
+    {
+      "value": "24/7",
+      "label": "Patient replies"
+    },
+    {
+      "value": "9 hrs",
+      "label": "Front-desk time saved weekly"
+    }
+  ],
+  "hero": {
+    "headline": "Every cancelled slot offered again within minutes",
+    "facts": [
+      {
+        "label": "Industry",
+        "value": "Healthcare"
+      },
+      {
+        "label": "Delivery",
+        "value": "7 weeks"
+      }
+    ]
+  },
+  "phases": [
+    {
+      "title": "Discovery",
+      "sections": [
+        {
+          "id": "overview",
+          "navLabel": "Overview",
+          "title": "Project Overview",
+          "intro": "Reception staff spent mornings on the phone while cancelled slots went unused.",
+          "blocks": [
+            {
+              "type": "facts",
+              "items": [
+                {
+                  "label": "Who it serves",
+                  "detail": "Patients, receptionists and clinic managers."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Results",
+      "sections": [
+        {
+          "id": "results",
+          "navLabel": "Results",
+          "title": "Measurable Results",
+          "blocks": [
+            {
+              "type": "metrics"
+            }
+          ]
+        },
+        {
+          "id": "contact",
+          "navLabel": "Discuss your project",
+          "title": "Discuss Your Software Project",
+          "intro": "Tell us where your workflows break down.",
+          "blocks": [
+            {
+              "type": "cta"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

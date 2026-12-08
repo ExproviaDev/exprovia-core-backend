@@ -1,0 +1,88 @@
+{
+  "slug": "kestrel-academy",
+  "client": "Kestrel Academy",
+  "headline": "A tutoring assistant for thousands of online students",
+  "summary": "A course-aware assistant that answers student questions, suggests practice and hands hard cases to tutors.",
+  "demo": true,
+  "cover": {
+    "src": "/images/home/photo-1521737852567-6949f3f9f2b5.jpg",
+    "alt": "Team members reviewing work together in an office"
+  },
+  "metrics": [
+    {
+      "value": "70%",
+      "label": "Questions answered instantly"
+    },
+    {
+      "value": "3.1×",
+      "label": "More practice sessions"
+    },
+    {
+      "value": "−38%",
+      "label": "Tutor ticket backlog"
+    }
+  ],
+  "hero": {
+    "headline": "Help for every student, even at midnight before an exam",
+    "facts": [
+      {
+        "label": "Industry",
+        "value": "Education"
+      },
+      {
+        "label": "Delivery",
+        "value": "9 weeks"
+      }
+    ]
+  },
+  "phases": [
+    {
+      "title": "Discovery",
+      "sections": [
+        {
+          "id": "overview",
+          "navLabel": "Overview",
+          "title": "Project Overview",
+          "intro": "Tutors could not keep up with questions from 12,000 enrolled students.",
+          "blocks": [
+            {
+              "type": "facts",
+              "items": [
+                {
+                  "label": "Who it serves",
+                  "detail": "Students, tutors and course coordinators."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Results",
+      "sections": [
+        {
+          "id": "results",
+          "navLabel": "Results",
+          "title": "Measurable Results",
+          "blocks": [
+            {
+              "type": "metrics"
+            }
+          ]
+        },
+        {
+          "id": "contact",
+          "navLabel": "Discuss your project",
+          "title": "Discuss Your Software Project",
+          "intro": "Tell us where your workflows break down.",
+          "blocks": [
+            {
+              "type": "cta"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
