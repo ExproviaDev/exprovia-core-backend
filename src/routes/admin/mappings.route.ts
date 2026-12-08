@@ -10,6 +10,7 @@ import {
   sites,
   solutionGroups,
   solutions,
+  insights,
   type EntityType,
 } from '../../db/schema';
 import { badRequest, notFound } from '../../lib/errors';
@@ -45,6 +46,7 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   SERVICE_CATEGORY: SERVICE_LIST_TAGS,
   SOLUTION_GROUP: ['solution-groups', 'solution-pages', 'bootstrap'],
   SOLUTION: ['solution-pages', 'bootstrap'],
+  INSIGHT: ['insights'],
 };
 
 /** What to refresh when one mapping changes: only its own website */
@@ -70,7 +72,9 @@ async function existingIds(type: EntityType, ids: string[]) {
             ? solutionGroups
             : type === 'SOLUTION'
               ? solutions
-              : caseStudies;
+              : type === 'INSIGHT'
+                ? insights
+                : caseStudies;
   const rows = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids));
   return new Set(rows.map((row) => row.id));
 }
@@ -96,6 +100,8 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         groupSlug: solutionGroups.slug,
         solutionName: solutions.name,
         solutionSlug: solutions.slug,
+        insightTitle: insights.title,
+        insightSlug: insights.slug,
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
@@ -107,6 +113,7 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       )
       .leftJoin(solutionGroups, and(eq(m.entityType, 'SOLUTION_GROUP'), eq(solutionGroups.id, m.entityId)))
       .leftJoin(solutions, and(eq(m.entityType, 'SOLUTION'), eq(solutions.id, m.entityId)))
+      .leftJoin(insights, and(eq(m.entityType, 'INSIGHT'), eq(insights.id, m.entityId)))
       .where(where)
       .orderBy(asc(m.entityType), asc(m.displayOrder), asc(m.id))
       .limit(limit)
@@ -127,12 +134,28 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       groupSlug,
       solutionName,
       solutionSlug,
+      insightTitle,
+      insightSlug,
       ...row
     }) => ({
       ...row,
       entity: {
-        title: serviceTitle ?? locationTitle ?? caseStudyTitle ?? categoryName ?? groupLabel ?? solutionName,
-        slug: serviceSlug ?? locationSlug ?? caseStudySlug ?? categorySlug ?? groupSlug ?? solutionSlug,
+        title:
+          serviceTitle ??
+          locationTitle ??
+          caseStudyTitle ??
+          categoryName ??
+          groupLabel ??
+          solutionName ??
+          insightTitle,
+        slug:
+          serviceSlug ??
+          locationSlug ??
+          caseStudySlug ??
+          categorySlug ??
+          groupSlug ??
+          solutionSlug ??
+          insightSlug,
       },
     }),
   );
