@@ -30,6 +30,7 @@ import {
   ALL_TAGS,
   Revalidation,
   type RevalTarget,
+  SOLUTION_LIST_TAGS,
   SERVICE_LIST_TAGS,
   tagsForEntity,
 } from '../../services/revalidation.service';
@@ -45,7 +46,7 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   CASE_STUDY: ['case-studies'],
   SERVICE_CATEGORY: SERVICE_LIST_TAGS,
   SOLUTION_GROUP: ['solution-groups', 'solution-pages', 'bootstrap'],
-  SOLUTION: ['solution-pages', 'bootstrap'],
+  SOLUTION: SOLUTION_LIST_TAGS,
   INSIGHT: ['insights'],
 };
 
