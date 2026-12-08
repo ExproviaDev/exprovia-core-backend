@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
   caseStudies,
@@ -10,6 +10,8 @@ import {
   solutionRelated,
   solutionServices,
   solutions,
+  insights,
+  insightRelated,
   type EntityType,
   type Site,
 } from '../db/schema';
@@ -42,6 +44,8 @@ export const ALL_TAGS = [
   'case-studies',
   'solution-groups',
   'solution-pages',
+  'insights',
+  'insight-categories',
 ];
 
 /** The solution lists: menu, /solutions and the page index */
@@ -80,6 +84,7 @@ export async function tagsForEntity(type: EntityType, id: string): Promise<strin
   if (type === 'SERVICE_CATEGORY') return (await Revalidation.collectCategory(id)).tags;
   if (type === 'SOLUTION') return (await Revalidation.collectSolution(id)).tags;
   if (type === 'SOLUTION_GROUP') return (await Revalidation.collectSolutionGroup(id)).tags;
+  if (type === 'INSIGHT') return (await Revalidation.collectInsight(id)).tags;
   if (type === 'LOCATION') {
     const [l] = await db
       .select({ slug: locationPages.fullSlug })
@@ -130,6 +135,22 @@ async function callSite(site: Site, tags: string[], reason: string): Promise<Rev
   return result;
 }
 
+/** insight:{slug} of each matching article, plus the given list tags; on the sites that show them */
+async function insightTarget(where: SQL | undefined, listTags: string[]): Promise<RevalTarget> {
+  const rows = await db
+    .select({ slug: insights.slug, siteId: contentSiteMappings.siteId })
+    .from(insights)
+    .leftJoin(
+      contentSiteMappings,
+      and(eq(contentSiteMappings.entityType, 'INSIGHT'), eq(contentSiteMappings.entityId, insights.id)),
+    )
+    .where(where);
+  return {
+    siteIds: [...new Set(rows.flatMap((r) => (r.siteId ? [r.siteId] : [])))],
+    tags: [...listTags, ...new Set(rows.map((r) => 'insight:' + r.slug))],
+  };
+}
+
 export const Revalidation = {
   /** Where the entity is mapped now, and its tags. Call it before AND after a change (a slug may change). */
   async collect(type: EntityType, id: string): Promise<RevalTarget> {
@@ -155,6 +176,29 @@ export const Revalidation = {
       .from(solutionRelated)
       .where(eq(solutionRelated.relatedId, id));
     return solutionPagesTarget([id, ...relatedBy.map((r) => r.id)], SOLUTION_LIST_TAGS);
+  },
+
+  /**
+   * An article: the list and its page, and the pages of articles that list it as related; on the sites
+   * that show any of them. Collect before and after a change (a new slug or site refreshes both).
+   */
+  async collectInsight(id: string): Promise<RevalTarget> {
+    const relatedBy = await db
+      .select({ id: insightRelated.insightId })
+      .from(insightRelated)
+      .where(eq(insightRelated.relatedId, id));
+    return insightTarget(inArray(insights.id, [id, ...relatedBy.map((r) => r.id)]), ['insights']);
+  },
+
+  /** A category's label or colour: the category list, and its articles' cards and pages */
+  async collectInsightCategory(id: string): Promise<RevalTarget> {
+    return insightTarget(eq(insights.categoryId, id), ['insight-categories', 'insights']);
+  },
+
+  /** Categories are global, so every active site's category list must refresh */
+  async collectInsightCategories(): Promise<RevalTarget> {
+    const rows = await db.select({ siteId: sites.id }).from(sites).where(eq(sites.isActive, true));
+    return { siteIds: rows.map((r) => r.siteId), tags: ['insight-categories'] };
   },
 
   /** A group: the sites that show it or any of its solutions, the lists, and all its pages (badge, tone) */

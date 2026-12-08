@@ -14,6 +14,7 @@ import {
   siteSections,
 } from './schema';
 import { seedSolutions } from './seedSolutions';
+import { seedInsights } from './seedInsights';
 
 export const DEV_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'DevPassword!2026';
 export const devKey = (slug: string) => `exp_dev_${slug}`;
@@ -221,8 +222,9 @@ export async function seed() {
 
   // 8. Solutions — groups and pages from the website mock, on every site
   const solutions = await seedSolutions(allSites.map((s) => s.id));
+  const insights = await seedInsights(allSites.map((s) => s.id));
 
-  return { sites: allSites.length, services: svcRows.length, locations: locRows.length, solutions };
+  return { sites: allSites.length, services: svcRows.length, locations: locRows.length, solutions, insights };
 }
 
 if (isMain(import.meta.url)) {
