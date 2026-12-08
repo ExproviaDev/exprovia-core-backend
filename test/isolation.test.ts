@@ -372,6 +372,12 @@ describe('solutions: ids in request bodies', () => {
     try {
       expect((await publicGet(`/solution-pages/${slug}`, KEY_P1)).status).toBe(404);
       expect((await publicGet(`/solution-pages/${slug}`, KEY_MAIN)).status).toBe(200);
+      expect((await publicGet(`/solutions/${slug}`, KEY_P1)).status).toBe(404);
+      expect((await publicGet(`/solutions/${slug}`, KEY_MAIN)).status).toBe(200);
+      const onP1 = (await (await publicGet('/solutions', KEY_P1)).json()).data as {
+        solutions: { slug: string }[];
+      }[];
+      expect(onP1.flatMap((g) => g.solutions.map((x) => x.slug))).not.toContain(slug);
     } finally {
       await adminReq(writer, 'PUT', `/solutions/${solutionId}/sites`, { siteIds: list.data.siteIds });
     }

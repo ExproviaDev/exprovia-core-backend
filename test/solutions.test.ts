@@ -246,6 +246,79 @@ describe('public: the seeded mock comes back in the website shape', () => {
   });
 });
 
+describe('the four website APIs (like the services)', () => {
+  const card = z
+    .object({
+      slug,
+      name: text,
+      tone,
+      color,
+      iconUrl,
+      imageUrl: z.string().nullable(),
+      summary: text,
+      featured: z.boolean(),
+      updatedAt: z.iso.date(),
+    })
+    .strict();
+  const groupWithCards = groupSchema
+    .extend({ featured: z.boolean(), solutions: z.array(card).min(1) })
+    .strict();
+  const seedSlugs = (group: string) => SEED_SOLUTIONS.filter((p) => p.group === group).map((p) => p.slug);
+
+  it('/solutions page: every group in order, each with its pages', async () => {
+    const res = await body('/solutions', KEY_MAIN);
+    expect(issues(z.array(groupWithCards), res.data)).toEqual([]);
+    expect(res.data.map((g: { id: string }) => g.id)).toEqual(['industry', 'goal', 'popular']);
+    for (const g of res.data as { id: string; solutions: { slug: string }[] }[])
+      expect(slugs(g.solutions)).toEqual(seedSlugs(g.id));
+  });
+
+  it('home: ?featured=true → only the groups on the home page', async () => {
+    const res = await body('/solutions?featured=true', KEY_MAIN);
+    expect(issues(z.array(groupWithCards), res.data)).toEqual([]);
+    expect(res.data.map((g: { id: string }) => g.id)).toEqual(['industry', 'goal']);
+    expect((await publicGet('/solutions?featured=yes', KEY_MAIN)).status).toBe(400);
+  });
+
+  it('menu: small columns, at most 7 links, hasMore', async () => {
+    const res = await body('/solutions/menu', KEY_MAIN);
+    expect(res.data.map((c: { id: string }) => c.id)).toEqual(['industry', 'goal', 'popular']);
+    expect(res.data[0]).toEqual({
+      id: 'industry',
+      label: 'By industry',
+      href: '/solutions#industries',
+      iconUrl: null,
+      tone: 'p',
+      color: '#5B3DF5',
+      hasMore: false,
+      solutions: seedSlugs('industry').map((slug) => ({
+        name: SEED_SOLUTIONS.find((p) => p.slug === slug)!.name,
+        slug,
+        href: `/solutions/${slug}`,
+      })),
+    });
+  });
+
+  it('details: the same page as /solution-pages/:slug; unknown → 404', async () => {
+    const a = await body('/solutions/ecommerce-retail', KEY_MAIN);
+    const b = await body('/solution-pages/ecommerce-retail', KEY_MAIN);
+    expect(a).toEqual(b);
+    expect((await publicGet('/solutions/no-such-page', KEY_MAIN)).status).toBe(404);
+  });
+
+  it('imageUrl: https only, shown on the cards; "menu" is not a slug', async () => {
+    const id = await newSolution('image-rules', 'goal', [mainId]);
+    const patch = (b: unknown) => adminReq(writer, 'PATCH', `/solutions/${id}`, b);
+    expect((await patch({ imageUrl: 'http://cdn.example.com/a.jpg' })).status).toBe(400);
+    await expectOk(patch({ imageUrl: 'https://cdn.example.com/a.jpg' }));
+    const goal = (await body('/solutions', KEY_MAIN)).data.find((g: { id: string }) => g.id === 'goal');
+    expect(goal.solutions.find((p: { slug: string }) => p.slug === 'image-rules').imageUrl).toBe(
+      'https://cdn.example.com/a.jpg',
+    );
+    expect((await patch({ slug: 'menu' })).status).toBe(400);
+  });
+});
+
 describe('bootstrap: Solutions columns come from the tables', () => {
   it('one column per group, at most 7 items', async () => {
     const before = await body('/bootstrap', KEY_MAIN);
