@@ -85,6 +85,7 @@ export const solutions = pgTable(
     name: varchar('name', { length: 255 }).notNull(),
     summary: text('summary').notNull(),
     iconUrl: text('icon_url'),
+    imageUrl: text('image_url'), // https picture for its home page card; null = the website's own
     color: varchar('color', { length: 7 }), // #RRGGBB; null = by position
     status: serviceStatus('status').notNull().default('draft'),
     publishedAt: timestamp('published_at', { withTimezone: true }),

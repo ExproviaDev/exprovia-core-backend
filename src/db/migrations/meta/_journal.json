@@ -71,6 +71,13 @@
       "when": 1796712619753,
       "tag": "0009_solution_color",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796713226577,
+      "tag": "0010_solution_image",
+      "breakpoints": true
     }
   ]
 }

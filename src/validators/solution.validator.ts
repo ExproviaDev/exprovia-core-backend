@@ -80,12 +80,21 @@ function checkCta(v: { ctaLabel?: string | null; ctaHref?: string | null }, ctx:
     });
 }
 
+/** A picture link for a home card (like a main service's imageUrl) */
+const imageUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .regex(/^https:\/\/\S+$/, 'Add the picture as an https:// link');
+
 const solutionFields = {
-  slug: slug(255),
+  // "menu" is taken by GET /public/solutions/menu
+  slug: slug(255).refine((v) => v !== 'menu', '"menu" is reserved, pick another slug'),
   groupId: uuid,
   name: text(255),
   summary: longText,
   iconUrl: opt(cloudinarySvgUrl),
+  imageUrl: opt(imageUrl),
   color: opt(color),
 
   seoTitle: opt(text(255)),
