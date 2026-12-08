@@ -175,6 +175,9 @@ describe('public article page', () => {
     // and a partial CTA PATCH (label only, no link saved) is a 400, not a 500
     const res = await adminReq(writer, 'PATCH', `/insights/${id}`, { ctaLabel: 'Go' });
     expect(res.status).toBe(400);
+    expect((await res.json()).error.details).toEqual([
+      { path: 'ctaHref', message: 'Fill both the button label and its link, or neither' },
+    ]);
     await expectOk(adminReq(writer, 'PATCH', `/insights/${id}`, { ctaLabel: 'Go', ctaHref: '/go' }));
     // now one side alone may change, the other is already saved
     await expectOk(adminReq(writer, 'PATCH', `/insights/${id}`, { ctaHref: '/go-2' }));

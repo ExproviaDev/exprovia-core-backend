@@ -191,7 +191,9 @@ r.patch('/:id', validate('param', idParam), validate('json', patchInsightSchema)
   const label = 'ctaLabel' in patch ? (patch.ctaLabel ?? null) : before.ctaLabel;
   const href = 'ctaHref' in patch ? (patch.ctaHref ?? null) : before.ctaHref;
   if ((label === null) !== (href === null))
-    throw badRequest(CTA_PAIR, { fields: { [label === null ? 'ctaLabel' : 'ctaHref']: CTA_PAIR } });
+    throw new AppError(400, 'VALIDATION_ERROR', CTA_PAIR, [
+      { path: label === null ? 'ctaLabel' : 'ctaHref', message: CTA_PAIR },
+    ]);
   const target = await Revalidation.collectInsight(id);
   const [row] = await uniqueOr409(SLUG_TAKEN, () =>
     db
