@@ -154,7 +154,7 @@ export const Revalidation = {
       .select({ id: solutionRelated.solutionId })
       .from(solutionRelated)
       .where(eq(solutionRelated.relatedId, id));
-    return solutionPagesTarget([id, ...relatedBy.map((r) => r.id)], ['solution-pages', 'bootstrap']);
+    return solutionPagesTarget([id, ...relatedBy.map((r) => r.id)], SOLUTION_LIST_TAGS);
   },
 
   /** A group: the sites that show it or any of its solutions, the lists, and all its pages (badge, tone) */
