@@ -3,15 +3,7 @@ import { db, queryClient } from '../config/db';
 import { sha256 } from '../lib/crypto';
 import { isMain } from '../lib/isMain';
 import { hashPassword } from '../lib/password';
-import {
-  sites,
-  users,
-  services,
-  serviceCategories,
-  locationPages,
-  contentSiteMappings,
-  siteSections,
-} from './schema';
+import { sites, users, services, serviceCategories, locationPages, contentSiteMappings } from './schema';
 import { seedSolutions } from './seedSolutions';
 import { seedInsights } from './seedInsights';
 import { seedCaseStudies } from './seedCaseStudies';
@@ -171,29 +163,7 @@ export async function seed() {
       )
       .onConflictDoNothing();
 
-  // 7. Sections — hero + megaMenu (main site)
-  await db
-    .insert(siteSections)
-    .values([
-      {
-        siteId: main.id,
-        sectionType: 'HOMEPAGE',
-        sectionKey: 'hero',
-        displayOrder: 1,
-        content: { headline: 'Enterprise Systems Engineered for Scale' },
-      },
-      {
-        siteId: main.id,
-        sectionType: 'NAVIGATION',
-        sectionKey: 'megaMenu',
-        content: [
-          { title: 'Services', items: svcRows.map((s) => ({ label: s.title, slug: `/services/${s.slug}` })) },
-        ],
-      },
-    ])
-    .onConflictDoNothing();
-
-  // 8. Solutions — groups and pages from the website mock, on every site
+  // 7. Solutions — groups and pages from the website mock, on every site
   const solutions = await seedSolutions(allSites.map((s) => s.id));
   const insights = await seedInsights(allSites.map((s) => s.id));
   const caseStudies = await seedCaseStudies(allSites.map((s) => s.id));

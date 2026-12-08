@@ -5,7 +5,6 @@ export * from './services';
 export * from './locations';
 export * from './caseStudies';
 export * from './mappings';
-export * from './sections';
 export * from './leads';
 export * from './revalidationLogs';
 export * from './email';

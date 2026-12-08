@@ -142,7 +142,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/bootstrap`,
     tag: 'Public: website',
-    summary: 'Site name, saved navigation menu and homepage sections',
+    summary: 'Site name and the Solutions columns of the mega menu',
     description: 'Call it once per page load (server side). Cached per site.',
     ...site,
   },
