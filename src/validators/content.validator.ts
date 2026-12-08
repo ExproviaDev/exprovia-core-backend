@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { seoSchema, slugSchema } from './common.validator';
-import { SECTION_TYPES, locationPages } from '../db/schema';
+import { locationPages } from '../db/schema';
 import { paginationQuery, searchQuery, sortable } from '../lib/pagination';
 
 // Services: see service.validator.ts (one schema per dashboard tab)
@@ -46,50 +46,3 @@ export const locationListQuery = paginationQuery.extend({
 });
 
 // Case studies: see caseStudy.validator.ts (typed rows, no jsonb or HTML)
-
-/* ---------- Sections ---------- */
-export const megaMenuSchema = z
-  .array(
-    z.object({
-      title: z.string().trim().min(1).max(80),
-      items: z
-        .array(
-          z.object({
-            label: z.string().trim().min(1).max(80),
-            slug: z.string().trim().startsWith('/').max(300),
-          }),
-        )
-        .max(50),
-    }),
-  )
-  .max(12);
-
-export const upsertSectionSchema = z
-  .object({
-    sectionType: z.enum(SECTION_TYPES),
-    sectionKey: z
-      .string()
-      .trim()
-      .regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,99}$/, 'Use letters, numbers, _ or -'),
-    content: z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]),
-    displayOrder: z.number().int().min(0).default(0),
-    isActive: z.boolean().default(true),
-  })
-  .superRefine((v, ctx) => {
-    if (v.sectionType === 'NAVIGATION' && v.sectionKey === 'megaMenu') {
-      const res = megaMenuSchema.safeParse(v.content);
-      if (!res.success) {
-        for (const i of res.error.issues) {
-          ctx.addIssue({ code: 'custom', path: ['content', ...i.path], message: i.message });
-        }
-      }
-    }
-  });
-// খালি {} → 400 (নাহলে drizzle .set({}) → 500)। megaMenu-র shape route-এ দেখা হয়, কারণ type/key row-এ থাকে
-export const updateSectionSchema = z
-  .object({
-    content: z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]).optional(),
-    displayOrder: z.number().int().min(0).optional(),
-    isActive: z.boolean().optional(),
-  })
-  .refine(atLeastOne, atLeastOneMsg);
