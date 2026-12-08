@@ -13,6 +13,7 @@ import {
   contentSiteMappings,
   siteSections,
 } from './schema';
+import { seedSolutions } from './seedSolutions';
 
 export const DEV_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'DevPassword!2026';
 export const devKey = (slug: string) => `exp_dev_${slug}`;
@@ -218,12 +219,21 @@ export async function seed() {
     ])
     .onConflictDoNothing();
 
-  return { sites: allSites.length, services: svcRows.length, locations: locRows.length };
+  // 8. Solutions — groups and pages from the website mock, on every site
+  const solutions = await seedSolutions(allSites.map((s) => s.id));
+
+  return { sites: allSites.length, services: svcRows.length, locations: locRows.length, solutions };
 }
 
 if (isMain(import.meta.url)) {
   const result = await seed();
-  console.log('✅ Seed done', result);
+  const { missingServiceSlugs, ...solutionCounts } = result.solutions;
+  console.log('✅ Seed done', { ...result, solutions: solutionCounts });
+  if (missingServiceSlugs.length)
+    console.log(
+      `⚠️  Solutions: ${missingServiceSlugs.length} service slugs are not in the services table (left out of "Services involved"):
+   ${missingServiceSlugs.join(', ')}`,
+    );
   console.log('🔑 Dev site keys:');
   for (const s of SITE_DEFS) console.log(`   ${s.slug.padEnd(15)} ${devKey(s.slug)}`);
   console.log(`👤 Users: admin@ / writer@ / leads@exprovia.test  password: ${DEV_PASSWORD}`);
