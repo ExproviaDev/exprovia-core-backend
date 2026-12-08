@@ -1,0 +1,1112 @@
+{
+  "slug": "velora",
+  "client": "Velora Commerce",
+  "headline": "AI-powered support for a growing online store",
+  "summary": "A fictional WooCommerce retailer explores how an AI assistant could answer routine questions, look up verified orders and hand complex cases to a human support team.",
+  "demo": true,
+  "cover": {
+    "src": "/images/case-studies/velora-commerce-cover.jpg",
+    "alt": "Lifestyle products, shipping boxes and a tablet with an illustrative support conversation"
+  },
+  "metrics": [
+    {
+      "value": "30%",
+      "label": "AI resolution rate",
+      "detail": "840 of 2,800 total inquiries"
+    },
+    {
+      "value": "84 hrs",
+      "label": "Gross handling time avoided",
+      "detail": "Per modeled month"
+    },
+    {
+      "value": "95%",
+      "label": "Sample QA pass rate",
+      "detail": "190 of 200 reviewed answers"
+    },
+    {
+      "value": "25 sec",
+      "label": "Median first useful reply",
+      "detail": "For eligible requests"
+    }
+  ],
+  "hero": {
+    "eyebrow": "Software engineering case study",
+    "headline": "Faster support for routine store inquiries",
+    "coverCaption": "Velora storefront concept",
+    "facts": [
+      {
+        "label": "Industry",
+        "value": "Direct-to-consumer e-commerce"
+      },
+      {
+        "label": "Platform",
+        "value": "WooCommerce + custom AI application"
+      },
+      {
+        "label": "Illustrative delivery",
+        "value": "10 weeks"
+      },
+      {
+        "label": "Project type",
+        "value": "Fictional product demonstration"
+      },
+      {
+        "label": "Engineering scope",
+        "value": "Discovery, UX, architecture, integration and validation planning"
+      },
+      {
+        "label": "Proposed stack",
+        "value": "Next.js, TypeScript, PostgreSQL, OpenAI API, Freshdesk and n8n"
+      },
+      {
+        "label": "Delivery model",
+        "value": "Phased pilot and controlled rollout"
+      }
+    ],
+    "demoSectionId": "features"
+  },
+  "showcase": {
+    "eyebrow": "Product screens",
+    "title": "Three screens, one support journey",
+    "intro": "The shopper asks in the storefront, an agent picks up anything that needs a person, and the operations team keeps the answers accurate.",
+    "slides": [
+      {
+        "src": "/images/case-studies/velora/storefront-chat-screen.webp",
+        "alt": "Velora storefront with the support chat open. A shopper verifies their email and receives a sourced answer that order V-1042 shipped Monday and arrives Thursday.",
+        "title": "Storefront chat with verified order lookup",
+        "caption": "Shortcuts start common requests. Order details appear only after the shopper verifies ownership, and every answer names its source."
+      },
+      {
+        "src": "/images/case-studies/velora/agent-handoff-screen.webp",
+        "alt": "Helpdesk ticket for a return outside the 30-day window, with an AI handoff summary covering intent, policy, verification and a suggested action, beside the customer's order details.",
+        "title": "Agent handoff with a redacted AI summary",
+        "caption": "When policy needs a person, the agent receives the intent, the relevant policy version and the verified order, so the shopper never repeats the issue."
+      },
+      {
+        "src": "/images/case-studies/velora/operations-dashboard-screen.webp",
+        "alt": "Operations dashboard showing a 30% AI resolution rate, 25 second median first reply, 95% QA pass rate, weekly resolved and escalated conversations, top intents and the knowledge library.",
+        "title": "Operations dashboard and knowledge library",
+        "caption": "Managers track modeled resolution, speed and quality, review failed lookups and approve policy revisions before the assistant can cite them."
+      }
+    ]
+  },
+  "phases": [
+    {
+      "title": "Discovery & Requirement Analysis",
+      "summary": "Who the support experience serves, what slows the team down today and what a pilot must prove.",
+      "sections": [
+        {
+          "id": "overview",
+          "navLabel": "Overview",
+          "title": "Project Overview",
+          "intro": "Velora Commerce is a fictional lifestyle retailer with about 450 products and 2,800 monthly support conversations. The project explores connecting automated support to the systems that already power the store.",
+          "blocks": [
+            {
+              "type": "facts",
+              "layout": "list",
+              "items": [
+                {
+                  "label": "Who it serves",
+                  "detail": "Shoppers need quick answers. Representatives need context at handoff. Managers review quality, and store administrators maintain policies and catalog information."
+                },
+                {
+                  "label": "Project scope",
+                  "detail": "Storefront chat, verified order status, policy retrieval, helpdesk escalation and monitoring. Refunds and sensitive account changes stay under human control."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "challenge",
+          "navLabel": "Business problem",
+          "title": "Business Problem & Project Objectives",
+          "intro": "Agents answered the same shipping, order and return questions repeatedly while switching between WooCommerce, policy documents and Freshdesk.",
+          "blocks": [
+            {
+              "type": "comparison",
+              "before": {
+                "label": "Manual workflow",
+                "steps": [
+                  "Wait for an agent",
+                  "Switch between order and policy tools",
+                  "Write a reply or transfer the case"
+                ]
+              },
+              "after": {
+                "label": "Proposed workflow",
+                "steps": [
+                  "Classify the request at intake",
+                  "Use approved knowledge or verify an order",
+                  "Answer with evidence or hand off with context"
+                ]
+              }
+            },
+            {
+              "type": "facts",
+              "layout": "list",
+              "items": [
+                {
+                  "label": "Manual lookup",
+                  "detail": "Agents classified questions, located the right information and composed replies by hand. Peak queues delayed even routine answers."
+                },
+                {
+                  "label": "Fragmented visibility",
+                  "detail": "Managers had limited insight into repetitive intents and escalations. Context could get lost when a case changed hands."
+                },
+                {
+                  "label": "Risk of guesswork",
+                  "detail": "Unsupported answers about delivery, fees or refunds could introduce financial and customer trust issues."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "requirements",
+          "navLabel": "Requirements",
+          "title": "Client Requirements · Functional & Non-Functional",
+          "intro": "These representative requirements describe acceptance conditions for a proposed pilot for the fictional retailer.",
+          "blocks": [
+            {
+              "type": "table",
+              "caption": "Functional requirements",
+              "columns": ["Requirement", "Priority", "Acceptance condition"],
+              "badgeColumns": ["Priority"],
+              "rows": [
+                [
+                  "Natural-language support and approved product or policy retrieval",
+                  "P0",
+                  "Show the approved source with each supported answer. Offer a handoff when evidence is missing."
+                ],
+                [
+                  "WooCommerce order tracking and shopper verification",
+                  "P0",
+                  "Reveal permitted tracking fields only after verifying identity and ownership."
+                ],
+                [
+                  "Human escalation through Freshdesk",
+                  "P0",
+                  "Produce one traceable ticket with issue category and a redacted summary."
+                ],
+                [
+                  "Knowledge management, monitoring and analytics",
+                  "P1",
+                  "Publish reviewed policy versions and surface resolution, escalation and dependency failures."
+                ]
+              ]
+            },
+            {
+              "type": "table",
+              "caption": "Non-functional requirements",
+              "columns": ["Requirement", "Priority", "Acceptance condition"],
+              "badgeColumns": ["Priority"],
+              "rows": [
+                [
+                  "Security, privacy and data integrity",
+                  "P0",
+                  "Deny cross-account access, redact sensitive logs and preserve source and order provenance."
+                ],
+                [
+                  "Reliability, fault tolerance and AI answer accuracy",
+                  "P0",
+                  "Provide a safe fallback on outages and meet the answer-quality gate on a reviewed sample."
+                ],
+                [
+                  "Accessibility and performance",
+                  "P0",
+                  "Complete core workflows by keyboard and touch and meet the eligible-request response target."
+                ],
+                [
+                  "Scalability, observability and maintainability",
+                  "P1",
+                  "Exercise peak-load scenarios with telemetry and isolate vendor integrations behind tested interfaces."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "scope",
+          "navLabel": "Scope",
+          "title": "Project Scope & Constraints",
+          "intro": "The illustrative ten-week delivery targets storefront chat and an operational pilot across the systems Velora already uses.",
+          "blocks": [
+            {
+              "type": "facts",
+              "layout": "list",
+              "items": [
+                {
+                  "label": "In scope",
+                  "detail": "Approved product and policy answers, read-only verified order tracking, Freshdesk escalation, document management and pilot reporting."
+                },
+                {
+                  "label": "Human approval",
+                  "detail": "Refunds and account changes affect money and customer records. An authorized representative reviews ownership, policy exceptions and audit history before making those changes."
+                },
+                {
+                  "label": "Dependencies",
+                  "detail": "WooCommerce order availability, Freshdesk ticket delivery, current approved catalog and policy data, and an agreed shopper verification flow."
+                },
+                {
+                  "label": "Delivery limits",
+                  "detail": "Start with high-frequency intents and a limited cohort. Payment handling, autonomous approvals and new commerce channels sit beyond the pilot."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Strategy & Planning",
+      "summary": "The constraints, measurable targets, risks and engineering decisions that shape the solution.",
+      "sections": [
+        {
+          "id": "engineering",
+          "navLabel": "Engineering challenges",
+          "title": "Key Challenges & Technical Constraints",
+          "intro": "Coverage depends on how reliably the system handles incomplete evidence, identity checks and inconsistent upstream services.",
+          "blocks": [
+            {
+              "type": "facts",
+              "layout": "cards",
+              "items": [
+                {
+                  "label": "Grounding and freshness",
+                  "detail": "Use versioned approved sources and freshness checks. Escalate when source evidence is missing or contradictory."
+                },
+                {
+                  "label": "Authorization and fragmented data",
+                  "detail": "Enforce order ownership in backend services and normalize the responses from each integration behind a dedicated interface."
+                },
+                {
+                  "label": "Latency and outages",
+                  "detail": "Handle predictable actions with application logic. Monitor slow dependencies and use clear fallbacks rather than guessing when an API fails."
+                },
+                {
+                  "label": "Reliable handoff",
+                  "detail": "Define escalation conditions early and transfer the smallest useful summary to the representative."
+                },
+                {
+                  "label": "Synchronization",
+                  "detail": "Catalog edits and policy updates can arrive out of order. Track source versions and reconcile missed sync events to avoid serving stale information at checkout."
+                },
+                {
+                  "label": "AI operating costs",
+                  "detail": "Repeated retrieval and long conversations raise per-case costs. Budget calls and context by intent to keep routine questions economical."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "goals",
+          "navLabel": "Success criteria",
+          "title": "Success Criteria & KPIs",
+          "intro": "The proposed pilot defines measurable targets for support coverage, speed and answer quality.",
+          "blocks": [
+            {
+              "type": "table",
+              "caption": "Proposed pilot targets and measurement",
+              "columns": ["Measure", "Target", "Method"],
+              "rows": [
+                [
+                  "Automated resolution",
+                  "≥25% of all conversations",
+                  "Approved resolutions ÷ all conversations"
+                ],
+                [
+                  "First useful reply",
+                  "≤30 seconds median",
+                  "Time eligible requests from intake to the first actionable reply. Exclude greetings."
+                ],
+                [
+                  "AI answer quality",
+                  "≥90% pass rate",
+                  "Review accuracy, grounding, tool choice and escalation across sampled answers."
+                ],
+                [
+                  "Secure order verification",
+                  "Deny unverified or wrong-owner lookups",
+                  "Check permitted fields and negative authorization cases."
+                ],
+                [
+                  "Human escalation",
+                  "Complete ticket with a traceable reference",
+                  "Verify ticket context, deduplication and acknowledgement under normal and failed integrations."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "risks",
+          "navLabel": "Risk assessment",
+          "title": "Risk Assessment & Management Strategy",
+          "intro": "The proposed register uses qualitative pilot estimates. Severity combines likelihood with the potential harm to shoppers and support operations.",
+          "blocks": [
+            {
+              "type": "riskMatrix",
+              "registerCaption": "Proposed risk register",
+              "risks": [
+                {
+                  "name": "Unauthorized order access",
+                  "likelihood": "Medium",
+                  "impact": "Critical",
+                  "severity": "High",
+                  "mitigation": "Check ownership server-side and minimize returned fields.",
+                  "recovery": "Deny access and route to verified support."
+                },
+                {
+                  "name": "Untrusted instructions",
+                  "likelihood": "High",
+                  "impact": "High",
+                  "severity": "High",
+                  "mitigation": "Require application authorization for every tool call.",
+                  "recovery": "Disable the affected tool and review redacted traces."
+                },
+                {
+                  "name": "AI misinformation",
+                  "likelihood": "High",
+                  "impact": "High",
+                  "severity": "High",
+                  "mitigation": "Require versioned sources and check the answer against supporting evidence.",
+                  "recovery": "Withdraw stale sources and route uncertain cases to agents."
+                },
+                {
+                  "name": "Vendor API failure or outage",
+                  "likelihood": "Medium",
+                  "impact": "High",
+                  "severity": "High",
+                  "mitigation": "Set timeouts, alert on failures and bound retries.",
+                  "recovery": "Offer direct support or replay acknowledged pending work after recovery."
+                },
+                {
+                  "name": "Sensitive data leakage",
+                  "likelihood": "Low",
+                  "impact": "Critical",
+                  "severity": "High",
+                  "mitigation": "Redact logs and handoffs, restrict secrets and enforce retention.",
+                  "recovery": "Contain exposure, revoke affected credentials and follow incident response."
+                },
+                {
+                  "name": "Incomplete escalation",
+                  "likelihood": "Medium",
+                  "impact": "Medium",
+                  "severity": "Medium",
+                  "mitigation": "Require a summary, category and acknowledged ticket reference.",
+                  "recovery": "Queue an idempotent retry and show a direct contact option."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "strategy",
+          "navLabel": "Solution strategy",
+          "title": "Solution Strategy & Engineering Decisions",
+          "intro": "The proposed assistant classifies storefront inquiries and routes them to approved knowledge, a verified order lookup or a human. An orchestration service enforces the rules behind the chat interface.",
+          "aliases": ["solution"],
+          "blocks": [
+            {
+              "type": "decisions",
+              "items": [
+                {
+                  "title": "Policy answers",
+                  "problem": "Keep product and returns answers current.",
+                  "options": "Static replies, fine-tuning or retrieval.",
+                  "approach": "Use retrieval-augmented generation from reviewed, versioned sources.",
+                  "rationale": "Operations can update policies and reviewers can check citations.",
+                  "tradeoffs": "Ingestion, freshness and retrieval quality require monitoring."
+                },
+                {
+                  "title": "Order tracking",
+                  "problem": "Protect personal order information.",
+                  "options": "Give the model direct access or route through a backend policy.",
+                  "approach": "Use deterministic verification and an allowlisted read-only WooCommerce adapter.",
+                  "rationale": "The application owns permissions and limits the fields sent to chat.",
+                  "tradeoffs": "Uncertain identity adds a verification step or requires handoff."
+                },
+                {
+                  "title": "Exceptions and outages",
+                  "problem": "Preserve the case when a workflow cannot complete.",
+                  "options": "Attempt automated resolution or escalate with context.",
+                  "approach": "Use explicit escalation rules, a Freshdesk adapter and a direct fallback.",
+                  "rationale": "People retain approval authority and adapters can be tested independently.",
+                  "tradeoffs": "Escalation costs agent time and depends on ticket acknowledgement."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "System Design & Development",
+      "summary": "How the architecture, technology choices, interface and delivery plan fit together.",
+      "sections": [
+        {
+          "id": "architecture",
+          "navLabel": "Architecture",
+          "title": "System Architecture & Database Design",
+          "intro": "The proposed architecture separates approved knowledge retrieval from live business data and checks permissions before exposing operational information.",
+          "blocks": [
+            {
+              "type": "architecture",
+              "caption": "Proposed support architecture",
+              "flow": [
+                {
+                  "kind": "node",
+                  "title": "WooCommerce storefront",
+                  "detail": "Customer-facing chat embedded in the shopping journey",
+                  "tags": ["React chat widget"]
+                },
+                {
+                  "kind": "node",
+                  "title": "Support orchestrator",
+                  "detail": "Classify intent, check permissions, route and validate the response",
+                  "tags": ["Next.js", "Node.js"]
+                },
+                {
+                  "kind": "branches",
+                  "items": [
+                    {
+                      "title": "Public knowledge",
+                      "detail": "Grounded answer with its source",
+                      "steps": ["Approved source", "PostgreSQL + pgvector", "OpenAI API"]
+                    },
+                    {
+                      "title": "Authenticated lookup",
+                      "detail": "Only permitted tracking fields",
+                      "steps": ["Verify identity", "Authorize ownership", "WooCommerce REST API"]
+                    },
+                    {
+                      "title": "Human escalation",
+                      "detail": "Ticket reference or direct support fallback",
+                      "steps": ["Redact and summarize", "Freshdesk", "Agent review"]
+                    }
+                  ]
+                },
+                {
+                  "kind": "node",
+                  "title": "Background synchronization and monitoring",
+                  "detail": "Refresh approved sources and track latency, failures and handoffs across all paths with redacted logs.",
+                  "tags": ["n8n", "Redacted logs"]
+                }
+              ]
+            },
+            {
+              "type": "disclosure",
+              "summary": "Conceptual database relationships",
+              "workflows": [
+                {
+                  "label": "Knowledge ingestion and retrieval",
+                  "steps": [
+                    "Approved document",
+                    "One or more versions",
+                    "Versioned text chunks",
+                    "Embeddings in pgvector"
+                  ]
+                },
+                {
+                  "label": "Operational records",
+                  "steps": [
+                    "Conversation",
+                    "Messages and authorized tool events",
+                    "Optional escalation record",
+                    "Freshdesk ticket reference"
+                  ]
+                }
+              ],
+              "text": "WooCommerce remains the authority for customer orders. The application would keep scoped references and redacted audit events."
+            }
+          ]
+        },
+        {
+          "id": "stack",
+          "navLabel": "Technology stack",
+          "title": "Technology Stack & Justification",
+          "intro": "The proposed stack keeps storefront presentation, support rules, knowledge and vendor integrations independently testable.",
+          "blocks": [
+            {
+              "type": "table",
+              "caption": "Proposed technologies by layer",
+              "columns": ["Technology", "Layer", "Purpose and trade-offs"],
+              "rows": [
+                [
+                  "Next.js",
+                  "Frontend",
+                  "Serves the storefront and admin interfaces, with server rendering and selective hydration. Deployment runtime limits affect backend placement."
+                ],
+                [
+                  "React",
+                  "Frontend",
+                  "Manages conversational UI and accessible state transitions. Live interactions still need browser testing and JavaScript."
+                ],
+                [
+                  "TypeScript",
+                  "Shared",
+                  "Defines contracts for UI, tools and adapters. Runtime validation still covers data received from external services."
+                ],
+                [
+                  "Node.js",
+                  "Backend",
+                  "Runs asynchronous orchestration and integration I/O. Expensive background processing should use separate workers."
+                ],
+                [
+                  "PostgreSQL",
+                  "Storage",
+                  "Stores versioned knowledge and operational records with transactional integrity. Migrations, indexing and backups require maintenance."
+                ],
+                [
+                  "pgvector",
+                  "Retrieval",
+                  "Searches embeddings near their source metadata. Index settings trade recall against latency and memory."
+                ],
+                [
+                  "OpenAI API",
+                  "Language",
+                  "Classifies requests and drafts grounded responses from approved context. Token cost and latency need budgets."
+                ],
+                [
+                  "WooCommerce REST API",
+                  "Commerce",
+                  "Supplies authoritative order and catalog data via a scoped adapter. Availability and rate limits affect lookup reliability."
+                ],
+                [
+                  "Freshdesk",
+                  "Helpdesk",
+                  "Receives structured handoffs in the agent queue. Retries require deduplication and acknowledgement."
+                ],
+                [
+                  "n8n",
+                  "Automation",
+                  "Runs approved synchronization and routing jobs. Versioned workflows and failure alerts help keep background processing maintainable."
+                ],
+                [
+                  "Vercel",
+                  "Hosting option",
+                  "Hosts the web front end and short-lived endpoints. Persistent jobs may need a separate runtime."
+                ],
+                [
+                  "AWS",
+                  "Hosting option",
+                  "Can host longer-running workers and managed infrastructure with more runtime control and greater operational ownership."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "experience",
+          "navLabel": "Experience",
+          "title": "UI/UX Design Process",
+          "intro": "Place support inside the shopping journey with quick actions for common requests and a natural-language input for everything else.",
+          "blocks": [
+            {
+              "type": "workflow",
+              "label": "Shopper journey",
+              "steps": [
+                "Open storefront chat",
+                "Choose a shortcut or ask naturally",
+                "Verify identity where required",
+                "Read a sourced answer or receive a handoff reference"
+              ]
+            },
+            {
+              "type": "chatWireframe",
+              "caption": "Conceptual storefront chat wireframe",
+              "assistantName": "Velora support",
+              "assistantStatus": "AI assistant · Human help available",
+              "greeting": "Hi! What can we help with today?",
+              "shortcuts": ["Track an order", "Return policy", "Human support"],
+              "placeholder": "Type your question…",
+              "notes": [
+                {
+                  "title": "Identity first",
+                  "detail": "The assistant is labeled as AI from the first message."
+                },
+                {
+                  "title": "Shortcuts",
+                  "detail": "Common intents start with one tap."
+                },
+                {
+                  "title": "Always an exit",
+                  "detail": "Human support stays one step away."
+                }
+              ]
+            },
+            {
+              "type": "facts",
+              "layout": "list",
+              "items": [
+                {
+                  "label": "Shopper, support agent and store administrator",
+                  "detail": "Shoppers need a quick answer. Agents need concise case context. Administrators need revision history and a view of failed workflows."
+                },
+                {
+                  "label": "Interface states",
+                  "detail": "Start with shortcuts in the empty state. Announce loading during verification, confirm a sourced answer or ticket on success, and retain the question with an alternate contact option on error."
+                },
+                {
+                  "label": "Customer journey",
+                  "detail": "Open chat → choose a shortcut or ask a question → verify identity when required → get a useful answer or handoff reference."
+                },
+                {
+                  "label": "Responsive and accessible",
+                  "detail": "Use readable type, large controls, clear message hierarchy and keyboard access. Include loading, error and empty states."
+                },
+                {
+                  "label": "Design for trust",
+                  "detail": "Identify the assistant as AI-powered, show source context, and make human support easy to find."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "implementation",
+          "navLabel": "Development workflow",
+          "title": "Development Methodology & Workflow",
+          "intro": "The illustrative ten-week plan moves from discovery through an evaluated, limited rollout.",
+          "blocks": [
+            {
+              "type": "timeline",
+              "items": [
+                {
+                  "when": "Weeks 1–2",
+                  "title": "Discovery and UX",
+                  "detail": "Map workflows, identify supported intents and design chat, verification and handoff states."
+                },
+                {
+                  "when": "Weeks 3–5",
+                  "title": "Core prototype",
+                  "detail": "Develop chat, orchestration, knowledge ingestion and initial grounded responses."
+                },
+                {
+                  "when": "Weeks 6–7",
+                  "title": "Integration",
+                  "detail": "Connect verified WooCommerce lookup, Freshdesk, synchronization and administration."
+                },
+                {
+                  "when": "Weeks 8–10",
+                  "title": "QA and rollout",
+                  "detail": "Test authorization, failure states, mobile UX and response quality. Set up monitoring, rollback, training and handover."
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Proposed delivery practices include reviewed changes in version control, modular adapters, continuous checks and a staged rollout. Discovery produces an intent map and acceptance criteria. Technical planning produces permission and integration contracts before development begins."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Quality Assurance & Deployment",
+      "summary": "How a live release would stay secure, fast, tested and recoverable.",
+      "sections": [
+        {
+          "id": "security",
+          "navLabel": "Security & reliability",
+          "title": "Security & Reliability Engineering",
+          "intro": "These production requirements define how a live deployment would protect customer records and recover from dependency failures.",
+          "blocks": [
+            {
+              "type": "facts",
+              "layout": "cards",
+              "items": [
+                {
+                  "label": "Identity and access",
+                  "detail": "Grant role-based access to shoppers, agents and administrators. Verify shopper identity and independently authorize ownership before every order lookup."
+                },
+                {
+                  "label": "Application and API boundaries",
+                  "detail": "Validate input and responses, rate limit public endpoints, use scoped vendor credentials and keep secrets in server-side environment storage with rotation."
+                },
+                {
+                  "label": "Privacy and data integrity",
+                  "detail": "Encrypt in transit and at rest, redact sensitive fields from logs and handoff summaries, and set retention limits for conversation and audit records."
+                },
+                {
+                  "label": "AI guardrails",
+                  "detail": "Treat retrieved and user-provided content as untrusted. Permit only approved read or handoff actions and require evidence or escalation before presenting an answer."
+                },
+                {
+                  "label": "Dependency failure and recovery",
+                  "detail": "Apply bounded timeouts, retry transient failures only where safe, deduplicate ticket retries and preserve an alternate path to support."
+                },
+                {
+                  "label": "Operational hygiene",
+                  "detail": "Review dependencies, monitor errors and resource growth, close connections and cancel abandoned requests. Rehearse restore from encrypted backups."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "testing",
+          "navLabel": "Testing",
+          "title": "Testing & Quality Assurance",
+          "intro": "The proposed release gates combine application checks with evaluation of grounded answers, safe tool use and complete human handoffs.",
+          "blocks": [
+            {
+              "type": "table",
+              "caption": "Validation matrix",
+              "columns": ["Category", "Objective", "Validation method", "Status"],
+              "badgeColumns": ["Status"],
+              "rows": [
+                [
+                  "Unit and regression",
+                  "Stable policy rules",
+                  "Test intent routing, permissions, redaction and known failures against fixtures.",
+                  "Proposed"
+                ],
+                [
+                  "Integration and API",
+                  "Predictable vendor behavior",
+                  "Exercise schemas, rate limits, timeouts and duplicate ticket retries with stubs and staging systems.",
+                  "Proposed"
+                ],
+                [
+                  "End-to-end and handoff",
+                  "Complete support journeys",
+                  "Replay tracking, returns and escalation through the sample UI.",
+                  "Demonstrated with sample data"
+                ],
+                [
+                  "Security and authorization",
+                  "Protect shopper and operational data",
+                  "Verify role and ownership checks, tool restrictions and log redaction.",
+                  "Proposed"
+                ],
+                [
+                  "AI evaluation and hallucination",
+                  "Grounded answers across intended requests",
+                  "Review a labeled set including stale, ambiguous and unsupported questions.",
+                  "Proposed"
+                ],
+                [
+                  "Load and reliability",
+                  "Stable latency, recovery and resource use",
+                  "Run peak and sustained traffic, simulate vendor delays and rehearse restore.",
+                  "Not yet measured"
+                ],
+                [
+                  "Browser, responsive and accessibility",
+                  "Usable storefront and admin workflows",
+                  "Test supported browsers, keyboard, screen readers, zoom and touch.",
+                  "Proposed for live product"
+                ],
+                [
+                  "User acceptance",
+                  "Readiness for pilot",
+                  "Observe shoppers, agents and administrators completing their assigned tasks.",
+                  "Proposed"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "performance",
+          "navLabel": "Performance",
+          "title": "Performance Engineering & Optimization",
+          "intro": "The pilot response target is a median first useful answer within 30 seconds for eligible inquiries. The existing response comparison is a business model. Production profiling and load benchmarks are pending.",
+          "blocks": [
+            {
+              "type": "facts",
+              "layout": "cards",
+              "items": [
+                {
+                  "label": "Trace latency by dependency",
+                  "detail": "Measure storefront response, model inference, retrieval and each vendor call separately. Track median and tail latency, timeouts and queue depth."
+                },
+                {
+                  "label": "Keep retrieval bounded",
+                  "detail": "Review PostgreSQL query plans, index common lookups and cap retrieved context. Cache approved public knowledge by version and invalidate on publish."
+                },
+                {
+                  "label": "Protect capacity",
+                  "detail": "Bound concurrent requests and connection pools, apply backpressure, and move synchronization to background jobs so it cannot stall the chat path."
+                },
+                {
+                  "label": "Control compute and cost",
+                  "detail": "Use deterministic routing for predictable cases, cap context and retries, and track token use per resolved intent. Profile CPU, memory and open connections during sustained load."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "deployment",
+          "navLabel": "Deployment",
+          "title": "Deployment, DevOps & Maintenance",
+          "intro": "The Exprovia site serves the public demonstration. The pipeline below describes a proposed release process for a live Velora backend.",
+          "blocks": [
+            {
+              "type": "workflow",
+              "label": "Proposed release pipeline",
+              "steps": [
+                "Review and merge source changes",
+                "Build, test and validate security",
+                "Deploy to staging and rehearse recovery",
+                "Approve and release to a limited cohort",
+                "Check health, monitor and roll back if needed"
+              ]
+            },
+            {
+              "type": "facts",
+              "layout": "list",
+              "items": [
+                {
+                  "label": "Release and rollback",
+                  "detail": "Promote reviewed builds with per-environment settings and isolated credentials. Rehearse backward-compatible migrations, pilot rollback and recovery from backup before approval."
+                },
+                {
+                  "label": "Operational ownership",
+                  "detail": "Assign incident owners and train agents on handoffs. Monitor errors, vendor availability, CPU, memory, model costs and evidence quality. Review drift, dependencies and policies on a maintenance schedule."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Product Delivery & Business Impact",
+      "summary": "The interactive product preview, modeled outcomes and how feedback would be gathered.",
+      "sections": [
+        {
+          "id": "features",
+          "navLabel": "Features & demo",
+          "title": "Final Product Showcase",
+          "intro": "Try the three demonstrated support journeys with sample data. The knowledge and monitoring views describe proposed administration workflows.",
+          "blocks": [
+            {
+              "type": "chatDemo",
+              "title": "Velora support preview",
+              "badge": "Sample data",
+              "assistantName": "Velora assistant",
+              "scenarios": [
+                {
+                  "name": "Track an order",
+                  "title": "Verified lookup",
+                  "source": "WooCommerce",
+                  "question": "Has my order shipped yet?",
+                  "answer": "Your verified sample order V-1042 has shipped. The carrier expects delivery on Thursday.",
+                  "steps": ["Verify the shopper", "Check order ownership", "Read permitted tracking fields"]
+                },
+                {
+                  "name": "Ask about returns",
+                  "title": "Grounded policy answer",
+                  "source": "Approved returns policy",
+                  "question": "How long do I have to request a return?",
+                  "answer": "In this sample policy, returns can be requested within 30 days of delivery.",
+                  "steps": [
+                    "Classify the question",
+                    "Retrieve the approved policy",
+                    "Validate the answer against its source"
+                  ]
+                },
+                {
+                  "name": "Talk to support",
+                  "title": "Human handoff",
+                  "source": "Freshdesk",
+                  "question": "My package arrived damaged. Can someone help?",
+                  "answer": "I’ve prepared a sample ticket for the support team. Your demo reference is VC-312.",
+                  "steps": [
+                    "Detect an exception",
+                    "Summarize the conversation",
+                    "Route the ticket for review"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "adminPreview",
+              "caption": "Operations console · Conceptual screens",
+              "panels": [
+                {
+                  "title": "Knowledge library",
+                  "items": [
+                    {
+                      "label": "Returns policy v3",
+                      "status": "Approved"
+                    },
+                    {
+                      "label": "Shipping guide revision",
+                      "status": "In review"
+                    }
+                  ]
+                },
+                {
+                  "title": "Support monitoring",
+                  "items": [
+                    {
+                      "label": "Order lookup failures",
+                      "status": "Review errors"
+                    },
+                    {
+                      "label": "Handoff queue",
+                      "status": "Follow up"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "video",
+              "src": "/videos/home/ai_automation_web_720p60.mp4",
+              "poster": "/posters/home/ai_automation_web_720p60.webp",
+              "label": "Illustrative support workflow walkthrough",
+              "caption": "Illustrative workflow video showing an inquiry moving through intake, review and follow-up.",
+              "description": "A support inquiry moves from intake to review and follow-up. In the Velora concept, the coordinator classifies the inquiry, looks up approved context, then delivers an answer or assigns the case to a person."
+            }
+          ]
+        },
+        {
+          "id": "results",
+          "navLabel": "Business impact",
+          "title": "Measurable Results & Business Impact",
+          "intro": "The hypothetical comparison uses two 30-day periods with 2,800 conversations each. The modeled pilot identifies 1,120 AI-eligible requests, resolves 840 and escalates the remaining 280.",
+          "blocks": [
+            {
+              "type": "metrics"
+            },
+            {
+              "type": "distribution",
+              "caption": "Modeled distribution of 2,800 monthly conversations",
+              "segments": [
+                {
+                  "value": 840,
+                  "label": "resolved by AI"
+                },
+                {
+                  "value": 280,
+                  "label": "escalated from AI"
+                },
+                {
+                  "value": 1680,
+                  "label": "outside eligible intents"
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "caption": "Baseline, pilot targets and modeled outcomes",
+              "columns": ["Measure", "Baseline", "Target", "Modeled pilot"],
+              "rows": [
+                ["Automated resolution", "Manual handling", "≥25% of all conversations", "30%"],
+                ["Median first useful reply", "2 hours 20 minutes", "≤30 seconds median", "25 sec"],
+                ["Answer quality", "No comparable baseline", "≥90% pass rate", "95%"],
+                [
+                  "Secure verification and escalation",
+                  "Manual checks and handoff",
+                  "Authorized records and complete tickets",
+                  "Shown in sample workflows"
+                ]
+              ]
+            },
+            {
+              "type": "facts",
+              "layout": "list",
+              "items": [
+                {
+                  "label": "Handling time",
+                  "detail": "840 resolutions × 6 minutes = 84 gross hours avoided. Net savings would subtract supervision, review and maintenance."
+                },
+                {
+                  "label": "Speed and QA",
+                  "detail": "Median first useful response for eligible intents changes from 2 hours 20 minutes to 25 seconds. The 95% QA figure covers a sample of 200 answers."
+                },
+                {
+                  "label": "Illustrative operating value",
+                  "detail": "84 hours at $15 per hour represent $1,260 in capacity. After $360 in modeled recurring costs, the simplified value is $900 per month. This is not verified cash savings or full ROI."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "outcome",
+          "navLabel": "Feedback & outcome",
+          "title": "Client Feedback & User Experience",
+          "intro": "For this fictional demonstration, feedback would come from a pilot with shoppers, support representatives and store administrators.",
+          "blocks": [
+            {
+              "type": "facts",
+              "layout": "cards",
+              "items": [
+                {
+                  "label": "Shopper acceptance",
+                  "detail": "Complete a policy lookup, find the supporting source, verify a sample order and request a human using keyboard or touch. Ask participants where they lost confidence or needed help."
+                },
+                {
+                  "label": "Support team acceptance",
+                  "detail": "Reopen a sample ticket with its issue category and summary, then continue the conversation without asking the shopper to repeat the issue."
+                },
+                {
+                  "label": "Administrator acceptance",
+                  "detail": "Publish an approved policy revision and verify that subsequent answers cite it. Review the dashboard for failed lookups and handoffs that need attention."
+                },
+                {
+                  "label": "Feedback collection",
+                  "detail": "Observe moderated task runs, collect opt-in comments after conversations, review agent tickets weekly and compare task completion with the pilot acceptance criteria."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Conclusion & Future Vision",
+      "summary": "What the concept demonstrates and where the support experience could go next.",
+      "sections": [
+        {
+          "id": "roadmap",
+          "navLabel": "Future roadmap",
+          "title": "Conclusion, Lessons Learned & Future Roadmap",
+          "intro": "Velora demonstrates three storefront journeys. The proposed architecture keeps order authorization in application logic and grounds policy answers in approved sources. That limits automation coverage when evidence is weak and gives agents clearer cases to resolve.",
+          "blocks": [
+            {
+              "type": "timeline",
+              "items": [
+                {
+                  "when": "Near term",
+                  "title": "Validate the pilot",
+                  "detail": "Build live integrations, run an authorization and answer-quality evaluation, and collect agent feedback on escalation context."
+                },
+                {
+                  "when": "Mid term",
+                  "title": "Broaden support coverage",
+                  "detail": "Evaluate multilingual support, conversation analytics and human-reviewed return eligibility."
+                },
+                {
+                  "when": "Long term",
+                  "title": "Proactive and personalized service",
+                  "detail": "Explore consent-based shipping updates, approved product recommendations and expanded operational automation."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "contact",
+          "navLabel": "Discuss your project",
+          "title": "Discuss Your Software Project",
+          "intro": "Tell us where your workflows break down. Exprovia can help define the requirements, design the integrations and build the software around your team’s operating needs.",
+          "blocks": [
+            {
+              "type": "cta"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

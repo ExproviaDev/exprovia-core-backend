@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { seoSchema, slugSchema } from './common.validator';
-import { SECTION_TYPES, caseStudies, locationPages } from '../db/schema';
+import { SECTION_TYPES, locationPages } from '../db/schema';
 import { paginationQuery, searchQuery, sortable } from '../lib/pagination';
 
 // Services: see service.validator.ts (one schema per dashboard tab)
@@ -45,43 +45,7 @@ export const locationListQuery = paginationQuery.extend({
   ...locationSort.schema,
 });
 
-export const caseStudySort = sortable(
-  {
-    updatedAt: caseStudies.updatedAt,
-    createdAt: caseStudies.createdAt,
-    title: caseStudies.title,
-    clientName: caseStudies.clientName,
-  },
-  'updatedAt',
-);
-export const caseStudyListQuery = paginationQuery.extend({ q: searchQuery, ...caseStudySort.schema });
-
-/* ---------- Case studies ---------- */
-const caseStudyFields = {
-  slug: slugSchema,
-  clientName: z.string().trim().min(1).max(255),
-  title: z.string().trim().min(2).max(255),
-  summary: z.string().trim().min(10).max(1000),
-  fullContentHtml: z.string().max(200_000),
-  // ogImage-এর মতোই শুধু http/https — "javascript:" বা "data:" website-এর <img>-এ বসলে XSS হতে পারে
-  coverImage: z
-    .string()
-    .url()
-    .refine((v) => /^https?:\/\//i.test(v), 'Image URL must start with http:// or https://')
-    .nullable(),
-  metrics: z
-    .array(z.object({ label: z.string().trim().min(1).max(80), value: z.string().trim().min(1).max(40) }))
-    .max(12),
-  seoMetadata: seoSchema.nullable(),
-};
-export const createCaseStudySchema = z.object({
-  ...caseStudyFields,
-  fullContentHtml: caseStudyFields.fullContentHtml.default(''),
-  coverImage: caseStudyFields.coverImage.optional(),
-  metrics: caseStudyFields.metrics.default([]),
-  seoMetadata: caseStudyFields.seoMetadata.optional(),
-});
-export const updateCaseStudySchema = z.object(caseStudyFields).partial().refine(atLeastOne, atLeastOneMsg);
+// Case studies: see caseStudy.validator.ts (typed rows, no jsonb or HTML)
 
 /* ---------- Sections ---------- */
 export const megaMenuSchema = z

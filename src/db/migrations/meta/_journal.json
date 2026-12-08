@@ -85,6 +85,13 @@
       "when": 1796716983511,
       "tag": "0011_insights",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796728027957,
+      "tag": "0012_case_study_tables",
+      "breakpoints": true
     }
   ]
 }
