@@ -363,6 +363,25 @@ describe('admin: categories', () => {
     await expectOk(adminReq(writer, 'DELETE', `/insight-categories/${data.id}`));
   });
 
+  it('creating a category refreshes category lists even before it has articles', async () => {
+    const spy = vi.spyOn(Revalidation, 'dispatch');
+    try {
+      await expectOk(
+        adminReq(writer, 'POST', '/insight-categories', {
+          slug: `${PREFIX}new-cat`,
+          label: 'New',
+          tag: 'New',
+        }),
+      );
+      const [target] = spy.mock.calls.at(-1)!;
+      expect(target.tags).toEqual(['insight-categories']);
+      expect(target.siteIds).toContain(mainId);
+    } finally {
+      spy.mockRestore();
+      await db.delete(insightCategories).where(eq(insightCategories.slug, `${PREFIX}new-cat`));
+    }
+  });
+
   it('reorder refreshes the category list on the sites', async () => {
     const spy = vi.spyOn(Revalidation, 'dispatch');
     const { data } = await json(adminReq(writer, 'GET', '/insight-categories'));
