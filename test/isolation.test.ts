@@ -383,3 +383,35 @@ describe('solutions: ids in request bodies', () => {
     }
   });
 });
+
+describe('insights: ids in request bodies', () => {
+  const missing = '00000000-0000-4000-8000-000000000000';
+  let writer: string;
+  let articleId: string;
+  beforeAll(async () => {
+    writer = await loginAs('writer@exprovia.test');
+    const list = await (await adminReq(writer, 'GET', '/insights?limit=1')).json();
+    articleId = list.data[0].id;
+  });
+  it('rejects missing category, related article and website ids', async () => {
+    expect(
+      (
+        await adminReq(writer, 'POST', '/insights', {
+          title: 'Missing',
+          slug: 'missing-related-test',
+          excerpt: 'Test',
+          categoryId: missing,
+        })
+      ).status,
+    ).toBe(400);
+    expect((await adminReq(writer, 'PATCH', `/insights/${articleId}`, { categoryId: missing })).status).toBe(
+      400,
+    );
+    expect(
+      (await adminReq(writer, 'PUT', `/insights/${articleId}/related`, { insightIds: [missing] })).status,
+    ).toBe(400);
+    expect(
+      (await adminReq(writer, 'PUT', `/insights/${articleId}/sites`, { siteIds: [missing] })).status,
+    ).toBe(400);
+  });
+});
