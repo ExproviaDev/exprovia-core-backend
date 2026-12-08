@@ -6,6 +6,8 @@ import {
   locationPages,
   serviceCategories,
   services,
+  solutionGroups,
+  solutions,
   type EntityType,
 } from '../db/schema';
 
@@ -41,6 +43,21 @@ export async function entityExists(type: EntityType, id: string): Promise<boolea
       return (
         (await db.select({ id: caseStudies.id }).from(caseStudies).where(eq(caseStudies.id, id)).limit(1))
           .length > 0
+      );
+    case 'SOLUTION_GROUP':
+      return (
+        (
+          await db
+            .select({ id: solutionGroups.id })
+            .from(solutionGroups)
+            .where(eq(solutionGroups.id, id))
+            .limit(1)
+        ).length > 0
+      );
+    case 'SOLUTION':
+      return (
+        (await db.select({ id: solutions.id }).from(solutions).where(eq(solutions.id, id)).limit(1)).length >
+        0
       );
   }
 }

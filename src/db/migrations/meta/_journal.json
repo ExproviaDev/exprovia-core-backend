@@ -57,6 +57,27 @@
       "when": 1796535639904,
       "tag": "0007_main_service_site_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796710162410,
+      "tag": "0008_solution_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796712619753,
+      "tag": "0009_solution_color",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796713226577,
+      "tag": "0010_solution_image",
+      "breakpoints": true
     }
   ]
 }

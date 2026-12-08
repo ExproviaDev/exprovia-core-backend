@@ -12,6 +12,9 @@ import serviceCategoriesRoute from './serviceCategories.route';
 import locationsRoute from './locations.route';
 import caseStudiesRoute from './caseStudies.route';
 import leadsRoute from './leads.route';
+import solutionGroupsRoute from './solutionGroups.route';
+import solutionPagesRoute from './solutionPages.route';
+import solutionsRoute from './solutions.route';
 
 const pub = new Hono<AppEnv>();
 
@@ -51,6 +54,9 @@ pub.route('/service-pages', servicePagesRoute);
 pub.route('/service-categories', serviceCategoriesRoute);
 pub.route('/locations', locationsRoute);
 pub.route('/case-studies', caseStudiesRoute);
+pub.route('/solution-groups', solutionGroupsRoute);
+pub.route('/solution-pages', solutionPagesRoute);
+pub.route('/solutions', solutionsRoute);
 pub.route('/leads', leadsRoute);
 
 export default pub;

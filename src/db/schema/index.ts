@@ -9,3 +9,4 @@ export * from './sections';
 export * from './leads';
 export * from './revalidationLogs';
 export * from './email';
+export * from './solutions';

@@ -17,6 +17,9 @@ import revalidationRoute from './revalidation.route';
 import mappingsRoute from './mappings.route';
 import leadsRoute from './leads.route';
 import emailRoute from './email.route';
+import solutionGroupsRoute from './solutionGroups.route';
+import solutionsRoute from './solutions.route';
+import solutionDefaultProcessRoute from './solutionDefaultProcess.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -56,6 +59,9 @@ secured.route('/locations', locationsRoute);
 secured.route('/case-studies', caseStudiesRoute);
 secured.route('/sections', sectionsRoute);
 secured.route('/revalidation', revalidationRoute);
+secured.route('/solution-groups', solutionGroupsRoute);
+secured.route('/solutions', solutionsRoute);
+secured.route('/solution-default-process', solutionDefaultProcessRoute);
 secured.route('/mappings', mappingsRoute);
 secured.route('/leads', leadsRoute);
 secured.route('/email', emailRoute);

@@ -8,6 +8,8 @@ import {
   serviceCategories,
   services,
   sites,
+  solutionGroups,
+  solutions,
   type EntityType,
 } from '../../db/schema';
 import { badRequest, notFound } from '../../lib/errors';
@@ -27,6 +29,7 @@ import {
   ALL_TAGS,
   Revalidation,
   type RevalTarget,
+  SOLUTION_LIST_TAGS,
   SERVICE_LIST_TAGS,
   tagsForEntity,
 } from '../../services/revalidation.service';
@@ -41,6 +44,8 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   LOCATION: ['locations'],
   CASE_STUDY: ['case-studies'],
   SERVICE_CATEGORY: SERVICE_LIST_TAGS,
+  SOLUTION_GROUP: ['solution-groups', 'solution-pages', 'bootstrap'],
+  SOLUTION: SOLUTION_LIST_TAGS,
 };
 
 /** What to refresh when one mapping changes: only its own website */
@@ -62,7 +67,11 @@ async function existingIds(type: EntityType, ids: string[]) {
         ? locationPages
         : type === 'SERVICE_CATEGORY'
           ? serviceCategories
-          : caseStudies;
+          : type === 'SOLUTION_GROUP'
+            ? solutionGroups
+            : type === 'SOLUTION'
+              ? solutions
+              : caseStudies;
   const rows = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids));
   return new Set(rows.map((row) => row.id));
 }
@@ -84,6 +93,10 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         caseStudySlug: caseStudies.slug,
         categoryName: serviceCategories.name,
         categorySlug: serviceCategories.slug,
+        groupLabel: solutionGroups.label,
+        groupSlug: solutionGroups.slug,
+        solutionName: solutions.name,
+        solutionSlug: solutions.slug,
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
@@ -93,6 +106,8 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         serviceCategories,
         and(eq(m.entityType, 'SERVICE_CATEGORY'), eq(serviceCategories.id, m.entityId)),
       )
+      .leftJoin(solutionGroups, and(eq(m.entityType, 'SOLUTION_GROUP'), eq(solutionGroups.id, m.entityId)))
+      .leftJoin(solutions, and(eq(m.entityType, 'SOLUTION'), eq(solutions.id, m.entityId)))
       .where(where)
       .orderBy(asc(m.entityType), asc(m.displayOrder), asc(m.id))
       .limit(limit)
@@ -109,12 +124,16 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       caseStudySlug,
       categoryName,
       categorySlug,
+      groupLabel,
+      groupSlug,
+      solutionName,
+      solutionSlug,
       ...row
     }) => ({
       ...row,
       entity: {
-        title: serviceTitle ?? locationTitle ?? caseStudyTitle ?? categoryName,
-        slug: serviceSlug ?? locationSlug ?? caseStudySlug ?? categorySlug,
+        title: serviceTitle ?? locationTitle ?? caseStudyTitle ?? categoryName ?? groupLabel ?? solutionName,
+        slug: serviceSlug ?? locationSlug ?? caseStudySlug ?? categorySlug ?? groupSlug ?? solutionSlug,
       },
     }),
   );

@@ -7,7 +7,8 @@ import { seed } from '../src/db/seed';
 export default async function setup() {
   await runMigrations();
   await db.execute(sql`TRUNCATE leads, revalidation_logs, content_site_mappings, site_sections,
-    location_pages, services, case_studies, users, sites RESTART IDENTITY CASCADE`);
+    location_pages, services, case_studies, users, sites, solution_groups, solution_default_process,
+    solution_default_process_steps RESTART IDENTITY CASCADE`);
   await seed();
   await queryClient.end();
 }
