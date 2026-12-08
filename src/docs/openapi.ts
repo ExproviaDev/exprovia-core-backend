@@ -10,6 +10,7 @@ import type { UserRole } from '../db/schema';
 import { paginationQuery } from '../lib/pagination';
 import { revalidateBodySchema, revalidationLogsQuery } from '../routes/admin/revalidation.route';
 import { categoryListQuery } from '../routes/public/serviceCategories.route';
+import { solutionGroupsQuery } from '../routes/public/solutions.route';
 import { userListQuery } from '../routes/admin/users.route';
 import {
   createSiteSchema,
@@ -219,6 +220,32 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/case-studies/:slug`,
     tag: 'Public: website',
     summary: 'One case study',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solutions`,
+    tag: 'Public: solutions',
+    summary: 'The /solutions page: the groups this site shows, each with its pages (home: ?featured=true)',
+    description: `Each group: id, anchor, label, title, intro, iconUrl, tone, color (#RRGGBB), statLabel, badge, order, featured, and its solutions: [{ slug, name, tone, color, iconUrl, imageUrl, summary, featured, updatedAt }]. **Home page: call it with ?featured=true** (only the groups ticked "On the home page" for this site in Mappings → Solution groups). A solution's featured is "Most requested". Order: this site's order (Mappings → Solution groups), then the order inside the group. A group with no page here is left out. tone (p, s, t) is for the .c-p / .c-s / .c-t classes; color is the exact colour. Tag the fetch \`solution-pages\`. ${SITE_CONTENT}`,
+    query: solutionGroupsQuery,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solutions/menu`,
+    tag: 'Public: solutions',
+    summary: 'Mega menu: the Solutions columns of this site',
+    description: `Small on purpose: \`[{ id, label, href, iconUrl, tone, color, hasMore, solutions: [{ name, slug, href }] }]\`. At most 7 solutions a column; hasMore → show "View all" (href). Same groups and order as /solutions. Tag the fetch \`solution-pages\`. ${SITE_CONTENT}`,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solutions/:slug`,
+    tag: 'Public: solutions',
+    summary: 'One whole solution page (the details page)',
+    description:
+      'The same as /solution-pages/:slug: the shape of the website solutionPageSchema. 404 NOT_FOUND when the page does not exist, is a draft, or this site does not show it (never 403). Tag the fetch `solution-page:<slug>`.',
     ...site,
   },
   {

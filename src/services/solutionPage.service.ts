@@ -230,6 +230,7 @@ export async function siteGroups(siteId: string) {
       statLabel: solutionGroups.statLabel,
       badge: solutionGroups.badge,
       order: m.displayOrder,
+      featured: m.isFeatured, // on the home page (Mappings → Solution groups)
     })
     .from(solutionGroups)
     .innerJoin(
@@ -267,6 +268,7 @@ export async function sitePages(siteId: string) {
       color: solutions.color,
       index: idx.index,
       iconUrl: solutions.iconUrl,
+      imageUrl: solutions.imageUrl,
       summary: solutions.summary,
       featured: m.isFeatured,
       updatedAt: solutions.updatedAt,
@@ -345,4 +347,45 @@ export async function solutionMenuColumns(siteId: string) {
         })),
       };
     });
+}
+
+// ───────── The four website APIs (like the services: home, menu, /solutions, one page) ─────────
+
+/**
+ * GET /public/solutions: this site's groups, in its order, each with its live pages (cards).
+ * A group with no page on this site is left out. featuredOnly → only the home page groups.
+ */
+export async function siteSolutionGroups(siteId: string, featuredOnly = false) {
+  const [groups, pages] = await Promise.all([siteGroups(siteId), sitePages(siteId)]);
+  return groups
+    .filter((g) => !featuredOnly || g.featured)
+    .map((g) => ({
+      ...g,
+      solutions: pages
+        .filter((p) => p.group === g.id)
+        .map(({ group: _g, groupId: _id, groupPublished: _p, ...p }) => p),
+    }))
+    .filter((g) => g.solutions.length > 0);
+}
+
+/**
+ * GET /public/solutions/menu: only what the mega menu needs. Same groups and order as above;
+ * at most 7 pages a column (hasMore → show "View all").
+ */
+export async function siteSolutionMenu(siteId: string) {
+  const groups = await siteSolutionGroups(siteId);
+  return groups.map((g) => ({
+    id: g.id,
+    label: g.label,
+    href: `/solutions#${g.anchor}`,
+    iconUrl: g.iconUrl,
+    tone: g.tone,
+    color: g.color,
+    hasMore: g.solutions.length > MENU_ITEMS_PER_COLUMN,
+    solutions: g.solutions.slice(0, MENU_ITEMS_PER_COLUMN).map((p) => ({
+      name: p.name,
+      slug: p.slug,
+      href: `/solutions/${p.slug}`,
+    })),
+  }));
 }

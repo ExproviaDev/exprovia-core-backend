@@ -14,7 +14,7 @@ const r = new Hono<AppEnv>();
 r.get('/', async (c) => {
   const site = c.get('site');
   const data = await cached(siteCacheKey(site.id, 'solution-pages'), TTL, async () =>
-    (await sitePages(site.id)).map(({ groupId: _g, groupPublished: _p, ...p }) => p),
+    (await sitePages(site.id)).map(({ groupId: _g, groupPublished: _p, imageUrl: _i, ...p }) => p),
   );
   return c.json({ success: true, data });
 });

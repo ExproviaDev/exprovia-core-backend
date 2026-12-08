@@ -24,6 +24,9 @@ import { SEED_DEFAULT_PROCESS, SEED_SOLUTION_GROUPS, SEED_SOLUTIONS } from './se
  * rows, links and mappings are added. Returns the mock's service slugs that are not in the
  * services table (they are left out; no service is created here).
  */
+/** The groups the website's home page shows (its Industries and Goals sections) */
+const HOME_GROUPS = new Set(['industry', 'goal']);
+
 export async function seedSolutions(siteIds: string[]) {
   // groups, in menu order
   await db
@@ -177,6 +180,7 @@ export async function seedSolutions(siteIds: string[]) {
         entityType: 'SOLUTION_GROUP' as const,
         entityId: g.id,
         displayOrder: g.position + 1,
+        isFeatured: HOME_GROUPS.has(g.slug),
       })),
     ...SEED_SOLUTIONS.filter((p) => solutionId.has(p.slug)).map((p, i) => ({
       siteId,

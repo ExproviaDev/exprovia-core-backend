@@ -9,7 +9,9 @@ const r = new Hono<AppEnv>();
 // GET /public/solution-groups — the groups this website shows (menu columns, /solutions sections)
 r.get('/', async (c) => {
   const site = c.get('site');
-  const data = await cached(siteCacheKey(site.id, 'solution-groups'), TTL, () => siteGroups(site.id));
+  const data = await cached(siteCacheKey(site.id, 'solution-groups'), TTL, async () =>
+    (await siteGroups(site.id)).map(({ featured: _f, ...g }) => g),
+  );
   return c.json({ success: true, data });
 });
 
