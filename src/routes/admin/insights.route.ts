@@ -37,7 +37,6 @@ const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
 const SLUG_TAKEN = 'Another article already uses this slug. Pick another one.';
-const CTA_PAIR = 'Fill both the button label and its link, or neither';
 const today = () => new Date().toISOString().slice(0, 10);
 
 // ───────── Helpers ─────────
@@ -183,20 +182,13 @@ r.get('/:id', validate('param', idParam), async (c) => {
   });
 });
 
-// ───────── Basic, cover, SEO, CTA (one PATCH) ─────────
+// ───────── Basic, cover, SEO (one PATCH) ─────────
 
 r.patch('/:id', validate('param', idParam), validate('json', patchInsightSchema), async (c) => {
   const { id } = c.req.valid('param');
   const patch = c.req.valid('json');
   const before = await current(id);
   if (patch.categoryId) await assertCategory(patch.categoryId);
-  // the button needs both its label and its link: check them together with what is already saved
-  const label = 'ctaLabel' in patch ? (patch.ctaLabel ?? null) : before.ctaLabel;
-  const href = 'ctaHref' in patch ? (patch.ctaHref ?? null) : before.ctaHref;
-  if ((label === null) !== (href === null))
-    throw new AppError(400, 'VALIDATION_ERROR', CTA_PAIR, [
-      { path: label === null ? 'ctaLabel' : 'ctaHref', message: CTA_PAIR },
-    ]);
   const target = await Revalidation.collectInsight(id);
   const [row] = await uniqueOr409(SLUG_TAKEN, () =>
     db

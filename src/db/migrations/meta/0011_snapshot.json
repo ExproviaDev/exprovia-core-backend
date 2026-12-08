@@ -1,5 +1,5 @@
 {
-  "id": "2d384bba-75d0-43e4-8d4a-ad1aef73d981",
+  "id": "d88fc807-6b04-43e1-9d46-2337682435b3",
   "prevId": "f8b9f9b9-a735-4681-9872-ae87bbb97cca",
   "version": "7",
   "dialect": "postgresql",
@@ -5599,30 +5599,6 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
-        "cta_heading": {
-          "name": "cta_heading",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cta_text": {
-          "name": "cta_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cta_label": {
-          "name": "cta_label",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cta_href": {
-          "name": "cta_href",
-          "type": "varchar(500)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "service_status",
@@ -5731,12 +5707,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "chk_insights_cta_link": {
-          "name": "chk_insights_cta_link",
-          "value": "(\"insights\".\"cta_label\" IS NULL) = (\"insights\".\"cta_href\" IS NULL)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     }
   },

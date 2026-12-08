@@ -22,9 +22,6 @@ const SLUG_RE = /^[a-z][a-z0-9-]*$/;
 const slugMsg = 'Use lowercase letters, numbers and hyphens, starting with a letter';
 const slug = (max: number) => z.string().trim().min(2).max(max).regex(SLUG_RE, slugMsg);
 
-/** Same rule as the website's hrefSchema: /path, #anchor or https:// (no javascript:, no //host) */
-const href = z.string().trim().max(500).regex(HREF_RE, 'Use #anchor, /path or an https:// link');
-
 /** A Cloudinary picture: cover, body images */
 export const CLOUDINARY_IMAGE_RE = /^https:\/\/res\.cloudinary\.com\/[^\s?#]+\.(webp|png|jpe?g|svg)$/i;
 const cloudinaryImage = z
@@ -192,18 +189,6 @@ export const createInsightSchema = z.object({
   categoryId: z.string().uuid(),
 });
 
-/** label and href of the CTA button: both filled or both empty */
-function checkCta(v: { ctaLabel?: string | null; ctaHref?: string | null }, ctx: z.RefinementCtx) {
-  // one side alone is checked by the route, against what is already saved
-  if (!('ctaLabel' in v) || !('ctaHref' in v)) return;
-  if (((v.ctaLabel ?? null) === null) !== ((v.ctaHref ?? null) === null))
-    ctx.addIssue({
-      code: 'custom',
-      path: [v.ctaLabel == null ? 'ctaLabel' : 'ctaHref'],
-      message: 'Fill both the button label and its link, or neither',
-    });
-}
-
 export const patchInsightSchema = z
   .object({
     title: text(255),
@@ -222,15 +207,10 @@ export const patchInsightSchema = z
       .array(text(100))
       .max(30, 'At most 30 keywords')
       .refine((v) => new Set(v.map((k) => k.toLowerCase())).size === v.length, 'Each keyword only once'),
-    ctaHeading: opt(text(255)),
-    ctaText: opt(text(5000)),
-    ctaLabel: opt(text(100)),
-    ctaHref: opt(href),
     publishedAt: opt(z.iso.date('Use a date like 2026-12-08')),
   })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, 'Provide at least one field to update')
-  .superRefine(checkCta);
+  .refine((v) => Object.keys(v).length > 0, 'Provide at least one field to update');
 
 export const insightFaqsSchema = z.object({
   items: z.array(z.object({ question: text(500), answer: inlineText(5000) })).max(15, 'At most 15 questions'),

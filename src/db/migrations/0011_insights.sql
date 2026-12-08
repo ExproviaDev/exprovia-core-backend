@@ -82,17 +82,12 @@ CREATE TABLE "insights" (
 	"seo_description" varchar(320),
 	"focus_keyword" varchar(150),
 	"keywords" text[] DEFAULT '{}'::text[] NOT NULL,
-	"cta_heading" varchar(255),
-	"cta_text" text,
-	"cta_label" varchar(100),
-	"cta_href" varchar(500),
 	"status" "service_status" DEFAULT 'draft' NOT NULL,
 	"published_at" date,
 	"content_updated_at" date,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "insights_slug_unique" UNIQUE("slug"),
-	CONSTRAINT "chk_insights_cta_link" CHECK (("insights"."cta_label" IS NULL) = ("insights"."cta_href" IS NULL))
+	CONSTRAINT "insights_slug_unique" UNIQUE("slug")
 );
 --> statement-breakpoint
 ALTER TABLE "insight_blocks" ADD CONSTRAINT "insight_blocks_insight_id_insights_id_fk" FOREIGN KEY ("insight_id") REFERENCES "public"."insights"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

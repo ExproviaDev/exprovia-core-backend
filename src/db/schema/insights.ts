@@ -68,10 +68,6 @@ export const insights = pgTable(
     seoDescription: varchar('seo_description', { length: 320 }),
     focusKeyword: varchar('focus_keyword', { length: 150 }),
     keywords: textList('keywords'),
-    ctaHeading: varchar('cta_heading', { length: 255 }),
-    ctaText: text('cta_text'),
-    ctaLabel: varchar('cta_label', { length: 100 }),
-    ctaHref: varchar('cta_href', { length: 500 }),
     status: serviceStatus('status').notNull().default('draft'),
     publishedAt: date('published_at'),
     contentUpdatedAt: date('content_updated_at'),
@@ -82,7 +78,6 @@ export const insights = pgTable(
     index('idx_insights_status').on(t.status),
     index('idx_insights_category').on(t.categoryId),
     index('idx_insights_published').on(t.publishedAt.desc()),
-    check('chk_insights_cta_link', sql`(${t.ctaLabel} IS NULL) = (${t.ctaHref} IS NULL)`),
   ],
 );
 

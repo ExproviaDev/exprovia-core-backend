@@ -298,9 +298,9 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/insights/:slug`,
     tag: 'Public: insights',
-    summary: 'One whole article: the listing fields plus seo, takeaways, body, faqs, cta, related',
+    summary: 'One whole article: the listing fields plus seo, takeaways, body, faqs, related',
     description:
-      'body is a list of typed blocks (heading with a unique id, paragraph, list, callout, quote, image, table { header, rows }, code). Running text may hold **bold** and [text](link) only. cta is null when the admin left it empty (show the default CTA). related lists only slugs this site shows. 404 NOT_FOUND when it does not exist, is a draft, or this site does not show it (never 403). Tag the fetch `insight:<slug>`.',
+      'body is a list of typed blocks (heading with a unique id, paragraph, list, callout, quote, image, table { header, rows }, code). Running text may hold **bold** and [text](link) only. There is no cta: the website shows its own fixed box. related lists only slugs this site shows. 404 NOT_FOUND when it does not exist, is a draft, or this site does not show it (never 403). Tag the fetch `insight:<slug>`.',
     ...site,
   },
   {
@@ -1132,7 +1132,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'patch',
     path: `${A}/insights/:id`,
     tag: 'Admin: insights',
-    summary: 'Basic, cover, SEO and CTA fields. The CTA button needs both label and link. 409 SLUG_TAKEN',
+    summary: 'Basic, cover and SEO fields. 409 SLUG_TAKEN',
     body: patchInsightSchema,
     ...writer,
   },

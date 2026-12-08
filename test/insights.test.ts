@@ -117,18 +117,11 @@ describe('seed', () => {
 });
 
 describe('public article page', () => {
-  it('sends every block type, FAQ, CTA, and the website as the author', async () => {
+  it('sends every block type, FAQ, and the website as the author', async () => {
     const id = await makeArticle('shape');
     await expectOk(
       adminReq(writer, 'PUT', `/insights/${id}/faqs`, {
         items: [{ question: 'Why?', answer: 'See [this](#overview).' }],
-      }),
-    );
-    await expectOk(
-      adminReq(writer, 'PATCH', `/insights/${id}`, {
-        ctaHeading: 'Plan it',
-        ctaLabel: 'Talk to us',
-        ctaHref: '/#contact',
       }),
     );
     const { data } = await json(publicGet(`/insights/${PREFIX}shape`, KEY_MAIN));
@@ -153,11 +146,6 @@ describe('public article page', () => {
     });
     expect(data.body[9]).toEqual({ type: 'code', language: 'javascript', code: 'run();' });
     expect(data.faqs).toEqual([{ question: 'Why?', answer: 'See [this](#overview).' }]);
-    expect(data.cta).toEqual({
-      heading: 'Plan it',
-      text: null,
-      primary: { label: 'Talk to us', href: '/#contact' },
-    });
   });
 
   it('gives every heading its own id, even when an anchor repeats a made-up one', async () => {
@@ -168,20 +156,15 @@ describe('public article page', () => {
     expect(ids).toEqual(['overview', 'overview-2', 'overview-2-2']);
   });
 
-  it('cta is null when all four fields are empty', async () => {
+  it('has no CTA: the page sends none and the admin cannot save one', async () => {
     const id = await makeArticle('no-cta');
     const { data } = await json(publicGet(`/insights/${PREFIX}no-cta`, KEY_MAIN));
-    expect(data.cta).toBeNull();
-    // and a partial CTA PATCH (label only, no link saved) is a 400, not a 500
-    const res = await adminReq(writer, 'PATCH', `/insights/${id}`, { ctaLabel: 'Go' });
+    expect(data).not.toHaveProperty('cta');
+    // CTA fields are not part of the article any more: a PATCH with only them changes nothing
+    const res = await adminReq(writer, 'PATCH', `/insights/${id}`, { ctaLabel: 'Go', ctaHref: '/go' });
     expect(res.status).toBe(400);
-    expect((await res.json()).error.details).toEqual([
-      { path: 'ctaHref', message: 'Fill both the button label and its link, or neither' },
-    ]);
-    await expectOk(adminReq(writer, 'PATCH', `/insights/${id}`, { ctaLabel: 'Go', ctaHref: '/go' }));
-    // now one side alone may change, the other is already saved
-    await expectOk(adminReq(writer, 'PATCH', `/insights/${id}`, { ctaHref: '/go-2' }));
-    expect((await adminReq(writer, 'PATCH', `/insights/${id}`, { ctaHref: null })).status).toBe(400);
+    const { data: admin } = await json(adminReq(writer, 'GET', `/insights/${id}`));
+    expect(admin).not.toHaveProperty('ctaLabel');
   });
 
   it('is 404 for a draft, another site and a missing slug', async () => {

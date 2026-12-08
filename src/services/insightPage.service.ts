@@ -250,7 +250,6 @@ export async function insightDetail(site: { id: string; name: string }, slug: st
     : new Set<string>();
 
   const nextId = uniqueIds();
-  const ctaEmpty = [a.ctaHeading, a.ctaText, a.ctaLabel, a.ctaHref].every((v) => v === null);
   return {
     ...card(a, a.category, { siteName: site.name, featured: hit.featured, minutes: readMinutes(a.blocks) }),
     seo: {
@@ -262,13 +261,6 @@ export async function insightDetail(site: { id: string; name: string }, slug: st
     takeaways: a.takeaways,
     body: a.blocks.map((b) => blockOut(b, nextId)),
     faqs: a.faqs.map((f) => ({ question: f.question, answer: f.answer })),
-    cta: ctaEmpty
-      ? null
-      : {
-          heading: a.ctaHeading,
-          text: a.ctaText,
-          primary: a.ctaLabel && a.ctaHref ? { label: a.ctaLabel, href: a.ctaHref } : null,
-        },
     related: a.related.filter((r) => onThisSite.has(r.related.id)).map((r) => r.related.slug),
   };
 }

@@ -161,14 +161,6 @@ export async function seedInsights(siteIds: string[]) {
           categoryId,
           takeaways: ex.takeaways,
           status: 'draft',
-          ...(ex.slug === 'ai-agent-development-process'
-            ? {
-                ctaHeading: 'Plan your next AI project',
-                ctaText: 'Talk with our team about a practical first step.',
-                ctaLabel: 'Talk to our team',
-                ctaHref: '/#contact',
-              }
-            : {}),
         })
         .returning();
       created++;
