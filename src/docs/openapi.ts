@@ -1,0 +1,1641 @@
+/**
+ * The API description that /api/docs shows (Swagger UI).
+ *
+ * Request bodies and query strings come straight from the zod validators the routes use,
+ * so they cannot drift from the code. test/api-docs.test.ts fails if a route is added
+ * without a line here (or a line here has no route).
+ */
+import { z } from 'zod';
+import type { UserRole } from '../db/schema';
+import { paginationQuery } from '../lib/pagination';
+import { revalidateBodySchema, revalidationLogsQuery } from '../routes/admin/revalidation.route';
+import { categoryListQuery } from '../routes/public/serviceCategories.route';
+import { solutionGroupsQuery } from '../routes/public/solutions.route';
+import { userListQuery } from '../routes/admin/users.route';
+import {
+  createSiteSchema,
+  createUserSchema,
+  loginSchema,
+  updateSiteSchema,
+  updateUserSchema,
+} from '../validators/admin.validator';
+import {
+  bulkLocationSchema,
+  caseStudyListQuery,
+  createCaseStudySchema,
+  createLocationSchema,
+  locationListQuery,
+  updateCaseStudySchema,
+  updateLocationSchema,
+  updateSectionSchema,
+  upsertSectionSchema,
+} from '../validators/content.validator';
+import {
+  audienceSchema,
+  createCampaignSchema,
+  recipientListQuery,
+  templateSchema,
+  testEmailSchema,
+} from '../validators/email.validator';
+import { createLeadSchema, leadListQuery, updateLeadSchema } from '../validators/lead.validator';
+import {
+  attachSchema,
+  bulkAttachSchema,
+  mappingListQuery,
+  reorderSchema,
+  updateMappingSchema,
+} from '../validators/mapping.validator';
+import {
+  cardsSchema,
+  chatScenariosSchema,
+  createCategorySchema,
+  createServiceSchema,
+  extraSectionsSchema,
+  factsSchema,
+  faqsSchema,
+  integrationsSchema,
+  plansSchema,
+  problemsSchema,
+  processStepsSchema,
+  reorderIdsSchema,
+  sectionSchema,
+  serviceListQuery,
+  siteIdsSchema,
+  stagesSchema,
+  updateCategorySchema,
+  updateServiceSchema,
+} from '../validators/service.validator';
+import {
+  capabilitiesSchema,
+  challengesSchema,
+  createGroupSchema,
+  createSolutionSchema,
+  defaultProcessSchema,
+  relatedSchema,
+  solutionFaqsSchema,
+  solutionListQuery,
+  solutionSectionSchema,
+  solutionServicesSchema,
+  solutionStepsSchema,
+  statsSchema,
+  updateGroupSchema,
+  updateSolutionSchema,
+} from '../validators/solution.validator';
+import {
+  createInsightCategorySchema,
+  createInsightSchema,
+  insightBlocksSchema,
+  insightFaqsSchema,
+  insightRelatedSchema,
+  insightReorderSchema,
+  insightsListQuery,
+  patchInsightSchema,
+  publicInsightsQuery,
+  updateInsightCategorySchema,
+} from '../validators/insight.validator';
+
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+/** site = x-site-key header · admin = dashboard login · none = open (email links, health) · webhook = Resend signature */
+type Auth = 'site' | 'admin' | 'none' | 'webhook';
+type Produces = 'json' | 'csv' | 'xlsx' | 'html';
+
+export type DocRoute = {
+  method: Method;
+  /** Hono style, e.g. /api/v1/admin/services/:id */
+  path: string;
+  tag: string;
+  summary: string;
+  description?: string;
+  auth: Auth;
+  /** who may call it, besides SUPER_ADMIN (who may call everything) */
+  role?: Exclude<UserRole, 'SUPER_ADMIN'> | 'SUPER_ADMIN';
+  body?: z.ZodType;
+  query?: z.ZodType;
+  /** success status, default 200 */
+  ok?: 200 | 201 | 202;
+  produces?: Produces;
+};
+
+const A = '/api/v1/admin';
+const P = '/api/v1/public';
+const E = '/api/v1/email';
+
+const writer = { auth: 'admin', role: 'CONTENT_WRITER' } as const;
+const leadsMgr = { auth: 'admin', role: 'LEAD_MANAGER' } as const;
+const superAdmin = { auth: 'admin', role: 'SUPER_ADMIN' } as const;
+const site = { auth: 'site' } as const;
+
+const LIST = 'A page of rows: `{ success, data: [...], meta: { page, limit, total, totalPages } }`.';
+const SITE_CONTENT =
+  'Only published items that this website shows (Mappings in the dashboard), in the dashboard order. Cached for 5 minutes and cleared as soon as something changes in the dashboard.';
+
+export const DOC_ROUTES: DocRoute[] = [
+  // ───────── System ─────────
+  { method: 'get', path: '/health', tag: 'System', summary: 'Is the API and its database up?', auth: 'none' },
+
+  // ───────── Public: the websites ─────────
+  {
+    method: 'get',
+    path: `${P}/bootstrap`,
+    tag: 'Public: website',
+    summary: 'Site name, the mega menu set on the Sections page, and the homepage sections',
+    description: 'Call it once per page load (server side). Cached per site.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/service-categories`,
+    tag: 'Public: services',
+    summary:
+      'The main services this site shows, with their service cards (home cards, /services blocks, footer)',
+    description: `Each main service: name, tagline, texts, tags, icon, color (#RRGGBB), imageUrl, isFeatured, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings). Order: this site's order (Mappings → Main services). A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
+    query: categoryListQuery,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/service-categories/menu`,
+    tag: 'Public: services',
+    summary: 'Mega menu: every main service of this site (featured or not) with its sub-service names',
+    description: `Small on purpose: \`[{ name, slug, services: [{ name, slug, hasPage }] }]\`. Link a sub-service to /services/<slug> when hasPage is true, otherwise to /services#<main service slug>. Tag the fetch \`service-categories\` so it refreshes when services change. ${SITE_CONTENT}`,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/service-categories/:slug`,
+    tag: 'Public: services',
+    summary: 'One main service with the services this site shows',
+    description:
+      'The same fields as one item of /service-categories; services may be []. 404 NOT_FOUND: no such published main service. 403 NOT_ON_THIS_SITE: this website does not show it.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/services`,
+    tag: 'Public: services',
+    summary: 'All services this site shows (flat list)',
+    description: SITE_CONTENT,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/services/:slug`,
+    tag: 'Public: services',
+    summary: 'One service (card level data)',
+    description:
+      '404 NOT_FOUND: no such published service. 403 NOT_ON_THIS_SITE: it exists, but this site does not show it (it or its main service is not mapped here).',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/service-pages`,
+    tag: 'Public: services',
+    summary: 'Slugs of services that have their own page (for the sitemap and static paths)',
+    description: SITE_CONTENT,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/service-pages/:slug`,
+    tag: 'Public: services',
+    summary: 'One full service page: hero, sections, cards, FAQs, plans, chat scenarios, SEO',
+    description:
+      '404 NOT_FOUND: no such published page. 403 NOT_ON_THIS_SITE: it is published, but this site does not show the service.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/locations`,
+    tag: 'Public: website',
+    summary: 'City pages this site shows',
+    description: SITE_CONTENT,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/locations/:slug`,
+    tag: 'Public: website',
+    summary: 'One city page',
+    description: '404 when it is not published or this site does not show it.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/case-studies`,
+    tag: 'Public: website',
+    summary: 'Case studies this site shows',
+    description: SITE_CONTENT,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/case-studies/:slug`,
+    tag: 'Public: website',
+    summary: 'One case study',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solutions`,
+    tag: 'Public: solutions',
+    summary: 'The /solutions page: the groups this site shows, each with its pages (home: ?featured=true)',
+    description: `Each group: id, anchor, label, title, intro, iconUrl, tone, color (#RRGGBB), statLabel, badge, order, featured, and its solutions: [{ slug, name, tone, color, iconUrl, imageUrl, summary, featured, updatedAt }]. **Home page: call it with ?featured=true** (only the groups ticked "On the home page" for this site in Mappings → Solution groups). A solution's featured is "Most requested". Order: this site's order (Mappings → Solution groups), then the order inside the group. A group with no page here is left out. tone (p, s, t) is for the .c-p / .c-s / .c-t classes; color is the exact colour. Tag the fetch \`solution-pages\`. ${SITE_CONTENT}`,
+    query: solutionGroupsQuery,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solutions/menu`,
+    tag: 'Public: solutions',
+    summary: 'Mega menu: the Solutions columns of this site',
+    description: `Small on purpose: \`[{ id, label, href, iconUrl, tone, color, hasMore, solutions: [{ name, slug, href }] }]\`. At most 7 solutions a column; hasMore → show "View all" (href). Same groups and order as /solutions. Tag the fetch \`solution-pages\`. ${SITE_CONTENT}`,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solutions/:slug`,
+    tag: 'Public: solutions',
+    summary: 'One whole solution page (the details page)',
+    description:
+      'The same as /solution-pages/:slug: the shape of the website solutionPageSchema. 404 NOT_FOUND when the page does not exist, is a draft, or this site does not show it (never 403). Tag the fetch `solution-page:<slug>`.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solution-groups`,
+    tag: 'Public: solutions',
+    summary: 'The solution groups this site shows (Solutions menu columns, /solutions sections)',
+    description: `The website's solutionGroupSchema, with iconUrl (a Cloudinary SVG or null) instead of an icon name. order is this site's order (Mappings → Solution groups); anchor falls back to id. ${SITE_CONTENT}`,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solution-pages`,
+    tag: 'Public: solutions',
+    summary: 'The solution pages this site shows, listing fields only (cards, menu items, sitemap)',
+    description: `[{ slug, name, group, tone, color, iconUrl, summary, featured, updatedAt }]. featured is "Most requested" for this site (Mappings → Solutions). A page whose group is unpublished or not on this site is still listed: the website leaves it out of the menu and /solutions only. ${SITE_CONTENT}`,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/solution-pages/:slug`,
+    tag: 'Public: solutions',
+    summary: 'One whole solution page, in the shape of the website solutionPageSchema',
+    description:
+      'serviceIds and related only list services and solutions this site shows. A section with no items is null. 404 NOT_FOUND when the page does not exist, is a draft, or this site does not show it (never 403).',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/insights`,
+    tag: 'Public: insights',
+    summary: 'The articles this site shows, newest first (home: ?limit=6)',
+    description: `[{ slug, title, excerpt, category, tone, color, cover: { src, alt }, publishedAt, updatedAt, readMinutes, author: { name, role, avatarUrl }, featured, published }]. Dates are YYYY-MM-DD. author is this website (its name): there is no author table. featured is "Editor's pick" for this site (Mappings → Insights). readMinutes is worked out from the body when the admin leaves it empty. Tag the fetch \`insights\`. ${SITE_CONTENT}`,
+    query: publicInsightsQuery,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/insights/:slug`,
+    tag: 'Public: insights',
+    summary: 'One whole article: the listing fields plus seo, takeaways, body, faqs, related',
+    description:
+      'body is a list of typed blocks (heading with a unique id, paragraph, list, callout, quote, image, table { header, rows }, code). Running text may hold **bold** and [text](link) only. There is no cta: the website shows its own fixed box. related lists only slugs this site shows. 404 NOT_FOUND when it does not exist, is a draft, or this site does not show it (never 403). Tag the fetch `insight:<slug>`.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/insight-categories`,
+    tag: 'Public: insights',
+    summary: 'Every insight category, in order: [{ id, label, tag, tone, color, order }]',
+    description: 'The website hides a category with no article itself. Tag the fetch `insight-categories`.',
+    ...site,
+  },
+  {
+    method: 'post',
+    path: `${P}/leads`,
+    tag: 'Public: contact form',
+    summary: 'Send a contact form',
+    description:
+      'Stores the lead with the page it came from, emails the team and sends it to the CRM. `marketingConsent: true` only when the person ticked "send me offers". Keep `website` empty: it is a hidden bot trap. 5 per 10 minutes per site and IP. From a browser, the Origin must be one of the site’s allowed origins (a server-side fetch sends none).',
+    body: createLeadSchema,
+    ok: 201,
+    ...site,
+  },
+
+  // ───────── Email links (no key: people open them from an email) ─────────
+  {
+    method: 'get',
+    path: `${E}/unsubscribe/:token`,
+    tag: 'Email links',
+    summary: 'Unsubscribe page: asks “Stop these emails?”',
+    description: 'Only shows a page; nothing changes until the button (the POST) is pressed.',
+    auth: 'none',
+    produces: 'html',
+  },
+  {
+    method: 'post',
+    path: `${E}/unsubscribe/:token`,
+    tag: 'Email links',
+    summary: 'Unsubscribe (the page’s button, and the one-click unsubscribe of Gmail and others)',
+    auth: 'none',
+    produces: 'html',
+  },
+  {
+    method: 'post',
+    path: `${E}/resend-webhook`,
+    tag: 'Email links',
+    summary: 'Resend tells us an email was delivered, bounced or marked as spam',
+    description:
+      'Called by Resend only, signed with RESEND_WEBHOOK_SECRET (svix-id, svix-timestamp, svix-signature headers). 503 when the secret is not set, 401 on a bad signature.',
+    auth: 'webhook',
+  },
+
+  // ───────── Admin: login ─────────
+  {
+    method: 'post',
+    path: `${A}/auth/login`,
+    tag: 'Admin: login',
+    summary: 'Log in; sets the session cookie',
+    description:
+      'Sets the httpOnly `exp_admin` cookie, which the dashboard (and “Try it out” here) sends on the next calls. Returns the user. 10 tries per 15 minutes per IP.',
+    body: loginSchema,
+    auth: 'none',
+  },
+  {
+    method: 'post',
+    path: `${A}/auth/logout`,
+    tag: 'Admin: login',
+    summary: 'Log out (clears the cookie)',
+    auth: 'none',
+  },
+  {
+    method: 'get',
+    path: `${A}/auth/me`,
+    tag: 'Admin: login',
+    summary: 'Who is logged in (id, email, name, role)',
+    auth: 'admin',
+  },
+
+  // ───────── Admin: websites, users ─────────
+  { method: 'get', path: `${A}/sites`, tag: 'Admin: websites', summary: 'All websites', ...superAdmin },
+  { method: 'get', path: `${A}/sites/:id`, tag: 'Admin: websites', summary: 'One website', ...superAdmin },
+  {
+    method: 'post',
+    path: `${A}/sites`,
+    tag: 'Admin: websites',
+    summary: 'Add a website',
+    description: 'Returns its site key (`apiKey`) this once; it is not shown again.',
+    body: createSiteSchema,
+    ok: 201,
+    ...superAdmin,
+  },
+  {
+    method: 'patch',
+    path: `${A}/sites/:id`,
+    tag: 'Admin: websites',
+    summary: 'Change a website',
+    body: updateSiteSchema,
+    ...superAdmin,
+  },
+  {
+    method: 'post',
+    path: `${A}/sites/:id/rotate-key`,
+    tag: 'Admin: websites',
+    summary: 'Make a new site key (returned once; the old one stops working at once)',
+    ...superAdmin,
+  },
+  {
+    method: 'post',
+    path: `${A}/sites/:id/rotate-revalidation-secret`,
+    tag: 'Admin: websites',
+    summary: 'Make a new revalidation secret',
+    ...superAdmin,
+  },
+  {
+    method: 'get',
+    path: `${A}/users`,
+    tag: 'Admin: users',
+    summary: 'Dashboard users',
+    description: LIST,
+    query: userListQuery,
+    ...superAdmin,
+  },
+  {
+    method: 'post',
+    path: `${A}/users`,
+    tag: 'Admin: users',
+    summary: 'Add a user',
+    body: createUserSchema,
+    ok: 201,
+    ...superAdmin,
+  },
+  {
+    method: 'patch',
+    path: `${A}/users/:id`,
+    tag: 'Admin: users',
+    summary: 'Change a user (role, name, active, password)',
+    body: updateUserSchema,
+    ...superAdmin,
+  },
+  { method: 'delete', path: `${A}/users/:id`, tag: 'Admin: users', summary: 'Delete a user', ...superAdmin },
+
+  // ───────── Admin: main services (categories) ─────────
+  {
+    method: 'get',
+    path: `${A}/service-categories`,
+    tag: 'Admin: main services',
+    summary: 'All main services in order, with how many services each has and their siteIds',
+    description: 'siteIds: the websites that show it (Mappings → Main services).',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/service-categories/:id`,
+    tag: 'Admin: main services',
+    summary: 'One main service',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/service-categories`,
+    tag: 'Admin: main services',
+    summary: 'Add a main service (goes to the end)',
+    body: createCategorySchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/service-categories/:id`,
+    tag: 'Admin: main services',
+    summary: 'Change a main service',
+    body: updateCategorySchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/service-categories/reorder`,
+    tag: 'Admin: main services',
+    summary: 'New order of the main services (every id once)',
+    body: reorderIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/service-categories/:id/services/reorder`,
+    tag: 'Admin: main services',
+    summary: 'New order of the services inside one main service',
+    body: reorderIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/service-categories/:id/sites`,
+    tag: 'Admin: main services',
+    summary: 'The websites that show this main service (and its services)',
+    description:
+      'The whole list ([] = no website). Other websites hide it and its services, and get 403 NOT_ON_THIS_SITE for them. A new website gets it at the end of its list, not featured (feature it in Mappings). Its services keep their own site mappings.',
+    body: siteIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/service-categories/:id`,
+    tag: 'Admin: main services',
+    summary: 'Delete a main service',
+    description: '409 CATEGORY_IN_USE while it still has services.',
+    ...writer,
+  },
+
+  // ───────── Admin: services ─────────
+  {
+    method: 'get',
+    path: `${A}/services`,
+    tag: 'Admin: services',
+    summary: 'Services list',
+    description: LIST,
+    query: serviceListQuery,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/services/:id`,
+    tag: 'Admin: services',
+    summary: 'One service with all its page parts',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/services/:id/sites`,
+    tag: 'Admin: services',
+    summary: 'The websites that show this service',
+    description:
+      '`{ siteIds, categorySiteIds }`. categorySiteIds: the websites of its main service; on any other website the service stays hidden.',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/sites`,
+    tag: 'Admin: services',
+    summary: 'Show this service only on these websites',
+    description:
+      'The whole list (the same rows as the Mappings page). [] = no website. A website that stays keeps its order; a new one gets it at the end.',
+    body: siteIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/services/:id/preview`,
+    tag: 'Admin: services',
+    summary: 'The service page as the website would get it, even when not published',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/services`,
+    tag: 'Admin: services',
+    summary: 'Add a service (as a draft)',
+    body: createServiceSchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/services/:id`,
+    tag: 'Admin: services',
+    summary: 'Change a service’s main fields',
+    body: updateServiceSchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/services/:id`,
+    tag: 'Admin: services',
+    summary: 'Delete a service',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/services/:id/publish`,
+    tag: 'Admin: services',
+    summary: 'Show the service (its card) on the websites',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/services/:id/unpublish`,
+    tag: 'Admin: services',
+    summary: 'Hide the service from the websites',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/services/:id/page/publish`,
+    tag: 'Admin: services',
+    summary: 'Give the service its own page (/services/<slug>)',
+    description: '422 PAGE_EMPTY until at least one section has a heading and an item.',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/services/:id/page/unpublish`,
+    tag: 'Admin: services',
+    summary: 'Take the service page down (the card stays)',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/sections/:key`,
+    tag: 'Admin: service page parts',
+    summary: 'Save one page section’s heading and text (key = the section name)',
+    body: sectionSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/facts`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the quick facts',
+    body: factsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/problems`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the problems list',
+    body: problemsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/cards/:section`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the cards of one card section (section = which one)',
+    body: cardsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/stages`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the stages',
+    body: stagesSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/integrations`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the integrations',
+    body: integrationsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/process-steps`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the process steps',
+    body: processStepsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/plans`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the plans (engagement models)',
+    body: plansSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/faqs`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the FAQs',
+    body: faqsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/chat-scenarios`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the chat demo scenarios',
+    body: chatScenariosSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/services/:id/extra-sections`,
+    tag: 'Admin: service page parts',
+    summary: 'Replace the extra sections',
+    body: extraSectionsSchema,
+    ...writer,
+  },
+
+  // ───────── Admin: city pages, case studies, sections ─────────
+  {
+    method: 'get',
+    path: `${A}/locations`,
+    tag: 'Admin: city pages',
+    summary: 'City pages list',
+    description: LIST,
+    query: locationListQuery,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/locations/:id`,
+    tag: 'Admin: city pages',
+    summary: 'One city page',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/locations`,
+    tag: 'Admin: city pages',
+    summary: 'Add a city page',
+    body: createLocationSchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/locations/bulk`,
+    tag: 'Admin: city pages',
+    summary: 'Add (or with mode upsert, also update) many city pages at once',
+    description: 'Returns `{ received, written, skipped, mode }`.',
+    body: bulkLocationSchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/locations/:id`,
+    tag: 'Admin: city pages',
+    summary: 'Change a city page',
+    body: updateLocationSchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/locations/:id`,
+    tag: 'Admin: city pages',
+    summary: 'Delete a city page',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/case-studies`,
+    tag: 'Admin: case studies',
+    summary: 'Case studies list',
+    description: LIST,
+    query: caseStudyListQuery,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/case-studies/:id`,
+    tag: 'Admin: case studies',
+    summary: 'One case study',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/case-studies`,
+    tag: 'Admin: case studies',
+    summary: 'Add a case study',
+    body: createCaseStudySchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/case-studies/:id`,
+    tag: 'Admin: case studies',
+    summary: 'Change a case study',
+    body: updateCaseStudySchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/case-studies/:id`,
+    tag: 'Admin: case studies',
+    summary: 'Delete a case study',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/sections/sites`,
+    tag: 'Admin: sections',
+    summary: 'Websites to pick from on the Sections page',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/sections/site/:siteId`,
+    tag: 'Admin: sections',
+    summary: 'One website’s page sections',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/sections/site/:siteId`,
+    tag: 'Admin: sections',
+    summary: 'Add or replace one section on a website (by its key)',
+    body: upsertSectionSchema,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/sections/:id`,
+    tag: 'Admin: sections',
+    summary: 'Change a section',
+    body: updateSectionSchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/sections/:id`,
+    tag: 'Admin: sections',
+    summary: 'Delete a section',
+    ...writer,
+  },
+
+  // ───────── Admin: solutions ─────────
+  {
+    method: 'get',
+    path: `${A}/solution-groups`,
+    tag: 'Admin: solution groups',
+    summary: 'All groups, in order, with solutionCount and siteIds',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/solution-groups/:id`,
+    tag: 'Admin: solution groups',
+    summary: 'One group, with siteIds',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/solution-groups`,
+    tag: 'Admin: solution groups',
+    summary: 'New group: a draft at the end, on no website yet',
+    body: createGroupSchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/solution-groups/:id`,
+    tag: 'Admin: solution groups',
+    summary: 'Change a group. 409 SLUG_TAKEN when the id or anchor is used',
+    body: updateGroupSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solution-groups/reorder`,
+    tag: 'Admin: solution groups',
+    summary: 'Every group id in the new order (also the order on every website)',
+    body: reorderIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solution-groups/:id/solutions/reorder`,
+    tag: 'Admin: solution groups',
+    summary: 'Every solution id of the group in the new order',
+    body: reorderIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/solution-groups/:id/publish`,
+    tag: 'Admin: solution groups',
+    summary: 'Publish a group',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/solution-groups/:id/unpublish`,
+    tag: 'Admin: solution groups',
+    summary: 'Unpublish a group',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/solution-groups/:id/sites`,
+    tag: 'Admin: solution groups',
+    summary: 'The websites the group is on',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solution-groups/:id/sites`,
+    tag: 'Admin: solution groups',
+    summary: 'The websites whose menu and /solutions show the group ([] = none)',
+    body: siteIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/solution-groups/:id`,
+    tag: 'Admin: solution groups',
+    summary: 'Delete an empty group. 409 GROUP_IN_USE while it has solutions',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/solutions`,
+    tag: 'Admin: solutions',
+    summary: 'Solutions, by group, with siteIds',
+    query: solutionListQuery,
+    description: LIST,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/solutions/:id`,
+    tag: 'Admin: solutions',
+    summary: 'One solution with every tab, for the editor',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/solutions/:id/preview`,
+    tag: 'Admin: solutions',
+    summary: 'The page as a website would get it (draft or not)',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/solutions`,
+    tag: 'Admin: solutions',
+    summary: 'New solution: a draft at the end of its group, on no website yet',
+    body: createSolutionSchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/solutions/:id`,
+    tag: 'Admin: solutions',
+    summary: 'Change the main fields. A new group puts it at the end of that group',
+    body: updateSolutionSchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/solutions/:id`,
+    tag: 'Admin: solutions',
+    summary: 'Delete a solution, its lists and its mappings',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/solutions/:id/publish`,
+    tag: 'Admin: solutions',
+    summary: 'Publish. 422 PAGE_INCOMPLETE without hero and CTA',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/solutions/:id/unpublish`,
+    tag: 'Admin: solutions',
+    summary: 'Unpublish',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/solutions/:id/sites`,
+    tag: 'Admin: solutions',
+    summary: 'The websites it is on, and the websites its group is on',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/sites`,
+    tag: 'Admin: solutions',
+    summary: 'The websites that show it ([] = none)',
+    body: siteIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/sections/:key`,
+    tag: 'Admin: solutions',
+    summary: 'One section heading (challenges, capabilities, process, results, faqs)',
+    body: solutionSectionSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/stats/:block`,
+    tag: 'Admin: solutions',
+    summary: 'Hero (max 4) or results (max 6) figures',
+    body: statsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/challenges`,
+    tag: 'Admin: solutions',
+    summary: 'Challenges list',
+    body: challengesSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/capabilities`,
+    tag: 'Admin: solutions',
+    summary: '"What we build" list',
+    body: capabilitiesSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/process-steps`,
+    tag: 'Admin: solutions',
+    summary: 'Its own process steps (used when useDefaultProcess is false)',
+    body: solutionStepsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/faqs`,
+    tag: 'Admin: solutions',
+    summary: 'FAQ list',
+    body: solutionFaqsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/services`,
+    tag: 'Admin: solutions',
+    summary: '"Services involved", in order',
+    body: solutionServicesSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solutions/:id/related`,
+    tag: 'Admin: solutions',
+    summary: 'Up to 3 related solutions, not itself',
+    body: relatedSchema,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/solution-default-process`,
+    tag: 'Admin: solutions',
+    summary: 'The default process',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/solution-default-process`,
+    tag: 'Admin: solutions',
+    summary: 'Change the default process (heading and steps)',
+    body: defaultProcessSchema,
+    ...writer,
+  },
+
+  // ───────── Admin: insights (blog) ─────────
+  {
+    method: 'get',
+    path: `${A}/insight-categories`,
+    tag: 'Admin: insight categories',
+    summary: 'All categories, in order, with articleCount',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/insight-categories`,
+    tag: 'Admin: insight categories',
+    summary: 'New category, at the end. 409 SLUG_TAKEN',
+    body: createInsightCategorySchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/insight-categories/:id`,
+    tag: 'Admin: insight categories',
+    summary: 'Change a category (colour #RRGGBB, null = purple). 409 SLUG_TAKEN',
+    body: updateInsightCategorySchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/insight-categories/reorder`,
+    tag: 'Admin: insight categories',
+    summary: 'Every category id in the new order',
+    body: insightReorderSchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/insight-categories/:id`,
+    tag: 'Admin: insight categories',
+    summary: 'Delete an empty category. 409 CATEGORY_IN_USE while articles use it',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/insights`,
+    tag: 'Admin: insights',
+    summary: 'Articles, last changed first, with siteIds',
+    query: insightsListQuery,
+    description: LIST,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/insights/:id`,
+    tag: 'Admin: insights',
+    summary:
+      'One article with every tab (blocks with table rows, faqs, related { id, slug, title, status }, siteIds)',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/insights`,
+    tag: 'Admin: insights',
+    summary: 'New article: a draft on no website yet. 409 SLUG_TAKEN',
+    body: createInsightSchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/insights/:id`,
+    tag: 'Admin: insights',
+    summary: 'Basic, cover and SEO fields. 409 SLUG_TAKEN',
+    body: patchInsightSchema,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/insights/:id/mark-updated`,
+    tag: 'Admin: insights',
+    summary: '"Updated on" = today',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/insights/:id/blocks`,
+    tag: 'Admin: insights',
+    summary: 'The whole body at once (max 200 blocks)',
+    body: insightBlocksSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/insights/:id/faqs`,
+    tag: 'Admin: insights',
+    summary: 'The FAQ list (max 15)',
+    body: insightFaqsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/insights/:id/related`,
+    tag: 'Admin: insights',
+    summary: 'Up to 3 other articles, in order',
+    body: insightRelatedSchema,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/insights/:id/sites`,
+    tag: 'Admin: insights',
+    summary: 'The websites that show it: { siteIds }',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/insights/:id/sites`,
+    tag: 'Admin: insights',
+    summary: 'The websites that show it ([] = none)',
+    body: siteIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/insights/:id/publish`,
+    tag: 'Admin: insights',
+    summary: 'Publish. 400 PUBLISH_INCOMPLETE with details.missing (cover, cover alt, body, image alt)',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/insights/:id/unpublish`,
+    tag: 'Admin: insights',
+    summary: 'Unpublish',
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/insights/:id`,
+    tag: 'Admin: insights',
+    summary: 'Delete an article and its mappings',
+    ...writer,
+  },
+
+  // ───────── Admin: mappings ─────────
+  {
+    method: 'get',
+    path: `${A}/mappings`,
+    tag: 'Admin: mappings',
+    summary: 'What one website shows (services, city pages or case studies), in order',
+    query: mappingListQuery,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/mappings`,
+    tag: 'Admin: mappings',
+    summary: 'Show one item on a website',
+    body: attachSchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/mappings/bulk`,
+    tag: 'Admin: mappings',
+    summary: 'Show many items on a website at once',
+    body: bulkAttachSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/mappings/reorder`,
+    tag: 'Admin: mappings',
+    summary: 'New order of a website’s items',
+    body: reorderSchema,
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/mappings/:id`,
+    tag: 'Admin: mappings',
+    summary: 'Change one item on a website (e.g. featured)',
+    body: updateMappingSchema,
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/mappings/:id`,
+    tag: 'Admin: mappings',
+    summary: 'Stop showing an item on a website',
+    ...writer,
+  },
+
+  // ───────── Admin: revalidation ─────────
+  {
+    method: 'get',
+    path: `${A}/revalidation/logs`,
+    tag: 'Admin: revalidation',
+    summary: 'Log of “refresh your cache” calls to the websites, newest first',
+    description: LIST,
+    query: revalidationLogsQuery,
+    ...superAdmin,
+  },
+  {
+    method: 'post',
+    path: `${A}/revalidation/:siteId`,
+    tag: 'Admin: revalidation',
+    summary: 'Tell one website to refresh now (no tags = the whole site); waits for its answer',
+    body: revalidateBodySchema,
+    ...superAdmin,
+  },
+
+  // ───────── Admin: leads ─────────
+  {
+    method: 'get',
+    path: `${A}/leads`,
+    tag: 'Admin: leads',
+    summary: 'Leads list, newest first; filter by site, status, CRM sync, promo email, dates, search',
+    description: LIST,
+    query: leadListQuery,
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/leads/sites`,
+    tag: 'Admin: leads',
+    summary: 'Websites for the leads filter (no keys)',
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/leads/export.csv`,
+    tag: 'Admin: leads',
+    summary: 'Download the filtered leads as CSV (opens in Excel)',
+    query: leadListQuery,
+    produces: 'csv',
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/leads/export.xlsx`,
+    tag: 'Admin: leads',
+    summary: 'Download the filtered leads as an Excel file',
+    query: leadListQuery,
+    produces: 'xlsx',
+    ...leadsMgr,
+  },
+  { method: 'get', path: `${A}/leads/:id`, tag: 'Admin: leads', summary: 'One lead', ...leadsMgr },
+  {
+    method: 'patch',
+    path: `${A}/leads/:id`,
+    tag: 'Admin: leads',
+    summary: 'Change a lead’s status (NEW, PROCESSED, ARCHIVED)',
+    body: updateLeadSchema,
+    ...leadsMgr,
+  },
+  {
+    method: 'post',
+    path: `${A}/leads/:id/retry-sync`,
+    tag: 'Admin: leads',
+    summary: 'Send a lead to the CRM again',
+    description: '409 ALREADY_SYNCED when it is already there.',
+    ok: 202,
+    ...leadsMgr,
+  },
+
+  // ───────── Admin: promotional email ─────────
+  {
+    method: 'get',
+    path: `${A}/email/status`,
+    tag: 'Admin: email',
+    summary: 'Can the server send right now? (needs RESEND_API_KEY and MARKETING_FROM)',
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/email/templates`,
+    tag: 'Admin: email',
+    summary: 'Email templates',
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/email/templates/:id`,
+    tag: 'Admin: email',
+    summary: 'One template',
+    ...leadsMgr,
+  },
+  {
+    method: 'post',
+    path: `${A}/email/templates`,
+    tag: 'Admin: email',
+    summary: 'Add a template',
+    body: templateSchema,
+    ok: 201,
+    ...leadsMgr,
+  },
+  {
+    method: 'put',
+    path: `${A}/email/templates/:id`,
+    tag: 'Admin: email',
+    summary: 'Change a template',
+    body: templateSchema,
+    ...leadsMgr,
+  },
+  {
+    method: 'delete',
+    path: `${A}/email/templates/:id`,
+    tag: 'Admin: email',
+    summary: 'Delete a template (sent campaigns keep their copy)',
+    ...leadsMgr,
+  },
+  {
+    method: 'post',
+    path: `${A}/email/templates/preview`,
+    tag: 'Admin: email',
+    summary: 'Draw a template for a sample person (subject + HTML); sends nothing',
+    body: templateSchema,
+    ...leadsMgr,
+  },
+  {
+    method: 'post',
+    path: `${A}/email/templates/:id/test`,
+    tag: 'Admin: email',
+    summary: 'Send the saved template once to one address, with [Test] in the subject',
+    body: testEmailSchema,
+    ...leadsMgr,
+  },
+  {
+    method: 'post',
+    path: `${A}/email/campaigns/count`,
+    tag: 'Admin: email',
+    summary: 'How many people would get it: picked leads or a lead filter',
+    description:
+      '`picked` = leads chosen, `canEmail` = those who agreed to offers, are not unsubscribed, counted once per address.',
+    body: audienceSchema,
+    ...leadsMgr,
+  },
+  {
+    method: 'post',
+    path: `${A}/email/campaigns`,
+    tag: 'Admin: email',
+    summary: 'Send a template to picked leads or a lead filter',
+    description:
+      'Copies the template, queues one recipient per address and sends in the background (batches of 100). 409 EMAIL_SENDING_OFF without the email settings; 400 NO_RECIPIENTS when nobody can get it.',
+    body: createCampaignSchema,
+    ok: 201,
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/email/campaigns`,
+    tag: 'Admin: email',
+    summary: 'Sent campaigns, newest first, with counts',
+    description: LIST,
+    query: paginationQuery,
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/email/campaigns/:id`,
+    tag: 'Admin: email',
+    summary: 'One campaign with a count per status and whether it is sending now',
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/email/campaigns/:id/recipients`,
+    tag: 'Admin: email',
+    summary: 'The people of one campaign with their status; filter by status, search',
+    description: LIST,
+    query: recipientListQuery,
+    ...leadsMgr,
+  },
+  {
+    method: 'post',
+    path: `${A}/email/campaigns/:id/retry`,
+    tag: 'Admin: email',
+    summary: 'Send again to everyone who failed or is still waiting',
+    ok: 202,
+    ...leadsMgr,
+  },
+  {
+    method: 'post',
+    path: `${A}/email/campaigns/:id/recipients/:rid/resend`,
+    tag: 'Admin: email',
+    summary: 'Send again to one person',
+    ok: 202,
+    ...leadsMgr,
+  },
+];
+
+// ───────── Building the OpenAPI document ─────────
+
+type Json = Record<string, unknown>;
+
+/** zod → JSON Schema, as the client sends it (before defaults and transforms) */
+const schemaOf = (s: z.ZodType): Json =>
+  z.toJSONSchema(s, { io: 'input', unrepresentable: 'any', target: 'openapi-3.0' }) as Json;
+
+const openapiPath = (p: string) => p.replace(/:([A-Za-z]+)/g, '{$1}');
+
+const PARAM_HINT: Record<string, string> = {
+  id: 'The row id (uuid)',
+  rid: 'The recipient id (uuid)',
+  siteId: 'The website id (uuid)',
+  slug: 'The slug',
+  token: 'The unsubscribe token from the email link',
+  key: 'The section name',
+  section: 'Which card section',
+};
+
+function pathParams(p: string) {
+  return [...p.matchAll(/:([A-Za-z]+)/g)].map(([, name]) => ({
+    name,
+    in: 'path',
+    required: true,
+    description: PARAM_HINT[name!] ?? undefined,
+    schema: ['id', 'rid', 'siteId'].includes(name!) ? { type: 'string', format: 'uuid' } : { type: 'string' },
+  }));
+}
+
+function queryParams(q: z.ZodType) {
+  const js = schemaOf(q) as { properties?: Record<string, Json>; required?: string[] };
+  return Object.entries(js.properties ?? {}).map(([name, schema]) => ({
+    name,
+    in: 'query',
+    required: js.required?.includes(name) ?? false,
+    schema,
+  }));
+}
+
+const SECURITY: Record<Auth, Json[] | undefined> = {
+  site: [{ siteKey: [] }],
+  admin: [{ adminCookie: [] }, { bearer: [] }],
+  none: [],
+  webhook: [],
+};
+
+const ROLE_TEXT: Record<string, string> = {
+  CONTENT_WRITER: 'Role: CONTENT_WRITER or SUPER_ADMIN.',
+  LEAD_MANAGER: 'Role: LEAD_MANAGER or SUPER_ADMIN.',
+  SUPER_ADMIN: 'Role: SUPER_ADMIN only.',
+};
+
+const MEDIA: Record<Produces, string> = {
+  json: 'application/json',
+  csv: 'text/csv',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  html: 'text/html',
+};
+
+function errors(r: DocRoute): Json {
+  const e = (d: string) => ({
+    description: d,
+    content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+  });
+  const out: Json = {};
+  if (r.body || r.query || r.path.includes(':'))
+    out['400'] = e('Wrong input: `error.details` says which field and why');
+  if (r.auth === 'site') {
+    out['401'] = e('No x-site-key header');
+    out['403'] = e('Unknown or turned-off site key, or the origin is not allowed');
+  }
+  if (r.auth === 'admin') {
+    out['401'] = e('Not logged in, or the session ended');
+    if (r.role) out['403'] = e('Logged in, but this role may not do it');
+  }
+  if (r.path.includes(':')) out['404'] = e('Not found');
+  return out;
+}
+
+export function buildOpenApi(serverUrl?: string) {
+  const paths: Record<string, Record<string, Json>> = {};
+  for (const r of DOC_ROUTES) {
+    const media = MEDIA[r.produces ?? 'json'];
+    const op: Json = {
+      tags: [r.tag],
+      summary: r.summary,
+      description:
+        [r.description, r.role ? ROLE_TEXT[r.role] : undefined].filter(Boolean).join('\n\n') || undefined,
+      operationId: `${r.method}${r.path.replace(/[^A-Za-z0-9]+(.)?/g, (_, ch: string | undefined) => (ch ?? '').toUpperCase())}`,
+      security: SECURITY[r.auth],
+      parameters: [...pathParams(r.path), ...(r.query ? queryParams(r.query) : [])],
+      responses: {
+        [String(r.ok ?? 200)]: {
+          description:
+            r.produces && r.produces !== 'json'
+              ? `A ${r.produces.toUpperCase()} file or page`
+              : 'OK: `{ success: true, data }`',
+          content: {
+            [media]: media === 'application/json' ? { schema: { $ref: '#/components/schemas/Ok' } } : {},
+          },
+        },
+        ...errors(r),
+      },
+    };
+    if (r.body)
+      op.requestBody = { required: true, content: { 'application/json': { schema: schemaOf(r.body) } } };
+    (paths[openapiPath(r.path)] ??= {})[r.method] = op;
+  }
+
+  return {
+    openapi: '3.0.3',
+    info: {
+      title: 'Exprovia Core API',
+      version: '1.0.0',
+      description: [
+        'One backend for every Exprovia website and the admin dashboard.',
+        '',
+        '**Websites** call `/api/v1/public/*` with their site key in the `x-site-key` header (Authorize → siteKey).',
+        '**Dashboard** calls `/api/v1/admin/*` after login. To try them here: run `POST /api/v1/admin/auth/login`; the cookie it sets is used for the next calls.',
+        '',
+        'Every answer is `{ success: true, data, meta? }` or `{ success: false, error: { code, message, details? }, requestId }`.',
+        'Request bodies and query strings below are generated from the server’s own validators, so they are always current.',
+      ].join('\n'),
+    },
+    servers: serverUrl ? [{ url: serverUrl }] : [],
+    tags: [...new Set(DOC_ROUTES.map((r) => r.tag))].map((name) => ({ name })),
+    paths,
+    components: {
+      securitySchemes: {
+        siteKey: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'x-site-key',
+          description: 'The website’s key (Dashboard → Websites)',
+        },
+        adminCookie: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'exp_admin',
+          description: 'Set by POST /api/v1/admin/auth/login',
+        },
+        bearer: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+          description: 'The same JWT as the cookie, for scripts and tests',
+        },
+      },
+      schemas: {
+        Ok: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: true },
+            data: {},
+            meta: {
+              type: 'object',
+              description: 'Only on paged lists',
+              properties: {
+                page: { type: 'integer' },
+                limit: { type: 'integer' },
+                total: { type: 'integer' },
+                totalPages: { type: 'integer' },
+              },
+            },
+          },
+        },
+        Error: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: false },
+            error: {
+              type: 'object',
+              properties: {
+                code: { type: 'string', example: 'VALIDATION_ERROR' },
+                message: { type: 'string' },
+                details: {},
+              },
+            },
+            requestId: { type: 'string' },
+          },
+        },
+      },
+    },
+  };
+}

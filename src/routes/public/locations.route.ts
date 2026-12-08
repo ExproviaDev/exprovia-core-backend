@@ -39,7 +39,7 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
   const { slug } = c.req.valid('param');
   const data = await cached(siteCacheKey(site.id, 'location', slug), TTL, async () => {
     const [row] = await db
-      .select({ loc: locationPages, serviceSeo: services.seoMetadata })
+      .select({ loc: locationPages, serviceDescription: services.metaDescription })
       .from(locationPages)
       .innerJoin(
         m,
@@ -49,7 +49,7 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
       .where(eq(locationPages.fullSlug, slug))
       .limit(1);
     if (!row) throw notFound('Location page');
-    const { loc, serviceSeo } = row;
+    const { loc, serviceDescription } = row;
     return {
       fullSlug: loc.fullSlug,
       cityName: loc.cityName,
@@ -58,7 +58,7 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
       localizedContentHtml: loc.localizedContentHtml,
       seoMetadata: loc.seoMetadata ?? {
         metaTitle: `${loc.localizedTitle} | Exprovia`,
-        metaDescription: serviceSeo.metaDescription,
+        metaDescription: serviceDescription,
       },
       schemaJson: loc.schemaJson,
     };

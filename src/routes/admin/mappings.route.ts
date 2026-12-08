@@ -5,8 +5,12 @@ import {
   caseStudies,
   contentSiteMappings as m,
   locationPages,
+  serviceCategories,
   services,
   sites,
+  solutionGroups,
+  solutions,
+  insights,
   type EntityType,
 } from '../../db/schema';
 import { badRequest, notFound } from '../../lib/errors';
@@ -22,17 +26,33 @@ import {
   updateMappingSchema,
 } from '../../validators/mapping.validator';
 import { entityExists } from '../../services/entity.service';
-import { Revalidation, pathsForEntity } from '../../services/revalidation.service';
+import {
+  ALL_TAGS,
+  Revalidation,
+  type RevalTarget,
+  SERVICE_LIST_TAGS,
+  tagsForEntity,
+} from '../../services/revalidation.service';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
-const LIST_PATH: Record<EntityType, string> = {
-  SERVICE: '/services',
-  LOCATION: '/locations',
-  CASE_STUDY: '/case-studies',
+// the frontend cache tags of each list (its order changed)
+const LIST_TAGS: Record<EntityType, string[]> = {
+  SERVICE: SERVICE_LIST_TAGS,
+  LOCATION: ['locations'],
+  CASE_STUDY: ['case-studies'],
+  SERVICE_CATEGORY: SERVICE_LIST_TAGS,
+  SOLUTION_GROUP: ['solution-groups', 'solution-pages', 'bootstrap'],
+  SOLUTION: ['solution-pages', 'bootstrap'],
+  INSIGHT: ['insights'],
 };
+
+/** What to refresh when one mapping changes: only its own website */
+async function targetFor(type: EntityType, entityId: string, siteId: string): Promise<RevalTarget> {
+  return { siteIds: [siteId], tags: await tagsForEntity(type, entityId) };
+}
 
 async function assertSite(siteId: string) {
   const [s] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
@@ -41,7 +61,20 @@ async function assertSite(siteId: string) {
 
 /** Which of these ids exist as content of this type */
 async function existingIds(type: EntityType, ids: string[]) {
-  const table = type === 'SERVICE' ? services : type === 'LOCATION' ? locationPages : caseStudies;
+  const table =
+    type === 'SERVICE'
+      ? services
+      : type === 'LOCATION'
+        ? locationPages
+        : type === 'SERVICE_CATEGORY'
+          ? serviceCategories
+          : type === 'SOLUTION_GROUP'
+            ? solutionGroups
+            : type === 'SOLUTION'
+              ? solutions
+              : type === 'INSIGHT'
+                ? insights
+                : caseStudies;
   const rows = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids));
   return new Set(rows.map((row) => row.id));
 }
@@ -61,11 +94,26 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         locationSlug: locationPages.fullSlug,
         caseStudyTitle: caseStudies.title,
         caseStudySlug: caseStudies.slug,
+        categoryName: serviceCategories.name,
+        categorySlug: serviceCategories.slug,
+        groupLabel: solutionGroups.label,
+        groupSlug: solutionGroups.slug,
+        solutionName: solutions.name,
+        solutionSlug: solutions.slug,
+        insightTitle: insights.title,
+        insightSlug: insights.slug,
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
       .leftJoin(locationPages, and(eq(m.entityType, 'LOCATION'), eq(locationPages.id, m.entityId)))
       .leftJoin(caseStudies, and(eq(m.entityType, 'CASE_STUDY'), eq(caseStudies.id, m.entityId)))
+      .leftJoin(
+        serviceCategories,
+        and(eq(m.entityType, 'SERVICE_CATEGORY'), eq(serviceCategories.id, m.entityId)),
+      )
+      .leftJoin(solutionGroups, and(eq(m.entityType, 'SOLUTION_GROUP'), eq(solutionGroups.id, m.entityId)))
+      .leftJoin(solutions, and(eq(m.entityType, 'SOLUTION'), eq(solutions.id, m.entityId)))
+      .leftJoin(insights, and(eq(m.entityType, 'INSIGHT'), eq(insights.id, m.entityId)))
       .where(where)
       .orderBy(asc(m.entityType), asc(m.displayOrder), asc(m.id))
       .limit(limit)
@@ -73,11 +121,41 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
     db.select({ total: count() }).from(m).where(where),
   ]);
   const data = rows.map(
-    ({ serviceTitle, serviceSlug, locationTitle, locationSlug, caseStudyTitle, caseStudySlug, ...row }) => ({
+    ({
+      serviceTitle,
+      serviceSlug,
+      locationTitle,
+      locationSlug,
+      caseStudyTitle,
+      caseStudySlug,
+      categoryName,
+      categorySlug,
+      groupLabel,
+      groupSlug,
+      solutionName,
+      solutionSlug,
+      insightTitle,
+      insightSlug,
+      ...row
+    }) => ({
       ...row,
       entity: {
-        title: serviceTitle ?? locationTitle ?? caseStudyTitle,
-        slug: serviceSlug ?? locationSlug ?? caseStudySlug,
+        title:
+          serviceTitle ??
+          locationTitle ??
+          caseStudyTitle ??
+          categoryName ??
+          groupLabel ??
+          solutionName ??
+          insightTitle,
+        slug:
+          serviceSlug ??
+          locationSlug ??
+          caseStudySlug ??
+          categorySlug ??
+          groupSlug ??
+          solutionSlug ??
+          insightSlug,
       },
     }),
   );
@@ -102,10 +180,7 @@ r.post('/', validate('json', attachSchema), async (c) => {
       },
     })
     .returning();
-  Revalidation.dispatch(
-    { siteIds: [body.siteId], paths: await pathsForEntity(body.entityType, body.entityId) },
-    'mapping.attach',
-  );
+  Revalidation.dispatch(await targetFor(body.entityType, body.entityId, body.siteId), 'mapping.attach');
   return c.json({ success: true, data: row }, 201);
 });
 
@@ -142,7 +217,7 @@ r.post('/bulk', validate('json', bulkAttachSchema), async (c) => {
       .returning({ id: m.id });
   });
   // many pages at once: refresh the whole site
-  if (inserted.length) Revalidation.dispatch({ siteIds: [siteId], paths: ['*'] }, 'mapping.bulk-attach');
+  if (inserted.length) Revalidation.dispatch({ siteIds: [siteId], tags: ALL_TAGS }, 'mapping.bulk-attach');
   return c.json(
     {
       success: true,
@@ -180,7 +255,7 @@ r.put('/reorder', validate('json', reorderSchema), async (c) => {
     FROM (VALUES ${values}) AS v(entity_id, ord)
     WHERE ${m.siteId} = ${siteId} AND ${m.entityType} = ${entityType} AND ${m.entityId} = v.entity_id`);
 
-  Revalidation.dispatch({ siteIds: [siteId], paths: ['/', LIST_PATH[entityType]] }, 'mapping.reorder');
+  Revalidation.dispatch({ siteIds: [siteId], tags: LIST_TAGS[entityType] }, 'mapping.reorder');
   return c.json({ success: true, data: { reordered: entityIds.length } });
 });
 
@@ -192,10 +267,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateMappingSchema
     .where(eq(m.id, c.req.valid('param').id))
     .returning();
   if (!row) throw notFound('Mapping');
-  Revalidation.dispatch(
-    { siteIds: [row.siteId], paths: await pathsForEntity(row.entityType, row.entityId) },
-    'mapping.update',
-  );
+  Revalidation.dispatch(await targetFor(row.entityType, row.entityId, row.siteId), 'mapping.update');
   return c.json({ success: true, data: row });
 });
 
@@ -206,10 +278,7 @@ r.delete('/:id', validate('param', idParam), async (c) => {
     .where(eq(m.id, c.req.valid('param').id))
     .returning();
   if (!row) throw notFound('Mapping');
-  Revalidation.dispatch(
-    { siteIds: [row.siteId], paths: await pathsForEntity(row.entityType, row.entityId) },
-    'mapping.detach',
-  );
+  Revalidation.dispatch(await targetFor(row.entityType, row.entityId, row.siteId), 'mapping.detach');
   return c.json({ success: true, data: { deleted: true } });
 });
 

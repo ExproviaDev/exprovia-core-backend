@@ -6,17 +6,12 @@ import { db } from '../src/config/db';
 import { contentSiteMappings, locationPages, services, sites } from '../src/db/schema';
 import { sha256 } from '../src/lib/crypto';
 import { SiteRegistry } from '../src/services/siteRegistry.service';
-import { adminReq, loginAs, publicGet } from './helpers';
+import { adminReq, loginAs, publicGet, serviceValues } from './helpers';
 
 const KEY = 'exp_test_qa-rename-key';
 
-const svc = (slug: string) => ({
-  slug,
-  title: `QA ${slug}`,
-  shortDescription: 'Rename test service',
-  fullContentHtml: '<p>x</p>',
-  seoMetadata: { metaTitle: 't', metaDescription: 'd', keywords: [] },
-});
+const svc = (slug: string) =>
+  serviceValues({ slug, title: `QA ${slug}`, shortDescription: 'Rename test service' });
 
 const page = (serviceId: string, serviceSlug: string, citySlug: string) => ({
   serviceId,
@@ -35,7 +30,7 @@ describe('renaming a service renames its city pages', () => {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
-      calls.push(JSON.parse(body).paths);
+      calls.push(JSON.parse(body).tags);
       res.writeHead(200).end('{}');
     });
   });
@@ -72,7 +67,7 @@ describe('renaming a service renames its city pages', () => {
 
     const [a, b] = await db
       .insert(services)
-      .values([svc('qa-ren'), svc('qa-ren-other')])
+      .values([await svc('qa-ren'), await svc('qa-ren-other')])
       .returning({ id: services.id });
     serviceId = a!.id;
     otherId = b!.id;
@@ -109,13 +104,13 @@ describe('renaming a service renames its city pages', () => {
     expect((await publicGet('/locations/qa-ren-dhaka', KEY)).status).toBe(404);
   });
 
-  it('tells the site that shows a city page to refresh the old and the new URL', async () => {
+  it('tells the site that shows a city page to refresh the old and the new tag', async () => {
     const end = Date.now() + 3000;
-    while (!calls.some((p) => p.includes('/locations/qa-ren-new-dhaka')) && Date.now() < end)
+    while (!calls.some((t) => t.includes('location:qa-ren-new-dhaka')) && Date.now() < end)
       await new Promise((r) => setTimeout(r, 25));
-    const paths = calls.flat();
-    expect(paths).toEqual(
-      expect.arrayContaining(['/locations', '/locations/qa-ren-dhaka', '/locations/qa-ren-new-dhaka']),
+    const tags = calls.flat();
+    expect(tags).toEqual(
+      expect.arrayContaining(['locations', 'location:qa-ren-dhaka', 'location:qa-ren-new-dhaka']),
     );
   });
 

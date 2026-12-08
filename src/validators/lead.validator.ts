@@ -2,6 +2,15 @@ import { z } from 'zod';
 import { LEAD_STATUSES, SYNC_STATUSES, leads } from '../db/schema';
 import { paginationQuery, searchQuery, sortable } from '../lib/pagination';
 
+/** An optional text box: "" counts as empty */
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => v || undefined);
+
 // POST /public/leads — what a website's contact form sends
 export const createLeadSchema = z.object({
   fullName: z.string().trim().min(2).max(255),
@@ -14,6 +23,14 @@ export const createLeadSchema = z.object({
     .or(z.literal('').transform(() => undefined)),
   sourcePageUrl: z.string().url().max(2000),
   message: z.string().trim().min(5).max(5000),
+  company: optText(255),
+  serviceInterest: optText(255),
+  // the "send me offers and updates" box; unticked or missing = no promotional email
+  marketingConsent: z.boolean().optional(),
+  utmSource: optText(255),
+  utmMedium: optText(255),
+  utmCampaign: optText(255),
+  referrer: optText(2000),
   extraFields: z
     .record(z.string().max(60), z.union([z.string().max(1000), z.number(), z.boolean()]))
     .refine((v) => Object.keys(v).length <= 30, 'At most 30 extra fields')
@@ -31,6 +48,8 @@ export const leadListQuery = paginationQuery
   .extend({
     siteId: z.string().uuid().optional(),
     status: z.enum(LEAD_STATUSES).optional(),
+    // "yes": ticked the box and not unsubscribed, so a promotional email can go out
+    canEmail: z.enum(['yes', 'no']).optional(),
     syncStatus: z.enum(SYNC_STATUSES).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),

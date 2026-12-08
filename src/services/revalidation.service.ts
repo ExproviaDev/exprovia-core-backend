@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
   caseStudies,
@@ -7,18 +7,23 @@ import {
   revalidationLogs,
   services,
   sites,
+  solutionRelated,
+  solutionServices,
+  solutions,
+  insights,
+  insightRelated,
   type EntityType,
   type Site,
 } from '../db/schema';
 import { cache } from './cache.service';
 
 /**
- * Which websites must refresh which paths.
- * Path rules (agreed with the frontend):
- *   "/services/cloud-architecture" → revalidatePath(path)
- *   "*"                            → the whole site (revalidatePath('/', 'layout')), e.g. after a menu change
+ * Which websites must refresh which cache tags.
+ * The tags are the ones the frontend passes to apiClient (its src/services/contentService.ts):
+ *   "service-pages", "service-page:<slug>", "service-categories", "bootstrap", "case-studies" …
+ * The website calls revalidateTag(tag) for each one.
  */
-export type RevalTarget = { siteIds: string[]; paths: string[] };
+export type RevalTarget = { siteIds: string[]; tags: string[] };
 export type RevalResult = {
   siteId: string;
   ok: boolean;
@@ -29,25 +34,70 @@ export type RevalResult = {
 
 const TIMEOUT_MS = 5000;
 
-/** The frontend paths that go stale when this entity changes */
-export async function pathsForEntity(type: EntityType, id: string): Promise<string[]> {
+/** Every tag the frontend knows: "refresh the whole site" (menu change, bulk attach, manual refresh) */
+export const ALL_TAGS = [
+  'bootstrap',
+  'services',
+  'service-categories',
+  'service-pages',
+  'locations',
+  'case-studies',
+  'solution-groups',
+  'solution-pages',
+  'insights',
+  'insight-categories',
+];
+
+/** The solution lists: menu, /solutions and the page index */
+export const SOLUTION_LIST_TAGS = ['solution-groups', 'solution-pages', 'bootstrap'];
+const solutionPageTag = (slug: string) => `solution-page:${slug}`;
+
+/** The sites that show any of these solutions, and those pages' tags */
+async function solutionPagesTarget(ids: string[], listTags: string[]): Promise<RevalTarget> {
+  if (!ids.length) return { siteIds: [], tags: [] };
+  const rows = await db
+    .select({ slug: solutions.slug, siteId: contentSiteMappings.siteId })
+    .from(solutions)
+    .leftJoin(
+      contentSiteMappings,
+      and(eq(contentSiteMappings.entityType, 'SOLUTION'), eq(contentSiteMappings.entityId, solutions.id)),
+    )
+    .where(inArray(solutions.id, ids));
+  return {
+    siteIds: [...new Set(rows.flatMap((r) => (r.siteId ? [r.siteId] : [])))],
+    tags: [...listTags, ...new Set(rows.map((r) => solutionPageTag(r.slug)))],
+  };
+}
+
+/** The service lists: home cards, /services blocks, mega menu, footer and the page index */
+export const SERVICE_LIST_TAGS = ['bootstrap', 'services', 'service-categories', 'service-pages'];
+
+/** One service page, plus the lists it shows up in */
+export const serviceTags = (slug: string) => [...SERVICE_LIST_TAGS, `service-page:${slug}`];
+
+/** The frontend cache tags that go stale when this entity changes */
+export async function tagsForEntity(type: EntityType, id: string): Promise<string[]> {
   if (type === 'SERVICE') {
     const [s] = await db.select({ slug: services.slug }).from(services).where(eq(services.id, id));
-    return s ? ['/', '/services', `/services/${s.slug}`] : ['/', '/services'];
+    return s ? serviceTags(s.slug) : SERVICE_LIST_TAGS;
   }
+  if (type === 'SERVICE_CATEGORY') return (await Revalidation.collectCategory(id)).tags;
+  if (type === 'SOLUTION') return (await Revalidation.collectSolution(id)).tags;
+  if (type === 'SOLUTION_GROUP') return (await Revalidation.collectSolutionGroup(id)).tags;
+  if (type === 'INSIGHT') return (await Revalidation.collectInsight(id)).tags;
   if (type === 'LOCATION') {
     const [l] = await db
       .select({ slug: locationPages.fullSlug })
       .from(locationPages)
       .where(eq(locationPages.id, id));
-    return l ? ['/locations', `/locations/${l.slug}`] : ['/locations'];
+    return l ? ['locations', `location:${l.slug}`] : ['locations'];
   }
   const [cs] = await db.select({ slug: caseStudies.slug }).from(caseStudies).where(eq(caseStudies.id, id));
-  return cs ? ['/', '/case-studies', `/case-studies/${cs.slug}`] : ['/', '/case-studies'];
+  return cs ? ['case-studies', `case-study:${cs.slug}`] : ['case-studies'];
 }
 
-/** POST the paths to one website's revalidate endpoint and log the result. Never throws. */
-async function callSite(site: Site, paths: string[], reason: string): Promise<RevalResult> {
+/** POST the tags to one website's revalidate endpoint and log the result. Never throws. */
+async function callSite(site: Site, tags: string[], reason: string): Promise<RevalResult> {
   const started = Date.now();
   let statusCode: number | null = null;
   let error: string | null = null;
@@ -57,8 +107,13 @@ async function callSite(site: Site, paths: string[], reason: string): Promise<Re
     try {
       const res = await fetch(site.revalidationUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-revalidation-secret': site.revalidationSecret },
-        body: JSON.stringify({ paths }),
+        headers: {
+          'Content-Type': 'application/json',
+          // the frontend reads the Bearer token; x-revalidation-secret stays for older receivers
+          Authorization: `Bearer ${site.revalidationSecret}`,
+          'x-revalidation-secret': site.revalidationSecret,
+        },
+        body: JSON.stringify({ tags }),
         signal: AbortSignal.timeout(TIMEOUT_MS), // a slow website must not hold the request forever
       });
       statusCode = res.status;
@@ -74,48 +129,163 @@ async function callSite(site: Site, paths: string[], reason: string): Promise<Re
     error,
     durationMs: Date.now() - started,
   };
-  await db.insert(revalidationLogs).values({ ...result, reason, paths });
+  // the log's `paths` column holds the tags that were sent
+  await db.insert(revalidationLogs).values({ ...result, reason, paths: tags });
   if (error) console.warn(`[revalidate] ${site.slug} failed: ${error}`);
   return result;
 }
 
+/** insight:{slug} of each matching article, plus the given list tags; on the sites that show them */
+async function insightTarget(where: SQL | undefined, listTags: string[]): Promise<RevalTarget> {
+  const rows = await db
+    .select({ slug: insights.slug, siteId: contentSiteMappings.siteId })
+    .from(insights)
+    .leftJoin(
+      contentSiteMappings,
+      and(eq(contentSiteMappings.entityType, 'INSIGHT'), eq(contentSiteMappings.entityId, insights.id)),
+    )
+    .where(where);
+  return {
+    siteIds: [...new Set(rows.flatMap((r) => (r.siteId ? [r.siteId] : [])))],
+    tags: [...listTags, ...new Set(rows.map((r) => 'insight:' + r.slug))],
+  };
+}
+
 export const Revalidation = {
-  /** Where the entity is mapped now, and its paths. Call it before AND after a change (a slug may change). */
+  /** Where the entity is mapped now, and its tags. Call it before AND after a change (a slug may change). */
   async collect(type: EntityType, id: string): Promise<RevalTarget> {
-    const [rows, paths] = await Promise.all([
+    const [rows, tags] = await Promise.all([
       db
         .select({ siteId: contentSiteMappings.siteId })
         .from(contentSiteMappings)
         .where(and(eq(contentSiteMappings.entityType, type), eq(contentSiteMappings.entityId, id))),
-      pathsForEntity(type, id),
+      tagsForEntity(type, id),
     ]);
-    return { siteIds: rows.map((r) => r.siteId), paths };
+    const own = { siteIds: rows.map((r) => r.siteId), tags };
+    // a service card shows on the solution pages that list it
+    return type === 'SERVICE' ? Revalidation.merge(own, await Revalidation.collectServiceSolutions(id)) : own;
+  },
+
+  /**
+   * A solution page: the sites that show it, its tag, the lists, and the pages that list it
+   * as related (they show its name). Call before AND after a change (slug or sites may change).
+   */
+  async collectSolution(id: string): Promise<RevalTarget> {
+    const relatedBy = await db
+      .select({ id: solutionRelated.solutionId })
+      .from(solutionRelated)
+      .where(eq(solutionRelated.relatedId, id));
+    return solutionPagesTarget([id, ...relatedBy.map((r) => r.id)], ['solution-pages', 'bootstrap']);
+  },
+
+  /**
+   * An article: the list and its page, and the pages of articles that list it as related; on the sites
+   * that show any of them. Collect before and after a change (a new slug or site refreshes both).
+   */
+  async collectInsight(id: string): Promise<RevalTarget> {
+    const relatedBy = await db
+      .select({ id: insightRelated.insightId })
+      .from(insightRelated)
+      .where(eq(insightRelated.relatedId, id));
+    return insightTarget(inArray(insights.id, [id, ...relatedBy.map((r) => r.id)]), ['insights']);
+  },
+
+  /** A category's label or colour: the category list, and its articles' cards and pages */
+  async collectInsightCategory(id: string): Promise<RevalTarget> {
+    return insightTarget(eq(insights.categoryId, id), ['insight-categories', 'insights']);
+  },
+
+  /** A new, moved or deleted category: the category list on every site that shows articles */
+  async collectInsightCategories(): Promise<RevalTarget> {
+    const rows = await db
+      .selectDistinct({ siteId: contentSiteMappings.siteId })
+      .from(contentSiteMappings)
+      .where(eq(contentSiteMappings.entityType, 'INSIGHT'));
+    return { siteIds: rows.map((r) => r.siteId), tags: ['insight-categories'] };
+  },
+
+  /** A group: the sites that show it or any of its solutions, the lists, and all its pages (badge, tone) */
+  async collectSolutionGroup(groupId: string): Promise<RevalTarget> {
+    const [mine, groupSites] = await Promise.all([
+      db.select({ id: solutions.id }).from(solutions).where(eq(solutions.groupId, groupId)),
+      db
+        .select({ siteId: contentSiteMappings.siteId })
+        .from(contentSiteMappings)
+        .where(
+          and(
+            eq(contentSiteMappings.entityType, 'SOLUTION_GROUP'),
+            eq(contentSiteMappings.entityId, groupId),
+          ),
+        ),
+    ]);
+    const pages = await solutionPagesTarget(
+      mine.map((s) => s.id),
+      SOLUTION_LIST_TAGS,
+    );
+    return Revalidation.merge({ siteIds: groupSites.map((g) => g.siteId), tags: SOLUTION_LIST_TAGS }, pages);
+  },
+
+  /** Every page that uses the default process */
+  async collectDefaultProcess(): Promise<RevalTarget> {
+    const rows = await db
+      .select({ id: solutions.id })
+      .from(solutions)
+      .where(eq(solutions.useDefaultProcess, true));
+    return solutionPagesTarget(
+      rows.map((r) => r.id),
+      ['solution-pages'],
+    );
+  },
+
+  /** The solution pages that list this service (its card, or its slug in serviceIds) */
+  async collectServiceSolutions(serviceId: string): Promise<RevalTarget> {
+    const rows = await db
+      .select({ id: solutionServices.solutionId })
+      .from(solutionServices)
+      .where(eq(solutionServices.serviceId, serviceId));
+    return solutionPagesTarget(
+      rows.map((r) => r.id),
+      [],
+    );
+  },
+
+  /** The sites that show any of the category's services must refresh their lists and those service pages */
+  async collectCategory(categoryId: string): Promise<RevalTarget> {
+    const rows = await db
+      .selectDistinct({ siteId: contentSiteMappings.siteId, slug: services.slug })
+      .from(contentSiteMappings)
+      .innerJoin(services, eq(services.id, contentSiteMappings.entityId))
+      .where(and(eq(contentSiteMappings.entityType, 'SERVICE'), eq(services.categoryId, categoryId)));
+    return {
+      siteIds: [...new Set(rows.map((r) => r.siteId))],
+      tags: [...SERVICE_LIST_TAGS, ...new Set(rows.map((r) => `service-page:${r.slug}`))],
+    };
   },
 
   merge(...targets: RevalTarget[]): RevalTarget {
     return {
       siteIds: [...new Set(targets.flatMap((t) => t.siteIds))],
-      paths: [...new Set(targets.flatMap((t) => t.paths))],
+      tags: [...new Set(targets.flatMap((t) => t.tags))],
     };
   },
 
   /** Fire-and-forget: the admin response does not wait for the websites */
   dispatch(target: RevalTarget, reason: string) {
-    if (!target.siteIds.length) return;
+    if (!target.siteIds.length || !target.tags.length) return;
     void Revalidation.run(target, reason).catch((err) => console.error('[revalidate]', reason, err));
   },
 
   /** Clear the sites' cache, then call each active site's webhook. The manual endpoint awaits this. */
   async run(target: RevalTarget, reason: string): Promise<RevalResult[]> {
     const siteIds = [...new Set(target.siteIds)];
-    const paths = [...new Set(target.paths)];
-    if (!siteIds.length) return [];
+    const tags = [...new Set(target.tags)];
+    if (!siteIds.length || !tags.length) return [];
     await Promise.all(siteIds.map((id) => cache.delByPrefix(`site:${id}:`)));
     const targets = await db
       .select()
       .from(sites)
       .where(and(inArray(sites.id, siteIds), eq(sites.isActive, true)));
-    const settled = await Promise.allSettled(targets.map((s) => callSite(s, paths, reason)));
+    const settled = await Promise.allSettled(targets.map((s) => callSite(s, tags, reason)));
     return settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   },
 };

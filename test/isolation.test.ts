@@ -23,8 +23,10 @@ const serviceItem = z
 
 const serviceDetail = serviceItem
   .extend({
-    fullContentHtml: z.string(),
-    seoMetadata: z.object({ metaTitle: z.string(), metaDescription: z.string() }).passthrough(),
+    cardPoints: z.array(z.string()),
+    pagePublished: z.boolean(),
+    metaTitle: z.string(),
+    metaDescription: z.string(),
     locations: z.array(
       z.object({ fullSlug: z.string(), cityName: z.string(), countryCode: z.string() }).strict(),
     ),
@@ -159,7 +161,7 @@ describe('tenant isolation', () => {
   });
 
   it('portfolio-1 cannot open a service mapped only to main', async () => {
-    expect((await publicGet('/services/cloud-architecture', KEY_P1)).status).toBe(404);
+    expect((await publicGet('/services/cloud-architecture', KEY_P1)).status).toBe(403);
   });
 
   it('a shared service lists only the city pages mapped to that site', async () => {
@@ -170,7 +172,10 @@ describe('tenant isolation', () => {
   it('portfolio-1 bootstrap has its own name and no main-site sections', async () => {
     const res = await body('/bootstrap', KEY_P1);
     expect(res.data.site).toEqual({ name: 'Portfolio One', slug: 'portfolio-1' });
-    expect(res.data.navigation.megaMenu).toEqual([]);
+    // the Solutions columns come from the solution tables (seeded on every site), nothing else
+    expect(res.data.navigation.megaMenu.filter((col: { menu?: string }) => col.menu !== 'solutions')).toEqual(
+      [],
+    );
     expect(res.data.homepageSections).toEqual([]);
   });
 });
@@ -308,5 +313,105 @@ describe('cache: detach', () => {
       displayOrder: mapping.displayOrder,
     });
     expect((await body('/case-studies', KEY_P1)).data).toHaveLength(1);
+  });
+});
+
+describe('solutions: ids in request bodies', () => {
+  const missing = '00000000-0000-4000-8000-000000000000';
+  let writer: string;
+  let solutionId: string;
+
+  beforeAll(async () => {
+    writer = await loginAs('writer@exprovia.test');
+    const list = await (await adminReq(writer, 'GET', '/solutions?limit=1')).json();
+    solutionId = list.data[0].id;
+  });
+
+  it('an unknown groupId, serviceId or solutionId → 400, nothing saved', async () => {
+    const create = await adminReq(writer, 'POST', '/solutions', {
+      slug: 'orphan',
+      groupId: missing,
+      name: 'Orphan',
+      summary: 'S',
+      heroHeading: 'H',
+      heroIntro: 'I',
+      ctaHeading: 'C',
+      ctaText: 'T',
+    });
+    expect(create.status).toBe(400);
+    expect((await adminReq(writer, 'PATCH', `/solutions/${solutionId}`, { groupId: missing })).status).toBe(
+      400,
+    );
+    expect(
+      (await adminReq(writer, 'PUT', `/solutions/${solutionId}/services`, { serviceIds: [missing] })).status,
+    ).toBe(400);
+    expect(
+      (await adminReq(writer, 'PUT', `/solutions/${solutionId}/related`, { solutionIds: [missing] })).status,
+    ).toBe(400);
+    expect(
+      (await adminReq(writer, 'PUT', `/solutions/${solutionId}/sites`, { siteIds: [missing] })).status,
+    ).toBe(400);
+  });
+
+  it('Mappings: an unknown solution or group id → 400', async () => {
+    const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'portfolio-1'));
+    for (const entityType of ['SOLUTION', 'SOLUTION_GROUP'])
+      expect(
+        (await adminReq(writer, 'POST', '/mappings', { siteId: site!.id, entityType, entityId: missing }))
+          .status,
+      ).toBe(400);
+  });
+
+  it('a solution taken off portfolio-1 is 404 there, still 200 on main', async () => {
+    const list = await (await adminReq(writer, 'GET', `/solutions/${solutionId}/sites`)).json();
+    const [p1] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'portfolio-1'));
+    const { slug } = (await (await adminReq(writer, 'GET', `/solutions/${solutionId}`)).json()).data;
+    await adminReq(writer, 'PUT', `/solutions/${solutionId}/sites`, {
+      siteIds: list.data.siteIds.filter((id: string) => id !== p1!.id),
+    });
+    try {
+      expect((await publicGet(`/solution-pages/${slug}`, KEY_P1)).status).toBe(404);
+      expect((await publicGet(`/solution-pages/${slug}`, KEY_MAIN)).status).toBe(200);
+      expect((await publicGet(`/solutions/${slug}`, KEY_P1)).status).toBe(404);
+      expect((await publicGet(`/solutions/${slug}`, KEY_MAIN)).status).toBe(200);
+      const onP1 = (await (await publicGet('/solutions', KEY_P1)).json()).data as {
+        solutions: { slug: string }[];
+      }[];
+      expect(onP1.flatMap((g) => g.solutions.map((x) => x.slug))).not.toContain(slug);
+    } finally {
+      await adminReq(writer, 'PUT', `/solutions/${solutionId}/sites`, { siteIds: list.data.siteIds });
+    }
+  });
+});
+
+describe('insights: ids in request bodies', () => {
+  const missing = '00000000-0000-4000-8000-000000000000';
+  let writer: string;
+  let articleId: string;
+  beforeAll(async () => {
+    writer = await loginAs('writer@exprovia.test');
+    const list = await (await adminReq(writer, 'GET', '/insights?limit=1')).json();
+    articleId = list.data[0].id;
+  });
+  it('rejects missing category, related article and website ids', async () => {
+    expect(
+      (
+        await adminReq(writer, 'POST', '/insights', {
+          title: 'Missing',
+          slug: 'missing-related-test',
+          excerpt: 'Test',
+          categoryId: missing,
+        })
+      ).status,
+    ).toBe(400);
+    expect((await adminReq(writer, 'PATCH', `/insights/${articleId}`, { categoryId: missing })).status).toBe(
+      400,
+    );
+    expect(
+      (await adminReq(writer, 'PUT', `/insights/${articleId}/related`, { insightIds: [missing] })).status,
+    ).toBe(400);
+    expect(
+      (await adminReq(writer, 'PUT', `/insights/${articleId}/sites`, { siteIds: [missing] })).status,
+    ).toBe(400);
   });
 });

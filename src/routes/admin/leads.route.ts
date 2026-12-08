@@ -1,31 +1,26 @@
 import { Hono } from 'hono';
-import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from 'drizzle-orm';
-import type { z } from 'zod';
+import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { leads, sites } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { offsetOf, pageMeta } from '../../lib/pagination';
+import type { z } from 'zod';
 import { toCsv } from '../../lib/csv';
+import { EXPORT_HEADER, toXlsx } from '../../lib/xlsx';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { leadListQuery, leadSort, updateLeadSchema } from '../../validators/lead.validator';
 import { LeadDispatcher } from '../../services/leadDispatcher.service';
+import { isSuppressed } from '../../services/suppression.service';
+import { leadFilters as filters } from '../../services/leadFilters';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
-r.use('*', requireRole('LEAD_MANAGER'));
 
-function filters(q: z.infer<typeof leadListQuery>) {
-  const conds: SQL[] = [];
-  if (q.siteId) conds.push(eq(leads.sourceSiteId, q.siteId));
-  if (q.status) conds.push(eq(leads.status, q.status));
-  if (q.syncStatus) conds.push(eq(leads.thirdPartySyncStatus, q.syncStatus));
-  if (q.from) conds.push(gte(leads.createdAt, q.from));
-  if (q.to) conds.push(lte(leads.createdAt, q.to));
-  if (q.q) conds.push(or(ilike(leads.fullName, likePattern(q.q)), ilike(leads.email, likePattern(q.q)))!);
-  return conds.length ? and(...conds) : undefined;
-}
+// the unsubscribe token is a secret of the lead's own link: the admin never needs it
+const withoutToken = <T extends { unsubscribeToken: string }>({ unsubscribeToken: _t, ...rest }: T) => rest;
+r.use('*', requireRole('LEAD_MANAGER'));
 
 const listCols = {
   id: leads.id,
@@ -34,6 +29,11 @@ const listCols = {
   fullName: leads.fullName,
   email: leads.email,
   phone: leads.phone,
+  company: leads.company,
+  serviceInterest: leads.serviceInterest,
+  marketingConsent: leads.marketingConsent,
+  // on the do-not-email list (unsubscribed, bounced, complained)
+  unsubscribed: isSuppressed().mapWith(Boolean),
   status: leads.status,
   thirdPartySyncStatus: leads.thirdPartySyncStatus,
   sourcePageUrl: leads.sourcePageUrl,
@@ -69,57 +69,75 @@ r.get('/sites', async (c) => {
   return c.json({ success: true, data: rows });
 });
 
-// GET /admin/leads/export.csv?… — the same filters, newest first, at most 10 000 rows.
-// Must stay above /:id, or "export.csv" is read as an id (400).
-r.get('/export.csv', validate('query', leadListQuery), async (c) => {
+/** The rows of an export: the same filters as the list, newest first, at most 10 000 */
+async function exportRows(q: z.infer<typeof leadListQuery>) {
   const rows = await db
-    .select({ ...listCols, message: leads.message })
+    .select({
+      ...listCols,
+      message: leads.message,
+      utmSource: leads.utmSource,
+      utmMedium: leads.utmMedium,
+      utmCampaign: leads.utmCampaign,
+    })
     .from(leads)
     .innerJoin(sites, eq(sites.id, leads.sourceSiteId))
-    .where(filters(c.req.valid('query')))
+    .where(filters(q))
     .orderBy(desc(leads.createdAt), desc(leads.id))
     .limit(10_000);
-  const header = [
-    'id',
-    'site',
-    'fullName',
-    'email',
-    'phone',
-    'status',
-    'sync',
-    'sourcePageUrl',
-    'message',
-    'createdAt',
-  ];
-  const csv = toCsv(
-    header,
-    rows.map((l) => [
-      l.id,
-      l.siteName,
-      l.fullName,
-      l.email,
-      l.phone,
-      l.status,
-      l.thirdPartySyncStatus,
-      l.sourcePageUrl,
-      l.message,
-      l.createdAt,
-    ]),
-  );
+  return rows.map((l) => [
+    l.id,
+    l.siteName,
+    l.fullName,
+    l.email,
+    l.phone,
+    l.company,
+    l.serviceInterest,
+    l.marketingConsent ? 'yes' : 'no',
+    l.unsubscribed ? 'yes' : 'no',
+    l.status,
+    l.thirdPartySyncStatus,
+    l.sourcePageUrl,
+    l.message,
+    l.utmSource,
+    l.utmMedium,
+    l.utmCampaign,
+    l.createdAt,
+  ]);
+}
+
+const exportName = (ext: string) =>
+  `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.${ext}"`;
+
+// GET /admin/leads/export.csv?… — the same filters as the list.
+// Must stay above /:id, or "export.csv" is read as an id (400).
+r.get('/export.csv', validate('query', leadListQuery), async (c) => {
+  const csv = toCsv(EXPORT_HEADER, await exportRows(c.req.valid('query')));
   return c.body(csv, 200, {
     'Content-Type': 'text/csv; charset=utf-8',
-    'Content-Disposition': `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"`,
+    'Content-Disposition': exportName('csv'),
+  });
+});
+
+// GET /admin/leads/export.xlsx?… — the same rows as a real Excel file (opens in Excel and Google Sheets)
+r.get('/export.xlsx', validate('query', leadListQuery), async (c) => {
+  const file = await toXlsx('Leads', EXPORT_HEADER, await exportRows(c.req.valid('query')));
+  return c.body(file, 200, {
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': exportName('xlsx'),
   });
 });
 
 r.get('/:id', validate('param', idParam), async (c) => {
   const [row] = await db
-    .select({ lead: leads, siteName: sites.name })
+    .select({ lead: leads, siteName: sites.name, unsubscribed: isSuppressed().mapWith(Boolean) })
     .from(leads)
     .innerJoin(sites, eq(sites.id, leads.sourceSiteId))
     .where(eq(leads.id, c.req.valid('param').id));
   if (!row) throw notFound('Lead');
-  return c.json({ success: true, data: { ...row.lead, siteName: row.siteName } });
+  return c.json({
+    success: true,
+    data: { ...withoutToken(row.lead), siteName: row.siteName, unsubscribed: row.unsubscribed },
+  });
 });
 
 // PATCH /admin/leads/:id — { status: NEW | PROCESSED | ARCHIVED }
@@ -130,7 +148,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateLeadSchema), 
     .where(eq(leads.id, c.req.valid('param').id))
     .returning();
   if (!row) throw notFound('Lead');
-  return c.json({ success: true, data: row });
+  return c.json({ success: true, data: withoutToken(row) });
 });
 
 // POST /admin/leads/:id/retry-sync — send a FAILED / SKIPPED (or stuck PENDING) lead to the CRM again.

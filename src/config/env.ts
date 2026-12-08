@@ -17,6 +17,18 @@ const EnvSchema = z.object({
   LEAD_NOTIFY_FROM: z.string().default('Exprovia Leads <leads@exprovia.com>'),
   LEAD_NOTIFY_TO: z.string().default('sales@exprovia.com'), // comma separated
   CRM_WEBHOOK_URL: z.string().optional(),
+  // where this API is reachable from the internet: unsubscribe links point here
+  PUBLIC_API_URL: z.string().url().optional(),
+  // promotional email: sending stays off until RESEND_API_KEY and MARKETING_FROM are both set
+  MARKETING_FROM: z.string().optional(),
+  MARKETING_REPLY_TO: z.string().optional(),
+  // Resend → Webhooks: without it, delivered / bounced / complained are not recorded
+  RESEND_WEBHOOK_SECRET: z.string().optional(),
+  // Swagger docs at /api/docs (on unless set to false)
+  API_DOCS: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -32,6 +44,7 @@ export const env = {
   ...parsed.data,
   isProd: parsed.data.NODE_ENV === 'production',
   isTest: parsed.data.NODE_ENV === 'test',
+  publicApiUrl: (parsed.data.PUBLIC_API_URL ?? `http://localhost:${parsed.data.PORT}`).replace(/\/+$/, ''),
   adminOrigins: parsed.data.ADMIN_CORS_ORIGIN.split(',')
     .map((s) => s.trim())
     .filter(Boolean),

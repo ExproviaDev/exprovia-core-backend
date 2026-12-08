@@ -12,8 +12,8 @@ import { Revalidation } from '../../services/revalidation.service';
 import type { AppEnv } from '../../types';
 
 const siteParam = z.object({ siteId: z.string().uuid() });
-// NAVIGATION বদলালে সব page-এর header বদলায় → "*" = পুরো site revalidate
-const pathsFor = (type: string) => (type === 'NAVIGATION' ? ['*'] : ['/']);
+// Sections come in /bootstrap (menu, homepage …), so every change refreshes the "bootstrap" tag
+const SECTION_TAGS = ['bootstrap'];
 
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
@@ -57,7 +57,7 @@ r.put('/site/:siteId', validate('param', siteParam), validate('json', upsertSect
       },
     })
     .returning();
-  Revalidation.dispatch({ siteIds: [siteId], paths: pathsFor(body.sectionType) }, 'section.upsert');
+  Revalidation.dispatch({ siteIds: [siteId], tags: SECTION_TAGS }, 'section.upsert');
   return c.json({ success: true, data: row });
 });
 
@@ -94,7 +94,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateSectionSchema
     .where(eq(siteSections.id, id))
     .returning();
   if (!row) throw notFound('Section');
-  Revalidation.dispatch({ siteIds: [row.siteId], paths: pathsFor(row.sectionType) }, 'section.update');
+  Revalidation.dispatch({ siteIds: [row.siteId], tags: SECTION_TAGS }, 'section.update');
   return c.json({ success: true, data: row });
 });
 
@@ -104,7 +104,7 @@ r.delete('/:id', validate('param', idParam), async (c) => {
     .where(eq(siteSections.id, c.req.valid('param').id))
     .returning();
   if (!row) throw notFound('Section');
-  Revalidation.dispatch({ siteIds: [row.siteId], paths: pathsFor(row.sectionType) }, 'section.delete');
+  Revalidation.dispatch({ siteIds: [row.siteId], tags: SECTION_TAGS }, 'section.delete');
   return c.json({ success: true, data: { deleted: true } });
 });
 
