@@ -16,6 +16,10 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
+import { SERVICE_STATUSES, serviceStatus, type ServiceStatus } from './_status';
+import { solutionServices } from './solutions';
+
+export { SERVICE_STATUSES, serviceStatus, type ServiceStatus };
 
 // A service page is built from plain columns and child tables, never jsonb, so the admin
 // dashboard is only input fields. The public API joins it back into the frontend's
@@ -23,7 +27,6 @@ import { createdAt, updatedAt } from './_shared';
 
 // ───────── Enums ─────────
 
-export const SERVICE_STATUSES = ['draft', 'published', 'archived'] as const;
 export const SERVICE_ICONS = [
   'chat',
   'target',
@@ -77,12 +80,10 @@ export const EXTRA_SECTION_AFTER = [
 export const SECTION_BACKGROUNDS = ['plain', 'dotted', 'lavender', 'peach'] as const;
 export const MEDIA_TYPES = ['image', 'video'] as const;
 
-export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
 export type ServiceIcon = (typeof SERVICE_ICONS)[number];
 export type SectionKey = (typeof SECTION_KEYS)[number];
 export type CardSection = (typeof CARD_SECTIONS)[number];
 
-export const serviceStatus = pgEnum('service_status', SERVICE_STATUSES);
 export const serviceIcon = pgEnum('service_icon', SERVICE_ICONS);
 export const serviceSectionKey = pgEnum('service_section_key', SECTION_KEYS);
 export const serviceCardSection = pgEnum('service_card_section', CARD_SECTIONS);
@@ -462,6 +463,7 @@ export const servicesRelations = relations(services, ({ one, many }) => ({
   faqs: many(serviceFaqs),
   chatScenarios: many(serviceChatScenarios),
   extraSections: many(serviceExtraSections),
+  solutions: many(solutionServices), // solutions that list this service (no column here)
 }));
 
 export const serviceSectionsRelations = relations(serviceSections, ({ one }) => ({
