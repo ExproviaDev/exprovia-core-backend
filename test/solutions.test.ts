@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../src/config/db';
-import { contentSiteMappings, services, sites, solutionGroups, solutions } from '../src/db/schema';
+import { contentSiteMappings, services, sites, solutionGroups, solutions, TONE_HEX } from '../src/db/schema';
 import { Revalidation } from '../src/services/revalidation.service';
 import { SEED_SOLUTIONS } from '../src/db/seedSolutions.data';
 import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
@@ -20,6 +20,7 @@ const slug = text.regex(/^[a-z][a-z0-9-]*$/);
 const hrefSchema = z.string().regex(/^(#[A-Za-z][\w-]*|\/(?!\/)\S*|https:\/\/\S+)$/);
 const iconUrl = z.string().url().nullable();
 const tone = z.enum(['p', 's', 't']);
+const color = z.string().regex(/^#[0-9A-F]{6}$/);
 const fact = z.object({ value: text, label: text });
 const heading = { eyebrow: optional(text), heading: optional(text), intro: optional(text) };
 const identity = {
@@ -27,6 +28,7 @@ const identity = {
   name: text,
   group: slug,
   tone,
+  color,
   iconUrl,
   summary: text,
   featured: z.boolean(),
@@ -41,6 +43,7 @@ const groupSchema = z
     intro: text,
     iconUrl,
     tone,
+    color,
     statLabel: optional(text),
     badge: optional(text),
     order: z.number().int(),
@@ -191,6 +194,7 @@ describe('public: the seeded mock comes back in the website shape', () => {
     expect(res.data.related).toEqual(mock.related);
     expect(res.data.group).toBe('industry');
     expect(res.data.tone).toBe('p');
+    expect(res.data.color).toBe('#5B3DF5');
     expect(res.data.iconUrl).toBeNull();
     expect(res.data.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
@@ -256,6 +260,7 @@ describe('bootstrap: Solutions columns come from the tables', () => {
       href: '/solutions#industries',
       view_all: { label: 'View all', href: '/solutions#industries' },
       tone: 'p',
+      color: '#5B3DF5',
       iconUrl: null,
     });
     expect(cols[0].items[0]).toEqual({
@@ -468,6 +473,20 @@ describe('admin rules', () => {
         })
       ).status,
     ).toBe(400);
+  });
+
+  it('color: any #RRGGBB, saved in capitals; tone is the nearest of p, s, t; blank → by its place', async () => {
+    const id = await newSolution('color-rules', 'goal', [mainId]);
+    const patch = (b: unknown) => adminReq(writer, 'PATCH', `/solutions/${id}`, b);
+    expect((await patch({ color: 'orange' })).status).toBe(400);
+    expect((await patch({ color: '#12345' })).status).toBe(400);
+    await expectOk(patch({ color: '#f06a30' }));
+    let page = await body('/solution-pages/color-rules', KEY_MAIN);
+    expect(page.data.color).toBe('#F06A30');
+    expect(page.data.tone).toBe('s');
+    await expectOk(patch({ color: '' }));
+    page = await body('/solution-pages/color-rules', KEY_MAIN);
+    expect(page.data.color).toBe(TONE_HEX[page.data.tone as 'p' | 's' | 't']);
   });
 
   it('process: the default, then its own steps and heading', async () => {
