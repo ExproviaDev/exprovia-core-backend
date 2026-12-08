@@ -200,6 +200,10 @@ describe('public article page', () => {
     await expectOk(adminReq(writer, 'PUT', `/insights/${a}/related`, { insightIds: [draft, other, b] }));
     const { data } = await json(publicGet(`/insights/${PREFIX}rel-a`, KEY_MAIN));
     expect(data.related).toEqual([`${PREFIX}rel-b`]);
+    // the editor gets all three, in order, with their titles
+    const editor = await json(adminReq(writer, 'GET', `/insights/${a}`));
+    expect(editor.data.related.map((r: { id: string }) => r.id)).toEqual([draft, other, b]);
+    expect(editor.data.related[0]).toMatchObject({ title: 'Test rel-draft', status: 'draft' });
   });
 });
 

@@ -145,7 +145,7 @@ r.post('/', validate('json', createInsightSchema), async (c) => {
   return c.json({ success: true, data: row }, 201);
 });
 
-// GET /admin/insights/:id — everything the editor needs, every tab
+// GET /admin/insights/:id — everything the editor needs, every tab (related: { id, slug, title, status })
 r.get('/:id', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   const a = await db.query.insights.findFirst({
@@ -156,7 +156,10 @@ r.get('/:id', validate('param', idParam), async (c) => {
         with: { rows: { orderBy: (x, { asc }) => [asc(x.position)] } },
       },
       faqs: { orderBy: (f, { asc }) => [asc(f.position)] },
-      related: { orderBy: (x, { asc }) => [asc(x.position)] },
+      related: {
+        orderBy: (x, { asc }) => [asc(x.position)],
+        with: { related: { columns: { id: true, slug: true, title: true, status: true } } },
+      },
     },
   });
   if (!a) throw notFound('Article');
@@ -174,7 +177,7 @@ r.get('/:id', validate('param', idParam), async (c) => {
         rows: rows.map((x) => ({ isHeader: x.isHeader, cells: x.cells })),
       })),
       faqs: faqs.map((f) => ({ question: f.question, answer: f.answer })),
-      relatedIds: related.map((x) => x.relatedId),
+      related: related.map((x) => x.related),
       siteIds: sites?.siteIds ?? [],
     },
   });

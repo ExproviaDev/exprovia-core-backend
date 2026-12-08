@@ -1115,7 +1115,8 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${A}/insights/:id`,
     tag: 'Admin: insights',
-    summary: 'One article with every tab (blocks with table rows, faqs, relatedIds, siteIds)',
+    summary:
+      'One article with every tab (blocks with table rows, faqs, related { id, slug, title, status }, siteIds)',
     ...writer,
   },
   {
