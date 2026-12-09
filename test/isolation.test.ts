@@ -38,7 +38,6 @@ const bootstrap = z
   .object({
     site: z.object({ name: z.string(), slug: z.string() }).strict(),
     navigation: z.object({ megaMenu: z.array(z.unknown()) }).strict(),
-    homepageSections: z.array(z.object({ sectionKey: z.string(), content: z.unknown() }).strict()),
   })
   .strict();
 
@@ -127,8 +126,10 @@ describe('contracts', () => {
     expect(res.success).toBe(true);
     expect(bootstrap.safeParse(res.data).success).toBe(true);
     expect(res.data.site).toEqual({ name: 'Exprovia Global', slug: 'exprovia-main' });
-    expect(res.data.navigation.megaMenu[0].title).toBe('Services');
-    expect(res.data.homepageSections[0].sectionKey).toBe('hero');
+    // every column comes from the solution tables; nothing from the old saved menu (site_sections)
+    const menus = res.data.navigation.megaMenu.map((col: { menu?: string }) => col.menu);
+    expect(menus.length).toBeGreaterThan(0);
+    expect(new Set(menus)).toEqual(new Set(['solutions']));
   });
 
   it('services list, in display order', async () => {
@@ -170,14 +171,9 @@ describe('tenant isolation', () => {
     expect(res.data.locations).toEqual([]);
   });
 
-  it('portfolio-1 bootstrap has its own name and no main-site sections', async () => {
+  it('portfolio-1 bootstrap has its own name', async () => {
     const res = await body('/bootstrap', KEY_P1);
     expect(res.data.site).toEqual({ name: 'Portfolio One', slug: 'portfolio-1' });
-    // the Solutions columns come from the solution tables (seeded on every site), nothing else
-    expect(res.data.navigation.megaMenu.filter((col: { menu?: string }) => col.menu !== 'solutions')).toEqual(
-      [],
-    );
-    expect(res.data.homepageSections).toEqual([]);
   });
 });
 
