@@ -107,6 +107,9 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         solutionSlug: solutions.slug,
         insightTitle: insights.title,
         insightSlug: insights.slug,
+        // a Work item is named by its client (the "name" in the create form)
+        workTitle: workItems.client,
+        workSlug: workItems.slug,
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
@@ -119,6 +122,7 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       .leftJoin(solutionGroups, and(eq(m.entityType, 'SOLUTION_GROUP'), eq(solutionGroups.id, m.entityId)))
       .leftJoin(solutions, and(eq(m.entityType, 'SOLUTION'), eq(solutions.id, m.entityId)))
       .leftJoin(insights, and(eq(m.entityType, 'INSIGHT'), eq(insights.id, m.entityId)))
+      .leftJoin(workItems, and(eq(m.entityType, 'WORK'), eq(workItems.id, m.entityId)))
       .where(where)
       .orderBy(asc(m.entityType), asc(m.displayOrder), asc(m.id))
       .limit(limit)
@@ -141,6 +145,8 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       solutionSlug,
       insightTitle,
       insightSlug,
+      workTitle,
+      workSlug,
       ...row
     }) => ({
       ...row,
@@ -152,7 +158,8 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
           categoryName ??
           groupLabel ??
           solutionName ??
-          insightTitle,
+          insightTitle ??
+          workTitle,
         slug:
           serviceSlug ??
           locationSlug ??
@@ -160,7 +167,8 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
           categorySlug ??
           groupSlug ??
           solutionSlug ??
-          insightSlug,
+          insightSlug ??
+          workSlug,
       },
     }),
   );
