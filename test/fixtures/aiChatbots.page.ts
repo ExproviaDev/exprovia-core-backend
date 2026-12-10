@@ -153,7 +153,7 @@ export const aiChatbots = {
           "Detect the customer's language and reply in it, while keeping a single, centrally managed knowledge base.",
       },
       {
-        icon: 'LuChartColumn',
+        icon: 'LuChartLine',
         title: 'Analytics & conversation insights',
         description:
           'See top questions, resolution rate, handoffs and unanswered topics, and use them to improve content and the chatbot.',
