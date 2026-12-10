@@ -71,6 +71,21 @@ export const CampaignSender = {
     return job;
   },
   isRunning: (campaignId: string) => running.has(campaignId),
+
+  /**
+   * After a restart or deploy: a campaign still marked SENDING lost its in-memory job, so start it
+   * again. Only QUEUED recipients are sent, so nobody gets the email twice.
+   */
+  async resumeStuck(): Promise<number> {
+    const rows = await db
+      .select({ id: emailCampaigns.id })
+      .from(emailCampaigns)
+      .where(eq(emailCampaigns.status, 'SENDING'));
+    const stuck = rows.filter((r) => !running.has(r.id));
+    for (const r of stuck) await CampaignSender.start(r.id);
+    if (stuck.length) console.info(`[campaign] resumed ${stuck.length} campaigns left in SENDING`);
+    return stuck.length;
+  },
 };
 
 async function run(campaignId: string) {

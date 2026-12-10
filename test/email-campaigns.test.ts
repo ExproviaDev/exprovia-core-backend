@@ -309,6 +309,26 @@ describe('campaigns', () => {
     expect((await again.json()).error.code).toBe('NOTHING_TO_RETRY');
   });
 
+  it('after a restart, a campaign left in SENDING is resumed and only QUEUED people get it', async () => {
+    const { id } = await newTemplate();
+    const a = await lead('stuck-a');
+    const b = await lead('stuck-b');
+    const { body } = await send(id, { leadIds: [a.id, b.id] });
+    const [ra] = await rowsOf(body.data.id);
+    // what a deploy mid-send leaves behind: the campaign SENDING, one person still QUEUED
+    await db
+      .update(emailCampaigns)
+      .set({ status: 'SENDING', finishedAt: null })
+      .where(eq(emailCampaigns.id, body.data.id));
+    await db.update(recipients).set({ status: 'QUEUED' }).where(eq(recipients.id, ra!.id));
+    calls = [];
+
+    expect(await CampaignSender.resumeStuck()).toBeGreaterThanOrEqual(1);
+    expect(calls.flatMap((c) => c.emails.map((e) => e.to))).toEqual([ra!.email]);
+    expect((await (await req('GET', `/campaigns/${body.data.id}`)).json()).data.status).toBe('DONE');
+    expect((await rowsOf(body.data.id)).every((r) => r.status === 'SENT')).toBe(true);
+  });
+
   it('a rate limit is waited out once, with the same key so nothing goes twice', async () => {
     const { id } = await newTemplate();
     const l = await lead('rate');
