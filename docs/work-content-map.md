@@ -13,20 +13,21 @@ This document maps the public Work UI to the dashboard fields, API payloads, and
 
 ## Listing card
 
-| UI content              | Dashboard field                                           | Storage                                                            |
-| ----------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ |
-| Client name             | Client                                                    | `work_items.client`                                                |
-| Industry/category badge | Sector and selected categories                            | `work_items.sector`, `work_item_categories`                        |
-| Headline and short copy | Headline, Summary                                         | `work_items.headline`, `work_items.summary`                        |
-| Card image or mockup    | Visual type, source, alt text, mockup, overlay title/text | `work_items.visual_*`, `work_items.mockup`, `work_items.overlay_*` |
-| Featured card           | Featured on homepage                                      | `work_items.featured`                                              |
-| Result chips            | Results                                                   | `work_results`                                                     |
-| Technology chips        | Card technology tags                                      | `work_stack_items`                                                 |
-| Per-item tags           | Work tags                                                 | `work_tags`                                                        |
-| Story link              | Alternate story link label/URL                            | `work_items.story_label`, `work_items.story_href`                  |
-| Card colour and order   | Card accent, Display order                                | `work_items.tone`, `work_items.sort_order`                         |
+| UI content                | Dashboard field                                           | Storage                                                            |
+| ------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ |
+| Client name               | Client                                                    | `work_items.client`                                                |
+| Sector/product-type badge | Sector (free text, for example `HR platform · SaaS`)      | `work_items.sector`                                                |
+| Filter categories         | Selected reusable Work categories                         | `work_item_categories` → `work_categories`                         |
+| Headline and short copy   | Headline, Summary                                         | `work_items.headline`, `work_items.summary`                        |
+| Card image or mockup      | Visual type, source, alt text, mockup, overlay title/text | `work_items.visual_*`, `work_items.mockup`, `work_items.overlay_*` |
+| Featured card             | Featured on homepage                                      | `work_items.featured`                                              |
+| Result chips              | Results                                                   | `work_results`                                                     |
+| Technology chips          | Card technology tags                                      | `work_stack_items`                                                 |
+| Per-item tags             | Work tags                                                 | `work_tags`                                                        |
+| Story link                | Alternate story link label/URL                            | `work_items.story_label`, `work_items.story_href`                  |
+| Card colour and order     | Card accent, Display order                                | `work_items.tone`, `work_items.sort_order`                         |
 
-Category filter counts on the public listing are derived from the published, website-mapped Work cards in that category. They are not manually maintained counts.
+Sector is a display label, not a filter. Category filter counts on the public listing are derived from the published, website-mapped Work cards in that category. They are not manually maintained counts.
 
 ## Work detail page
 
@@ -50,7 +51,7 @@ The public API keeps existing card and page fields. The additional `sectionHeadi
 
 ## Editing and publishing flow
 
-1. **Add Work** creates only a draft listing card. The editor then opens with the card fields.
+1. **Add Work** creates only a draft listing card and requires one or more categories. The editor then opens with the rest of the card fields.
 2. Save each tab independently. Lists can be added, removed and reordered; the server replaces that list in a transaction and preserves the submitted order.
 3. Choose websites in the Websites tab. A new item is not shown on a website until it has a mapping.
 4. **Put card live** validates the listing visual and required category, then publishes the card on mapped websites.
@@ -62,4 +63,5 @@ The public API keeps existing card and page fields. The additional `sectionHeadi
 - Dashboard editor: `/api/v1/admin/work` and `/api/v1/admin/work-categories`.
 - Website content: `/api/v1/public/work`, `/api/v1/public/work/categories`, and `/api/v1/public/work/:slug`.
 - Work category CRUD is separate from each item's ordered tag array.
+- `pnpm db:seed:work-categories` seeds the five public category filters; the regular dev seed also calls it.
 - Keep Case Studies separate: its tables, editor, routes and public payload are not shared with Work.
