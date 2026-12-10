@@ -257,3 +257,42 @@ describe('mappings', () => {
     ).toBe(403);
   });
 });
+
+describe('mappings list: Work items', () => {
+  let writer: string;
+  let categoryId: string;
+  let workId: string;
+
+  beforeAll(async () => {
+    writer = await loginAs('writer@exprovia.test');
+    const cat = await adminReq(writer, 'POST', '/work-categories', {
+      slug: 'qa-map-work-cat',
+      name: 'QA cat',
+    });
+    categoryId = (await cat.json()).data.id;
+    const work = await adminReq(writer, 'POST', '/work', {
+      name: 'QA Map Client',
+      slug: 'qa-map-work',
+      categoryId,
+      summary: 'A Work item for the mappings list.',
+    });
+    workId = (await work.json()).data.id;
+  });
+
+  afterAll(async () => {
+    await adminReq(writer, 'DELETE', `/work/${workId}`);
+    await adminReq(writer, 'DELETE', `/work-categories/${categoryId}`);
+  });
+
+  it('shows the Work item title (its client) and slug', async () => {
+    const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'portfolio-4'));
+    const put = await adminReq(writer, 'PUT', `/work/${workId}/sites`, { siteIds: [site!.id] });
+    expect(put.status).toBe(200);
+    const res = await adminReq(writer, 'GET', `/mappings?siteId=${site!.id}&entityType=WORK`);
+    const { data } = await res.json();
+    expect(data.find((r: { entityId: string }) => r.entityId === workId).entity).toEqual({
+      title: 'QA Map Client',
+      slug: 'qa-map-work',
+    });
+  });
+});
