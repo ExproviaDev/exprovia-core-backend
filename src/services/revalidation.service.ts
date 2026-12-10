@@ -130,9 +130,13 @@ async function callSite(site: Site, tags: string[], reason: string): Promise<Rev
         },
         body: JSON.stringify({ tags }),
         signal: AbortSignal.timeout(TIMEOUT_MS), // a slow website must not hold the request forever
+        // never follow: a redirect would carry x-revalidation-secret to whatever host it names
+        redirect: 'manual',
       });
       statusCode = res.status;
-      if (!res.ok) error = `HTTP ${res.status}`;
+      if (res.status >= 300 && res.status < 400)
+        error = `HTTP ${res.status}: redirected, not followed. Set the revalidation URL to the final address`;
+      else if (!res.ok) error = `HTTP ${res.status}`;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }

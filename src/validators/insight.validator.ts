@@ -18,8 +18,9 @@ const opt = <T extends z.ZodType>(schema: T) => z.preprocess(blankToNull, schema
 const text = (max: number) => z.string().trim().min(1, 'Fill this in').max(max, `At most ${max} characters`);
 
 /** Slugs and anchors: "ai-agent-development-process" */
-const SLUG_RE = /^[a-z][a-z0-9-]*$/;
-const slugMsg = 'Use lowercase letters, numbers and hyphens, starting with a letter';
+// Starts with a letter, single hyphens only: inside the public slugSchema, so every saved slug opens
+const SLUG_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const slugMsg = 'Use lowercase letters, numbers and single hyphens, starting with a letter';
 const slug = (max: number) => z.string().trim().min(2).max(max).regex(SLUG_RE, slugMsg);
 
 /** A Cloudinary picture: cover, body images */
