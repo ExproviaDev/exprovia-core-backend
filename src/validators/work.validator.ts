@@ -118,7 +118,7 @@ export const workInputSchema = z.object({
   sectionHeadings: z
     .array(
       z.object({
-        key: z.enum(['overview', 'highlights', 'gallery', 'process']),
+        key: z.enum(['overview', 'results', 'highlights', 'gallery', 'process', 'tech_stack', 'related']),
         eyebrow: optionalText(255),
         heading: optionalText(255),
         intro: optionalText(5000),

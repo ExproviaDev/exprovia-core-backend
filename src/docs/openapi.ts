@@ -1520,7 +1520,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/work/:slug`,
     tag: 'Public: Work',
     summary: 'One published Work detail page mapped to this site',
-    description: '404 when unpublished, missing, or not mapped. Tag: `work:<slug>`.',
+    description:
+      'The page payload includes its content and editable sectionHeadings for Overview, Results, Features, Gallery, Process, Tech stack and Related projects. 404 when unpublished, missing, or not mapped. Tag: `work:<slug>`. ',
     ...site,
   },
   {
