@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { asc, count, eq, sql } from 'drizzle-orm';
+import { asc, count, eq, getTableColumns, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { workCategories, workItemCategories } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
@@ -19,8 +19,10 @@ const updateSchema = createSchema.partial();
 
 r.get('/', async (c) => {
   const data = await db
-    .select()
+    .select({ ...getTableColumns(workCategories), workCount: count(workItemCategories.workId) })
     .from(workCategories)
+    .leftJoin(workItemCategories, eq(workItemCategories.categoryId, workCategories.id))
+    .groupBy(workCategories.id)
     .orderBy(asc(workCategories.position), asc(workCategories.name));
   return c.json({ success: true, data });
 });
