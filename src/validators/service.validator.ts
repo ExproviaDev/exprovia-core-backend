@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { slugSchema } from './common.validator';
+import { lucideIcon, slugSchema } from './common.validator';
 import {
   CARD_SECTIONS,
   CHAT_SENDERS,
@@ -7,7 +7,6 @@ import {
   MEDIA_TYPES,
   SECTION_BACKGROUNDS,
   SECTION_KEYS,
-  SERVICE_ICONS,
   SERVICE_STATUSES,
   services,
 } from '../db/schema';
@@ -39,7 +38,7 @@ const httpsUrl = z
   .trim()
   .max(2000)
   .regex(/^https:\/\/\S+$/, 'Use an https:// link');
-const icon = z.enum(SERVICE_ICONS);
+const icon = lucideIcon;
 /** "#5B3DF5": stored in capitals, so the same color is always the same text */
 const hexColor = z
   .string()

@@ -165,7 +165,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary:
       'The main services this site shows, with their service cards (home cards, /services blocks, footer)',
-    description: `Each main service: name, tagline, texts, tags, icon, color (#RRGGBB), imageUrl, isFeatured, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings). Order: this site's order (Mappings → Main services). A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
+    description: `Each main service: name, tagline, texts, tags, icon (Lucide name from react-icons/lu, e.g. LuShoppingCart), color (#RRGGBB), imageUrl, isFeatured, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings). Order: this site's order (Mappings → Main services). A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
     query: categoryListQuery,
     ...site,
   },

@@ -62,14 +62,14 @@ export async function seed() {
   // 3. Services — the 6 categories come from migration 0002; each service sits in one
   const cats = new Map((await db.select().from(serviceCategories)).map((c) => [c.slug, c]));
   const svcDefs = [
-    { slug: 'custom-software', title: 'Custom Software', iconName: 'code', category: 'ai-web-product' },
+    { slug: 'custom-software', title: 'Custom Software', iconName: 'LuCode', category: 'ai-web-product' },
     {
       slug: 'cloud-architecture',
       title: 'Cloud Architecture & DevOps',
-      iconName: 'database',
+      iconName: 'LuDatabase',
       category: 'ai-integration-data',
     },
-    { slug: 'ai-automation', title: 'AI Automation', iconName: 'spark', category: 'ai-agents' },
+    { slug: 'ai-automation', title: 'AI Automation', iconName: 'LuSparkles', category: 'ai-agents' },
   ] as const;
   await db
     .insert(services)

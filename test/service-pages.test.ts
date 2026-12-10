@@ -243,7 +243,7 @@ describe('tab input rules', () => {
 
   it('weeks: two positive numbers, start not after end', async () => {
     const step = (weeks: unknown) => ({
-      items: [{ title: 't', icon: 'code', timing: 'w', weeks, description: 'd' }],
+      items: [{ title: 't', icon: 'LuCode', timing: 'w', weeks, description: 'd' }],
     });
     expect(await status(put('/process-steps', step([3, 2])))).toBe(400);
     expect(await status(put('/process-steps', step([0, 2])))).toBe(400);
@@ -252,9 +252,12 @@ describe('tab input rules', () => {
 
   it('unknown icon, reserved or repeated extra section id, repeated chat id → 400', async () => {
     expect(await status(put('/facts', { items: [{ value: '1', label: 'x' }] }))).toBe(200);
-    expect(
-      await status(put('/cards/features', { items: [{ icon: 'rocket', title: 't', description: 'd' }] })),
-    ).toBe(400);
+    // old enum names and made-up names are not Lucide icons
+    for (const icon of ['rocket', 'chat', 'LuNotAnIcon', 'luShoppingCart']) {
+      expect(await status(put('/cards/features', { items: [{ icon, title: 't', description: 'd' }] }))).toBe(
+        400,
+      );
+    }
     const extra = (xid: string) => ({ id: xid, type: 'checklist', heading: 'h', items: ['a'] });
     expect(await status(put('/extra-sections', { items: [extra('faq')] }))).toBe(400);
     expect(await status(put('/extra-sections', { items: [extra('a'), extra('a')] }))).toBe(400);
@@ -266,7 +269,9 @@ describe('tab input rules', () => {
     expect(await status(put('/sections/faq', { labels: { before: 'a', after: 'b' } }))).toBe(400);
     expect(
       await status(
-        put('/cards/features', { items: [{ icon: 'book', title: 't', description: 'd', examples: ['x'] }] }),
+        put('/cards/features', {
+          items: [{ icon: 'LuBookOpen', title: 't', description: 'd', examples: ['x'] }],
+        }),
       ),
     ).toBe(400);
   });
@@ -315,7 +320,7 @@ describe('service categories', () => {
     description: 'Block text.',
     cardDescription: 'Home card text.',
     tags: ['One'],
-    icon: 'chat',
+    icon: 'LuMessageCircle',
     color: '#5b3df5',
     imageUrl: 'https://cdn.example.com/agents.png',
   };

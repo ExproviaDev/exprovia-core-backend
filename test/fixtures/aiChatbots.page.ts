@@ -67,42 +67,42 @@ export const aiChatbots = {
       'We start from the conversations that matter most to your business, then design the chatbot around them. Most clients begin with one use case and add more once it is working.',
     items: [
       {
-        icon: 'chat',
+        icon: 'LuMessageCircle',
         title: 'Customer support assistant',
         description:
           'Resolve common questions about orders, accounts, policies and products, and route the rest to your helpdesk with context.',
         examples: ['Order status', 'Returns & refunds', 'Account help', 'Policy questions'],
       },
       {
-        icon: 'target',
+        icon: 'LuTarget',
         title: 'Sales & lead qualification',
         description:
           'Greet visitors, understand what they need, ask your qualifying questions and send ready-to-work leads to the right salesperson.',
         examples: ['Lead capture', 'Qualification', 'CRM sync', 'Sales routing'],
       },
       {
-        icon: 'calendar',
+        icon: 'LuCalendar',
         title: 'Bookings & appointments',
         description:
           'Let customers check availability, book, reschedule or cancel appointments across locations without a phone call.',
         examples: ['Calendar booking', 'Reminders', 'Rescheduling', 'Multi-location'],
       },
       {
-        icon: 'cart',
+        icon: 'LuShoppingCart',
         title: 'E-commerce shopping assistant',
         description:
           'Help shoppers find the right product, compare options and answer pre-purchase questions on Shopify or WooCommerce.',
         examples: ['Product finder', 'Size & fit', 'Recommendations', 'Order tracking'],
       },
       {
-        icon: 'users',
+        icon: 'LuUsers',
         title: 'Internal knowledge & HR helpdesk',
         description:
           'Give employees instant answers about policies, processes and documentation inside Slack, Teams or your intranet.',
         examples: ['HR policies', 'IT helpdesk', 'Onboarding', 'SOP search'],
       },
       {
-        icon: 'globe',
+        icon: 'LuGlobe',
         title: 'Multilingual customer service',
         description:
           'Serve customers in their own language from a single knowledge base, with consistent answers across every market.',
@@ -117,49 +117,49 @@ export const aiChatbots = {
       'Every chatbot we deliver includes the parts that make it reliable in front of real customers, not just a demo.',
     items: [
       {
-        icon: 'book',
+        icon: 'LuBookOpen',
         title: 'Grounded in your knowledge',
         description:
           'Answers come from your approved help articles, policies, PDFs and product data, using retrieval rather than guesswork.',
       },
       {
-        icon: 'handoff',
+        icon: 'LuHandshake',
         title: 'Smooth human handoff',
         description:
           'When a request is sensitive or unclear, the chatbot hands over to your team with a summary, so customers never repeat themselves.',
       },
       {
-        icon: 'connect',
+        icon: 'LuPlug',
         title: 'Actions in your tools',
         description:
           'Look up orders, create tickets, update CRM records and book meetings with permissions scoped to each workflow.',
       },
       {
-        icon: 'spark',
+        icon: 'LuSparkles',
         title: 'Your brand voice',
         description:
           'Tone, wording and boundaries are agreed with you and tested, so the chatbot sounds like your best team member.',
       },
       {
-        icon: 'form',
+        icon: 'LuClipboardList',
         title: 'Lead capture & qualification',
         description:
           'Collect contact details and qualifying answers naturally in the conversation and send them where your team works.',
       },
       {
-        icon: 'globe',
+        icon: 'LuGlobe',
         title: 'Multilingual by default',
         description:
           "Detect the customer's language and reply in it, while keeping a single, centrally managed knowledge base.",
       },
       {
-        icon: 'chart',
+        icon: 'LuChartColumn',
         title: 'Analytics & conversation insights',
         description:
           'See top questions, resolution rate, handoffs and unanswered topics, and use them to improve content and the chatbot.',
       },
       {
-        icon: 'shield',
+        icon: 'LuShield',
         title: 'Guardrails & safety',
         description:
           'Topic limits, prompt-injection defences and approval rules keep the chatbot on-brand, on-topic and safe.',
@@ -203,20 +203,20 @@ export const aiChatbots = {
     groups: [
       {
         title: 'Customer channels',
-        icon: 'chat',
+        icon: 'LuMessageCircle',
         description: 'Meet customers on the channels they already use.',
         items: [
-          { name: 'Website widget', icon: 'chat' },
+          { name: 'Website widget', icon: 'LuMessageCircle' },
           { name: 'WhatsApp Business', logo: 'whatsapp' },
           { name: 'Messenger', logo: 'messenger' },
           { name: 'Instagram DMs', logo: 'instagram' },
           { name: 'Telegram', logo: 'telegram' },
-          { name: 'Email', icon: 'mail' },
+          { name: 'Email', icon: 'LuMail' },
         ],
       },
       {
         title: 'CRM & helpdesk',
-        icon: 'users',
+        icon: 'LuUsers',
         description: 'Sync leads, create tickets and hand off with context.',
         items: [
           { name: 'HubSpot', logo: 'hubspot' },
@@ -229,7 +229,7 @@ export const aiChatbots = {
       },
       {
         title: 'Commerce & booking',
-        icon: 'cart',
+        icon: 'LuShoppingCart',
         description: 'Check orders, take payments and book appointments.',
         items: [
           { name: 'Shopify', logo: 'shopify' },
@@ -242,7 +242,7 @@ export const aiChatbots = {
       },
       {
         title: 'Knowledge & team',
-        icon: 'book',
+        icon: 'LuBookOpen',
         description: 'Answer from your documents and work inside team chat.',
         items: [
           { name: 'Google Drive', logo: 'googledrive' },
@@ -255,7 +255,7 @@ export const aiChatbots = {
       },
       {
         title: 'AI models & automation',
-        icon: 'spark',
+        icon: 'LuSparkles',
         description: 'The right model and workflow tools for each job.',
         items: [
           { name: 'OpenAI' },
@@ -263,7 +263,7 @@ export const aiChatbots = {
           { name: 'Gemini', logo: 'googlegemini' },
           { name: 'Open-source models', logo: 'huggingface' },
           { name: 'n8n', logo: 'n8n' },
-          { name: 'APIs & webhooks', icon: 'code' },
+          { name: 'APIs & webhooks', icon: 'LuCode' },
         ],
       },
     ],
@@ -282,7 +282,7 @@ export const aiChatbots = {
     steps: [
       {
         title: 'Discover',
-        icon: 'search',
+        icon: 'LuSearch',
         weeks: [1, 1],
         timing: 'Week 1',
         description:
@@ -291,7 +291,7 @@ export const aiChatbots = {
       },
       {
         title: 'Design',
-        icon: 'pen',
+        icon: 'LuPenLine',
         weeks: [1, 2],
         timing: 'Week 1–2',
         description:
@@ -300,7 +300,7 @@ export const aiChatbots = {
       },
       {
         title: 'Build & integrate',
-        icon: 'code',
+        icon: 'LuCode',
         weeks: [2, 4],
         timing: 'Week 2–4',
         description:
@@ -309,7 +309,7 @@ export const aiChatbots = {
       },
       {
         title: 'Test & launch',
-        icon: 'launch',
+        icon: 'LuRocket',
         weeks: [4, 6],
         timing: 'Week 4–6',
         description:
@@ -318,7 +318,7 @@ export const aiChatbots = {
       },
       {
         title: 'Improve',
-        icon: 'refresh',
+        icon: 'LuRefreshCw',
         timing: 'Ongoing',
         description:
           'We review unanswered questions and handoffs, update knowledge and tune performance and cost.',
@@ -381,25 +381,25 @@ export const aiChatbots = {
       'We plan data boundaries and controls before we write any code, and document them so your team knows exactly how the chatbot behaves.',
     items: [
       {
-        icon: 'lock',
+        icon: 'LuLock',
         title: 'Scoped access',
         description:
           'The chatbot only reads the sources and performs the actions agreed for each workflow, with least-privilege credentials.',
       },
       {
-        icon: 'database',
+        icon: 'LuDatabase',
         title: 'Your data stays yours',
         description:
           'We configure providers so your data is not used for model training where supported, and you own all content and accounts.',
       },
       {
-        icon: 'shield',
+        icon: 'LuShield',
         title: 'Guardrails & approvals',
         description:
           'Topic boundaries, prompt-injection defences and human approval for sensitive steps such as refunds or account changes.',
       },
       {
-        icon: 'eye',
+        icon: 'LuEye',
         title: 'Logging & review',
         description:
           'Conversations and actions are logged for quality review, with retention and redaction set to your requirements.',

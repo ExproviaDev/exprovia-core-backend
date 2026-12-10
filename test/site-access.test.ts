@@ -180,7 +180,7 @@ describe('which websites show a main service, its order and featured flag', () =
       description: 'Test main service.',
       cardDescription: 'Test main service.',
       tags: [],
-      icon: 'code',
+      icon: 'LuCode',
       color: '#123456',
       imageUrl: 'https://example.com/a.png',
     });
