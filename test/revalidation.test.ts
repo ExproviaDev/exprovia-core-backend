@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { contentSiteMappings, locationPages, revalidationLogs, services, sites } from '../src/db/schema';
-import { ALL_TAGS, tagsForEntity } from '../src/services/revalidation.service';
+import { ALL_TAGS, Revalidation, tagsForEntity } from '../src/services/revalidation.service';
 import { adminReq, loginAs, serviceValues } from './helpers';
 
 type Call = { secret: string; auth: string; tags: string[] };
@@ -229,5 +229,45 @@ describe('revalidation', () => {
     expect(res.meta.total).toBe(all.length);
     expect(res.data).toHaveLength(2);
     expect(new Date(res.data[0].createdAt) >= new Date(res.data[1].createdAt)).toBe(true);
+  });
+});
+
+// A main service is listed on a site through its own SERVICE_CATEGORY mapping, even with none of
+// its services there, so editing or unpublishing it must still refresh that site.
+describe('revalidation: main service on a site without its services', () => {
+  let writer: string;
+  let categoryId: string;
+  let siteId: string;
+
+  beforeAll(async () => {
+    writer = await loginAs('writer@exprovia.test');
+    const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'portfolio-3'));
+    siteId = site!.id;
+    const res = await adminReq(writer, 'POST', '/service-categories', {
+      slug: 'qa-reval-category',
+      name: 'QA Reval Category',
+      tagline: 'A tagline.',
+      description: 'Block text.',
+      cardDescription: 'Home card text.',
+      tags: ['One'],
+      icon: 'chat',
+      color: '#5b3df5',
+      imageUrl: 'https://cdn.example.com/agents.png',
+    });
+    expect(res.status).toBe(201);
+    categoryId = (await res.json()).data.id;
+  });
+
+  afterAll(async () => {
+    await adminReq(writer, 'DELETE', `/service-categories/${categoryId}`);
+  });
+
+  it('includes the sites the category itself is mapped to', async () => {
+    expect((await Revalidation.collectCategory(categoryId)).siteIds).not.toContain(siteId);
+    const put = await adminReq(writer, 'PUT', `/service-categories/${categoryId}/sites`, {
+      siteIds: [siteId],
+    });
+    expect(put.status).toBe(200);
+    expect((await Revalidation.collectCategory(categoryId)).siteIds).toEqual([siteId]);
   });
 });

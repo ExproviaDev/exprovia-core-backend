@@ -276,15 +276,29 @@ export const Revalidation = {
     );
   },
 
-  /** The sites that show any of the category's services must refresh their lists and those service pages */
+  /**
+   * The sites that show the category itself (its own SERVICE_CATEGORY mapping: it is listed even
+   * with no services there) or any of its services must refresh their lists and those service pages
+   */
   async collectCategory(categoryId: string): Promise<RevalTarget> {
-    const rows = await db
-      .selectDistinct({ siteId: contentSiteMappings.siteId, slug: services.slug })
-      .from(contentSiteMappings)
-      .innerJoin(services, eq(services.id, contentSiteMappings.entityId))
-      .where(and(eq(contentSiteMappings.entityType, 'SERVICE'), eq(services.categoryId, categoryId)));
+    const [rows, own] = await Promise.all([
+      db
+        .selectDistinct({ siteId: contentSiteMappings.siteId, slug: services.slug })
+        .from(contentSiteMappings)
+        .innerJoin(services, eq(services.id, contentSiteMappings.entityId))
+        .where(and(eq(contentSiteMappings.entityType, 'SERVICE'), eq(services.categoryId, categoryId))),
+      db
+        .select({ siteId: contentSiteMappings.siteId })
+        .from(contentSiteMappings)
+        .where(
+          and(
+            eq(contentSiteMappings.entityType, 'SERVICE_CATEGORY'),
+            eq(contentSiteMappings.entityId, categoryId),
+          ),
+        ),
+    ]);
     return {
-      siteIds: [...new Set(rows.map((r) => r.siteId))],
+      siteIds: [...new Set([...rows, ...own].map((r) => r.siteId))],
       tags: [...SERVICE_LIST_TAGS, ...new Set(rows.map((r) => `service-page:${r.slug}`))],
     };
   },
