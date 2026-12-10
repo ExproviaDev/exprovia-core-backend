@@ -195,7 +195,6 @@ export function buildSolutionPage(
     },
   };
 }
-export type SolutionPage = ReturnType<typeof buildSolutionPage>;
 
 /** Hero and CTA are what a page needs before it can go live */
 export const missingForPublish = (s: {
