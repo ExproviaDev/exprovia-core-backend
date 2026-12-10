@@ -10,6 +10,27 @@ const media = z
   .trim()
   .regex(/^(\/(?!\/)|https:\/\/)/)
   .max(2000);
+const optionalMedia = z.preprocess((v) => (v === '' ? null : v), media.nullable().optional());
+const optionalLiveUrl = z.preprocess(
+  (v) => (v === '' ? null : v),
+  z
+    .string()
+    .trim()
+    .regex(/^https:\/\/\S+$/)
+    .max(2000)
+    .nullable()
+    .optional(),
+);
+const optionalHref = z.preprocess(
+  (v) => (v === '' ? null : v),
+  z
+    .string()
+    .trim()
+    .regex(/^(#[A-Za-z][\w-]*|\/(?!\/)\S*|https:\/\/\S+)$/)
+    .max(2000)
+    .nullable()
+    .optional(),
+);
 const entry = z.object({ value: text(80), label: text(255), detail: optionalText(5000) });
 const pair = z.object({ label: text(255), value: text(255) });
 
@@ -42,7 +63,7 @@ export const workInputSchema = z.object({
   headline: text(255),
   summary: text(2000),
   visualKind: z.enum(['image', 'mockup', 'video']).default('image'),
-  visualSrc: optionalText(2000),
+  visualSrc: optionalMedia,
   visualAlt: optionalText(1000),
   mockup: optionalText(50),
   overlayTitle: text(255),
@@ -50,15 +71,15 @@ export const workInputSchema = z.object({
   featured: z.boolean().default(false),
   hasPage: z.boolean().default(true),
   storyLabel: optionalText(150),
-  storyHref: optionalText(2000),
+  storyHref: optionalHref,
   sortOrder: z.number().int().min(0).default(0),
   seoTitle: optionalText(255),
   seoDescription: optionalText(1000),
   heroEyebrow: optionalText(255),
   heroIntro: optionalText(5000),
-  heroCoverSrc: optionalText(2000),
+  heroCoverSrc: optionalMedia,
   heroCoverAlt: optionalText(1000),
-  liveUrl: optionalText(2000),
+  liveUrl: optionalLiveUrl,
   resultsNote: optionalText(2000),
   challenge: optionalText(10000),
   solution: optionalText(10000),
@@ -66,10 +87,10 @@ export const workInputSchema = z.object({
   testimonialQuote: optionalText(5000),
   testimonialName: optionalText(255),
   testimonialRole: optionalText(255),
-  testimonialAvatarSrc: optionalText(2000),
+  testimonialAvatarSrc: optionalMedia,
   testimonialAvatarAlt: optionalText(1000),
   ctaLabel: optionalText(255),
-  ctaHref: optionalText(2000),
+  ctaHref: optionalHref,
   updatedOn: z.string().date().nullable().optional(),
   categoryIds: z.array(z.string().uuid()).max(20).default([]),
   tags: z.array(text(80)).max(30).default([]),

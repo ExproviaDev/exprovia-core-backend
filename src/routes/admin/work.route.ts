@@ -425,6 +425,12 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   const [current] = await db.select().from(workItems).where(eq(workItems.id, id));
   if (!current) throw notFound('Work item');
+  if (current.visualKind === 'image' && (!current.visualSrc || !current.visualAlt)) {
+    throw badRequest('Add the card image URL and alt text before publishing');
+  }
+  if (current.visualKind === 'mockup' && !current.mockup) {
+    throw badRequest('Choose a mockup before publishing');
+  }
   if (current.hasPage) {
     const [categoryCount] = await db
       .select({ total: count() })
