@@ -33,6 +33,12 @@ export function leadEmail(lead: Lead, siteName: string) {
 async function sendNotification(lead: Lead, siteName: string): Promise<boolean> {
   const { subject, html } = leadEmail(lead, siteName);
   if (!resend) {
+    // In production a missing key is a fault, not dev mode: leave notifiedAt empty so the
+    // lead is sent once the key is set (recoverPending), instead of marking it as sent.
+    if (env.isProd) {
+      console.error('[lead] RESEND_API_KEY is not set: lead email not sent', lead.id);
+      return false;
+    }
     console.info(`[dev-mail] to=${env.LEAD_NOTIFY_TO} subject="${subject}"`);
     return true;
   }
