@@ -138,3 +138,76 @@ describe('location pages admin', () => {
     expect((await adminReq(writer, 'GET', `/locations/${locId}`)).status).toBe(404);
   });
 });
+
+// fullSlug = "<service>-<city>": "qa-web" + "design-dhaka" and "qa-web-design" + "dhaka" collide
+describe('location pages: two services, one address', () => {
+  let writer: string;
+  let webId: string;
+  let webDesignId: string;
+  const page = (serviceId: string, citySlug: string) => ({
+    serviceId,
+    citySlug,
+    cityName: 'Dhaka',
+    countryCode: 'bd',
+    localizedTitle: `Page for ${citySlug}`,
+    localizedContentHtml: '<p>Original</p>',
+    schemaJson: {},
+  });
+
+  beforeAll(async () => {
+    writer = await loginAs('writer@exprovia.test');
+    const rows = await db
+      .insert(services)
+      .values([
+        await serviceValues({ slug: 'qa-web', title: 'QA Web' }),
+        await serviceValues({ slug: 'qa-web-design', title: 'QA Web Design' }),
+      ])
+      .returning({ id: services.id, slug: services.slug });
+    webId = rows.find((r) => r.slug === 'qa-web')!.id;
+    webDesignId = rows.find((r) => r.slug === 'qa-web-design')!.id;
+    const res = await adminReq(writer, 'POST', '/locations', page(webId, 'design-dhaka'));
+    expect(res.status).toBe(201);
+  });
+
+  afterAll(async () => {
+    await db.delete(locationPages).where(eq(locationPages.fullSlug, 'qa-web-design-dhaka'));
+    for (const id of [webId, webDesignId]) await db.delete(services).where(eq(services.id, id));
+  });
+
+  it('bulk upsert refuses instead of overwriting the other service’s page', async () => {
+    const res = await adminReq(writer, 'POST', '/locations/bulk', {
+      mode: 'upsert',
+      items: [{ ...page(webDesignId, 'dhaka'), localizedContentHtml: '<p>Overwritten</p>' }],
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe('SLUG_TAKEN');
+    const [row] = await db
+      .select()
+      .from(locationPages)
+      .where(eq(locationPages.fullSlug, 'qa-web-design-dhaka'));
+    expect(row).toMatchObject({
+      serviceId: webId,
+      citySlug: 'design-dhaka',
+      localizedContentHtml: '<p>Original</p>',
+    });
+  });
+
+  it('single create explains the clash', async () => {
+    const res = await adminReq(writer, 'POST', '/locations', page(webDesignId, 'dhaka'));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.details[0].path).toBe('citySlug');
+  });
+
+  it('upserting the same service and city still updates it', async () => {
+    const res = await adminReq(writer, 'POST', '/locations/bulk', {
+      mode: 'upsert',
+      items: [{ ...page(webId, 'design-dhaka'), localizedContentHtml: '<p>Updated</p>' }],
+    });
+    expect(res.status).toBe(201);
+    const [row] = await db
+      .select()
+      .from(locationPages)
+      .where(eq(locationPages.fullSlug, 'qa-web-design-dhaka'));
+    expect(row!.localizedContentHtml).toBe('<p>Updated</p>');
+  });
+});
