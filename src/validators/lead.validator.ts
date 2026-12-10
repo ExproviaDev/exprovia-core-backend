@@ -41,6 +41,12 @@ export const createLeadSchema = z.object({
 });
 
 export const leadFormSettingsSchema = z.object({
+  serviceCategoryIds: z
+    .array(z.string().uuid())
+    .max(100)
+    .refine((items) => new Set(items).size === items.length, {
+      message: 'Main services must be unique',
+    }),
   budgetOptions: z
     .array(z.string().trim().min(1).max(100))
     .max(20)

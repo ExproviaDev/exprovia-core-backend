@@ -88,7 +88,6 @@ const categoryFields = {
   icon,
   color: hexColor,
   imageUrl: httpsUrl,
-  leadFormEnabled: z.boolean().default(false),
   status: z.enum(SERVICE_STATUSES),
 };
 export const createCategorySchema = z.object({

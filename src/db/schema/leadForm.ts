@@ -7,5 +7,6 @@ export const leadFormSettings = pgTable('lead_form_settings', {
     .primaryKey()
     .references(() => sites.id, { onDelete: 'cascade' }),
   budgetOptions: jsonb('budget_options').$type<string[]>().notNull().default([]),
+  serviceCategoryIds: jsonb('service_category_ids').$type<string[]>().notNull().default([]),
   updatedAt: updatedAt(),
 });

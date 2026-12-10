@@ -3,7 +3,7 @@ import { eq, like } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { leadFormSettings, leads, sites } from '../src/db/schema';
 import ExcelJS from 'exceljs';
-import { adminReq, loginAs } from './helpers';
+import { adminReq, KEY_P1, loginAs, publicGet } from './helpers';
 
 // Every lead here has an email at this domain, and every list call filters on it (?q=),
 // so leads made by other test files never show up in the counts.
@@ -226,19 +226,45 @@ describe('admin leads', () => {
 
   it('saves budget choices for a website and keeps the reserved option automatic', async () => {
     const [before] = await db
-      .select({ budgetOptions: leadFormSettings.budgetOptions })
+      .select({
+        budgetOptions: leadFormSettings.budgetOptions,
+        serviceCategoryIds: leadFormSettings.serviceCategoryIds,
+      })
       .from(leadFormSettings)
       .where(eq(leadFormSettings.siteId, p1Id));
     try {
+      const current = await adminReq(leadsMgr, 'GET', `/leads/form-options/${p1Id}`);
+      expect(current.status).toBe(200);
+      const currentData = (await current.json()).data as {
+        availableServices: { id: string; name: string }[];
+      };
+      expect(Array.isArray(currentData.availableServices)).toBe(true);
+      const selectedServices = currentData.availableServices.slice(0, 1).map((service) => service.id);
       const saved = await adminReq(leadsMgr, 'PUT', `/leads/form-options/${p1Id}`, {
+        serviceCategoryIds: selectedServices,
         budgetOptions: ['Under $5k', '$5k–$20k'],
       });
       expect(saved.status).toBe(200);
       expect((await saved.json()).data.budgetOptions).toEqual(['Under $5k', '$5k–$20k']);
+      const refreshed = await adminReq(leadsMgr, 'GET', `/leads/form-options/${p1Id}`);
+      expect((await refreshed.json()).data.serviceCategoryIds).toEqual(selectedServices);
+      const publicResponse = await publicGet('/leads/form-options', KEY_P1);
+      const publicOptions = (await publicResponse.json()).data;
+      expect(publicOptions.serviceOptions.at(-1)).toEqual({ value: 'not-sure-yet', label: 'Not sure yet' });
+      expect(publicOptions.budgetOptions).toEqual(['Under $5k', '$5k–$20k', 'Not sure yet']);
       expect(
         (
           await adminReq(leadsMgr, 'PUT', `/leads/form-options/${p1Id}`, {
+            serviceCategoryIds: [],
             budgetOptions: ['Not sure yet'],
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await adminReq(leadsMgr, 'PUT', `/leads/form-options/${p1Id}`, {
+            serviceCategoryIds: ['00000000-0000-4000-8000-000000000000'],
+            budgetOptions: [],
           })
         ).status,
       ).toBe(400);
@@ -246,7 +272,10 @@ describe('admin leads', () => {
       if (before) {
         await db
           .update(leadFormSettings)
-          .set({ budgetOptions: before.budgetOptions })
+          .set({
+            budgetOptions: before.budgetOptions,
+            serviceCategoryIds: before.serviceCategoryIds,
+          })
           .where(eq(leadFormSettings.siteId, p1Id));
       } else {
         await db.delete(leadFormSettings).where(eq(leadFormSettings.siteId, p1Id));

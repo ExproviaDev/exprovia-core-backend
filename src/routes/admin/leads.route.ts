@@ -2,8 +2,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { leadFormSettings, leads, sites } from '../../db/schema';
-import { AppError, notFound } from '../../lib/errors';
+import { contentSiteMappings, leadFormSettings, leads, serviceCategories, sites } from '../../db/schema';
+import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { offsetOf, pageMeta } from '../../lib/pagination';
 import { toCsv } from '../../lib/csv';
@@ -34,10 +34,39 @@ r.get('/form-options/:siteId', validate('param', siteIdParam), async (c) => {
   const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
   if (!site) throw notFound('Website');
   const [settings] = await db
-    .select({ budgetOptions: leadFormSettings.budgetOptions })
+    .select({
+      budgetOptions: leadFormSettings.budgetOptions,
+      serviceCategoryIds: leadFormSettings.serviceCategoryIds,
+    })
     .from(leadFormSettings)
     .where(eq(leadFormSettings.siteId, siteId));
-  return c.json({ success: true, data: { siteId, budgetOptions: settings?.budgetOptions ?? [] } });
+  const availableServices = await db
+    .select({ id: serviceCategories.id, name: serviceCategories.name })
+    .from(contentSiteMappings)
+    .innerJoin(serviceCategories, eq(serviceCategories.id, contentSiteMappings.entityId))
+    .where(
+      and(
+        eq(contentSiteMappings.siteId, siteId),
+        eq(contentSiteMappings.entityType, 'SERVICE_CATEGORY'),
+        eq(serviceCategories.status, 'published'),
+      ),
+    )
+    .orderBy(
+      asc(contentSiteMappings.displayOrder),
+      asc(serviceCategories.position),
+      asc(serviceCategories.name),
+    );
+  return c.json({
+    success: true,
+    data: {
+      siteId,
+      budgetOptions: settings?.budgetOptions ?? [],
+      serviceCategoryIds: (settings?.serviceCategoryIds ?? []).filter((id) =>
+        availableServices.some((service) => service.id === id),
+      ),
+      availableServices,
+    },
+  });
 });
 
 r.put(
@@ -48,13 +77,27 @@ r.put(
     const { siteId } = c.req.valid('param');
     const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
     if (!site) throw notFound('Website');
-    const { budgetOptions } = c.req.valid('json');
+    const { budgetOptions, serviceCategoryIds } = c.req.valid('json');
+    const availableServices = await db
+      .select({ id: serviceCategories.id })
+      .from(contentSiteMappings)
+      .innerJoin(serviceCategories, eq(serviceCategories.id, contentSiteMappings.entityId))
+      .where(
+        and(
+          eq(contentSiteMappings.siteId, siteId),
+          eq(contentSiteMappings.entityType, 'SERVICE_CATEGORY'),
+          eq(serviceCategories.status, 'published'),
+        ),
+      );
+    const availableIds = new Set(availableServices.map((service) => service.id));
+    if (serviceCategoryIds.some((id) => !availableIds.has(id)))
+      throw badRequest('Choose only published main services mapped to this website');
     const [settings] = await db
       .insert(leadFormSettings)
-      .values({ siteId, budgetOptions })
+      .values({ siteId, budgetOptions, serviceCategoryIds })
       .onConflictDoUpdate({
         target: leadFormSettings.siteId,
-        set: { budgetOptions, updatedAt: new Date() },
+        set: { budgetOptions, serviceCategoryIds, updatedAt: new Date() },
       })
       .returning();
     Revalidation.dispatch({ siteIds: [siteId], tags: ['lead-form-options'] }, 'lead-form-options.update');

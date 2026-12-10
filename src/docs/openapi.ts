@@ -336,7 +336,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: contact form',
     summary: 'Service and budget choices for this website’s lead form',
     description:
-      'Includes only the main services enabled for this lead form and always includes “Not sure yet”.',
+      'Includes only the published main services selected for this website and always includes “Not sure yet”.',
     ...site,
   },
   {
@@ -1348,14 +1348,14 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${A}/leads/form-options/:siteId`,
     tag: 'Admin: leads',
-    summary: 'Get the budget choices for one website’s lead form',
+    summary: 'Get the main services and budget choices for one website’s lead form',
     ...leadsMgr,
   },
   {
     method: 'put',
     path: `${A}/leads/form-options/:siteId`,
     tag: 'Admin: leads',
-    summary: 'Set the budget choices for one website’s lead form',
+    summary: 'Set the main services and budget choices for one website’s lead form',
     body: leadFormSettingsSchema,
     ...leadsMgr,
   },
