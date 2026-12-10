@@ -353,7 +353,6 @@ export const extraSectionSchema = z.discriminatedUnion('type', [
   z.object({ ...extraBase, type: z.literal('text'), items: z.array(longText).max(20) }),
   z.object({ ...extraBase, type: z.literal('cta'), items: strList(255, 10), link }),
 ]);
-export type ExtraSectionInput = z.output<typeof extraSectionSchema>;
 export const extraSectionsSchema = items(extraSectionSchema, 12).refine(
   (v) => new Set(v.items.map((s) => s.id)).size === v.items.length,
   { message: 'Each extra section needs its own id', path: ['items'] },
