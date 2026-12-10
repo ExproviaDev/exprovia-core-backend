@@ -37,6 +37,7 @@ const pair = z.object({ label: text(255), value: text(255) });
 export const workListQuery = paginationQuery.extend({
   q: z.string().trim().max(255).optional(),
   status: z.enum(SERVICE_STATUSES).optional(),
+  categoryId: z.string().uuid().optional(),
   featured: z.enum(['true', 'false']).optional(),
 });
 

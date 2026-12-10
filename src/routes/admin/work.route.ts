@@ -221,9 +221,19 @@ function columns(
 }
 
 r.get('/', validate('query', workListQuery), async (c) => {
-  const { page, limit, q, status, featured } = c.req.valid('query');
+  const { page, limit, q, status, categoryId, featured } = c.req.valid('query');
   const conds = [];
   if (status) conds.push(eq(workItems.status, status));
+  if (categoryId)
+    conds.push(
+      inArray(
+        workItems.id,
+        db
+          .select({ workId: workItemCategories.workId })
+          .from(workItemCategories)
+          .where(eq(workItemCategories.categoryId, categoryId)),
+      ),
+    );
   if (featured) conds.push(eq(workItems.featured, featured === 'true'));
   if (q)
     conds.push(
