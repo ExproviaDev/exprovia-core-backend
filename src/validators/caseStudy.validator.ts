@@ -23,8 +23,9 @@ const list = <T extends z.ZodType>(item: T, max: number, what: string) =>
 
 const text = (max: number) => z.string().trim().min(1, 'Fill this in').max(max, `At most ${max} characters`);
 
-const SLUG_RE = /^[a-z][a-z0-9-]*$/;
-const slugMsg = 'Use lowercase letters, numbers and hyphens, starting with a letter';
+// Starts with a letter, single hyphens only: inside the public slugSchema, so every saved slug opens
+const SLUG_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const slugMsg = 'Use lowercase letters, numbers and single hyphens, starting with a letter';
 const slug = (max: number) =>
   z.string().trim().min(2, 'Needs at least 2 characters').max(max).regex(SLUG_RE, slugMsg);
 const anchor = z.string().trim().min(1, 'Fill this in').max(80).regex(SLUG_RE, slugMsg);
