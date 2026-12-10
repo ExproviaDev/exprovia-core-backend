@@ -106,4 +106,146 @@ export const workResults = pgTable(
   (t) => [index('idx_work_results_order').on(t.workId, t.position)],
 );
 
+export const workStackItems = pgTable(
+  'work_stack_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    value: varchar('value', { length: 100 }).notNull(),
+    position: positioned(),
+  },
+  (t) => [index('idx_work_stack_order').on(t.workId, t.position)],
+);
+
+export const workFacts = pgTable(
+  'work_facts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    label: varchar('label', { length: 120 }).notNull(),
+    value: varchar('value', { length: 255 }).notNull(),
+    position: positioned(),
+  },
+  (t) => [index('idx_work_facts_order').on(t.workId, t.position)],
+);
+
+export const workServices = pgTable(
+  'work_services',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    value: varchar('value', { length: 120 }).notNull(),
+    position: positioned(),
+  },
+  (t) => [index('idx_work_services_order').on(t.workId, t.position)],
+);
+
+export const workSections = pgTable(
+  'work_sections',
+  {
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    sectionKey: varchar('section_key', { length: 30 }).notNull(),
+    eyebrow: varchar('eyebrow', { length: 255 }),
+    heading: varchar('heading', { length: 255 }),
+    intro: text('intro'),
+  },
+  (t) => [unique('uniq_work_section').on(t.workId, t.sectionKey)],
+);
+
+export const workHighlights = pgTable(
+  'work_highlights',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    icon: varchar('icon', { length: 50 }).notNull(),
+    title: varchar('title', { length: 255 }).notNull(),
+    description: text('description').notNull(),
+    position: positioned(),
+  },
+  (t) => [index('idx_work_highlights_order').on(t.workId, t.position)],
+);
+
+export const workGalleryItems = pgTable(
+  'work_gallery_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    src: text('src').notNull(),
+    alt: text('alt').notNull(),
+    caption: text('caption'),
+    position: positioned(),
+  },
+  (t) => [index('idx_work_gallery_order').on(t.workId, t.position)],
+);
+
+export const workProcessSteps = pgTable(
+  'work_process_steps',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    title: varchar('title', { length: 255 }).notNull(),
+    description: text('description').notNull(),
+    duration: varchar('duration', { length: 100 }),
+    position: positioned(),
+  },
+  (t) => [index('idx_work_process_order').on(t.workId, t.position)],
+);
+
+export const workTechGroups = pgTable(
+  'work_tech_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 120 }).notNull(),
+    position: positioned(),
+  },
+  (t) => [index('idx_work_tech_groups_order').on(t.workId, t.position)],
+);
+
+export const workTechItems = pgTable(
+  'work_tech_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => workTechGroups.id, { onDelete: 'cascade' }),
+    value: varchar('value', { length: 120 }).notNull(),
+    position: positioned(),
+  },
+  (t) => [index('idx_work_tech_items_order').on(t.groupId, t.position)],
+);
+
+export const workRelated = pgTable(
+  'work_related',
+  {
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    relatedWorkId: uuid('related_work_id')
+      .notNull()
+      .references(() => workItems.id, { onDelete: 'cascade' }),
+    position: positioned(),
+  },
+  (t) => [
+    unique('uniq_work_related').on(t.workId, t.relatedWorkId),
+    index('idx_work_related_order').on(t.workId, t.position),
+  ],
+);
+
 export type WorkItem = typeof workItems.$inferSelect;

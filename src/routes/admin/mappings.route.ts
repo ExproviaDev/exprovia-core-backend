@@ -11,6 +11,7 @@ import {
   solutionGroups,
   solutions,
   insights,
+  workItems,
   type EntityType,
 } from '../../db/schema';
 import { badRequest, notFound } from '../../lib/errors';
@@ -48,6 +49,7 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   SOLUTION_GROUP: ['solution-groups', 'solution-pages', 'bootstrap'],
   SOLUTION: SOLUTION_LIST_TAGS,
   INSIGHT: ['insights'],
+  WORK: ['work', 'work-categories'],
 };
 
 /** What to refresh when one mapping changes: only its own website */
@@ -75,7 +77,9 @@ async function existingIds(type: EntityType, ids: string[]) {
               ? solutions
               : type === 'INSIGHT'
                 ? insights
-                : caseStudies;
+                : type === 'WORK'
+                  ? workItems
+                  : caseStudies;
   const rows = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids));
   return new Set(rows.map((row) => row.id));
 }

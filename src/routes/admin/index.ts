@@ -22,6 +22,8 @@ import solutionsRoute from './solutions.route';
 import solutionDefaultProcessRoute from './solutionDefaultProcess.route';
 import insightsRoute from './insights.route';
 import { insightCategoriesAdmin } from './insightTaxonomy.route';
+import workCategoriesRoute from './workCategories.route';
+import workRoute from './work.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -66,6 +68,8 @@ secured.route('/solutions', solutionsRoute);
 secured.route('/solution-default-process', solutionDefaultProcessRoute);
 secured.route('/insights', insightsRoute);
 secured.route('/insight-categories', insightCategoriesAdmin);
+secured.route('/work-categories', workCategoriesRoute);
+secured.route('/work', workRoute);
 secured.route('/mappings', mappingsRoute);
 secured.route('/leads', leadsRoute);
 secured.route('/email', emailRoute);

@@ -1,0 +1,111 @@
+import { z } from 'zod';
+import { paginationQuery } from '../lib/pagination';
+import { SERVICE_STATUSES } from '../db/schema';
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const optionalText = (max: number) =>
+  z.preprocess((v) => (v === '' ? null : v), z.string().trim().max(max).nullable().optional());
+const media = z
+  .string()
+  .trim()
+  .regex(/^(\/(?!\/)|https:\/\/)/)
+  .max(2000);
+const entry = z.object({ value: text(80), label: text(255), detail: optionalText(5000) });
+const pair = z.object({ label: text(255), value: text(255) });
+
+export const workListQuery = paginationQuery.extend({
+  q: z.string().trim().max(255).optional(),
+  status: z.enum(SERVICE_STATUSES).optional(),
+  featured: z.enum(['true', 'false']).optional(),
+});
+
+export const workCategorySchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9-]*$/)
+    .max(100),
+  name: text(150),
+  position: z.number().int().min(0).default(0),
+  status: z.enum(SERVICE_STATUSES).default('draft'),
+});
+
+export const workInputSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9-]*$/)
+    .max(160),
+  client: text(255),
+  sector: text(255),
+  tone: z.enum(['p', 's', 't']).default('p'),
+  headline: text(255),
+  summary: text(2000),
+  visualKind: z.enum(['image', 'mockup', 'video']).default('image'),
+  visualSrc: optionalText(2000),
+  visualAlt: optionalText(1000),
+  mockup: optionalText(50),
+  overlayTitle: text(255),
+  overlayText: text(1000),
+  featured: z.boolean().default(false),
+  hasPage: z.boolean().default(true),
+  storyLabel: optionalText(150),
+  storyHref: optionalText(2000),
+  sortOrder: z.number().int().min(0).default(0),
+  seoTitle: optionalText(255),
+  seoDescription: optionalText(1000),
+  heroEyebrow: optionalText(255),
+  heroIntro: optionalText(5000),
+  heroCoverSrc: optionalText(2000),
+  heroCoverAlt: optionalText(1000),
+  liveUrl: optionalText(2000),
+  resultsNote: optionalText(2000),
+  challenge: optionalText(10000),
+  solution: optionalText(10000),
+  outcome: optionalText(10000),
+  testimonialQuote: optionalText(5000),
+  testimonialName: optionalText(255),
+  testimonialRole: optionalText(255),
+  testimonialAvatarSrc: optionalText(2000),
+  testimonialAvatarAlt: optionalText(1000),
+  ctaLabel: optionalText(255),
+  ctaHref: optionalText(2000),
+  updatedOn: z.string().date().nullable().optional(),
+  categoryIds: z.array(z.string().uuid()).max(20).default([]),
+  tags: z.array(text(80)).max(30).default([]),
+  results: z.array(entry).max(12).default([]),
+  stack: z.array(text(100)).max(30).default([]),
+  facts: z.array(pair).max(20).default([]),
+  services: z.array(text(120)).max(30).default([]),
+  highlights: z
+    .array(z.object({ icon: text(50), title: text(255), description: text(5000) }))
+    .max(12)
+    .default([]),
+  gallery: z
+    .array(z.object({ src: media, alt: text(1000), caption: optionalText(1000) }))
+    .max(30)
+    .default([]),
+  process: z
+    .array(z.object({ title: text(255), description: text(5000), duration: optionalText(100) }))
+    .max(20)
+    .default([]),
+  techStack: z
+    .array(z.object({ group: text(120), items: z.array(text(120)).max(30) }))
+    .max(20)
+    .default([]),
+  relatedIds: z.array(z.string().uuid()).max(12).default([]),
+  sectionHeadings: z
+    .array(
+      z.object({
+        key: z.enum(['overview', 'highlights', 'gallery', 'process']),
+        eyebrow: optionalText(255),
+        heading: optionalText(255),
+        intro: optionalText(5000),
+      }),
+    )
+    .max(4)
+    .default([]),
+});
+
+export const createWorkSchema = workInputSchema;
+export const updateWorkSchema = workInputSchema.partial().refine((v) => Object.keys(v).length > 0);

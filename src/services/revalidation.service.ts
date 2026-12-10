@@ -11,6 +11,8 @@ import {
   solutionServices,
   solutions,
   insights,
+  workItems,
+  workItemCategories,
   insightRelated,
   type EntityType,
   type Site,
@@ -46,6 +48,8 @@ export const ALL_TAGS = [
   'solution-pages',
   'insights',
   'insight-categories',
+  'work',
+  'work-categories',
 ];
 
 /** The solution lists: menu, /solutions and the page index */
@@ -77,6 +81,10 @@ export const serviceTags = (slug: string) => [...SERVICE_LIST_TAGS, `service-pag
 
 /** The frontend cache tags that go stale when this entity changes */
 export async function tagsForEntity(type: EntityType, id: string): Promise<string[]> {
+  if (type === 'WORK') {
+    const [w] = await db.select({ slug: workItems.slug }).from(workItems).where(eq(workItems.id, id));
+    return w ? ['work', `work:${w.slug}`] : ['work'];
+  }
   if (type === 'SERVICE') {
     const [s] = await db.select({ slug: services.slug }).from(services).where(eq(services.id, id));
     return s ? serviceTags(s.slug) : SERVICE_LIST_TAGS;
@@ -199,6 +207,21 @@ export const Revalidation = {
   async collectInsightCategories(): Promise<RevalTarget> {
     const rows = await db.select({ siteId: sites.id }).from(sites).where(eq(sites.isActive, true));
     return { siteIds: rows.map((r) => r.siteId), tags: ['insight-categories'] };
+  },
+
+  async collectWorkCategory(id: string): Promise<RevalTarget> {
+    const rows = await db
+      .select({ siteId: contentSiteMappings.siteId })
+      .from(workItemCategories)
+      .innerJoin(
+        contentSiteMappings,
+        and(
+          eq(contentSiteMappings.entityType, 'WORK'),
+          eq(contentSiteMappings.entityId, workItemCategories.workId),
+        ),
+      )
+      .where(eq(workItemCategories.categoryId, id));
+    return { siteIds: [...new Set(rows.map((x) => x.siteId))], tags: ['work', 'work-categories'] };
   },
 
   /** A group: the sites that show it or any of its solutions, the lists, and all its pages (badge, tone) */

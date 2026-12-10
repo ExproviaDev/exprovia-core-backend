@@ -9,6 +9,7 @@ import {
   solutionGroups,
   solutions,
   insights,
+  workItems,
   type EntityType,
 } from '../db/schema';
 
@@ -63,6 +64,11 @@ export async function entityExists(type: EntityType, id: string): Promise<boolea
     case 'INSIGHT':
       return (
         (await db.select({ id: insights.id }).from(insights).where(eq(insights.id, id)).limit(1)).length > 0
+      );
+    case 'WORK':
+      return (
+        (await db.select({ id: workItems.id }).from(workItems).where(eq(workItems.id, id)).limit(1)).length >
+        0
       );
   }
 }
