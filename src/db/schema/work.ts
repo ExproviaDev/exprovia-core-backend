@@ -36,6 +36,7 @@ export const workItems = pgTable(
     storyHref: text('story_href'),
     sortOrder: integer('sort_order').notNull().default(0),
     status: serviceStatus('status').notNull().default('draft'),
+    pagePublished: boolean('page_published').notNull().default(false),
     updatedOn: date('updated_at_date'),
     seoTitle: varchar('seo_title', { length: 255 }),
     seoDescription: text('seo_description'),

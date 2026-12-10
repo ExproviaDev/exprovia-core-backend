@@ -91,7 +91,7 @@ export const workInputSchema = z.object({
   testimonialAvatarAlt: optionalText(1000),
   ctaLabel: optionalText(255),
   ctaHref: optionalHref,
-  updatedOn: z.string().date().nullable().optional(),
+  updatedOn: z.preprocess((value) => (value === '' ? null : value), z.string().date().nullable().optional()),
   categoryIds: z.array(z.string().uuid()).max(20).default([]),
   tags: z.array(text(80)).max(30).default([]),
   results: z.array(entry).max(12).default([]),

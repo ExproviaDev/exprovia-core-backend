@@ -57,7 +57,7 @@ function cardShape(w: WorkCard) {
     results: w.results,
     stack: w.stack,
     featured: w.featured,
-    hasPage: w.hasPage,
+    hasPage: w.hasPage && w.pagePublished,
     story: w.storyLabel && w.storyHref ? { label: w.storyLabel, href: w.storyHref } : undefined,
     updatedAt: w.updatedOn ?? w.updatedAt.toISOString().slice(0, 10),
   };
@@ -156,7 +156,14 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
           eq(contentSiteMappings.siteId, site.id),
         ),
       )
-      .where(and(eq(workItems.slug, slug), published))
+      .where(
+        and(
+          eq(workItems.slug, slug),
+          published,
+          eq(workItems.hasPage, true),
+          eq(workItems.pagePublished, true),
+        ),
+      )
       .limit(1);
     if (!item || !item.work.hasPage) throw notFound('Work item');
     const all = await cardRows(site.id);

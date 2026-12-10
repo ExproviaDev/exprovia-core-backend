@@ -1557,6 +1557,13 @@ export const DOC_ROUTES: DocRoute[] = [
     ...writer,
   },
   {
+    method: 'get',
+    path: `${A}/work/:id/sites`,
+    tag: 'Admin: Work',
+    summary: 'Get the websites that show this Work item',
+    ...writer,
+  },
+  {
     method: 'put',
     path: `${A}/work/:id/sites`,
     tag: 'Admin: Work',
@@ -1575,6 +1582,20 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/work/:id/unpublish`,
     tag: 'Admin: Work',
     summary: 'Unpublish a Work item',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work/:id/page/publish`,
+    tag: 'Admin: Work',
+    summary: 'Publish the Work detail page independently of its card',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work/:id/page/unpublish`,
+    tag: 'Admin: Work',
+    summary: 'Hide the Work detail page while keeping its card live',
     ...writer,
   },
   {

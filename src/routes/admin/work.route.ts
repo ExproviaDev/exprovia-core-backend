@@ -390,19 +390,37 @@ r.patch('/:id', validate('param', idParam), validate('json', updateWorkSchema), 
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');
   await assertReferences(body.categoryIds, body.relatedIds, id);
+  const [current] = await db
+    .select({ status: workItems.status, pagePublished: workItems.pagePublished })
+    .from(workItems)
+    .where(eq(workItems.id, id));
+  if (!current) throw notFound('Work item');
   const before = await Revalidation.collect('WORK', id);
   const { main, lists } = columns(body);
   const [row] = await db.transaction(async (tx) => {
     const [updated] = await tx
       .update(workItems)
-      .set({ ...main, updatedAt: new Date() })
+      .set({ ...main, ...(body.hasPage === false ? { pagePublished: false } : {}), updatedAt: new Date() })
       .where(eq(workItems.id, id))
       .returning();
     if (!updated) throw notFound('Work item');
     await writeLists(tx, id, lists);
     return [updated];
   });
-  Revalidation.dispatch(Revalidation.merge(before, await Revalidation.collect('WORK', id)), 'work.update');
+  if (current.status === 'published' || row.status === 'published' || current.pagePublished) {
+    Revalidation.dispatch(Revalidation.merge(before, await Revalidation.collect('WORK', id)), 'work.update');
+  }
+  return c.json({ success: true, data: row });
+});
+
+// Same mapping controls as Services: [] means this Work item is not shown on any website.
+r.get('/:id/sites', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param');
+  const [row] = await db
+    .select({ siteIds: mappedSiteIds('WORK', workItems.id) })
+    .from(workItems)
+    .where(eq(workItems.id, id));
+  if (!row) throw notFound('Work item');
   return c.json({ success: true, data: row });
 });
 
@@ -412,11 +430,15 @@ r.put(
   validate('json', z.object({ siteIds: z.array(z.string().uuid()) })),
   async (c) => {
     const { id } = c.req.valid('param');
-    const [exists] = await db.select({ id: workItems.id }).from(workItems).where(eq(workItems.id, id));
+    const [exists] = await db
+      .select({ id: workItems.id, status: workItems.status, pagePublished: workItems.pagePublished })
+      .from(workItems)
+      .where(eq(workItems.id, id));
     if (!exists) throw notFound('Work item');
     const before = await Revalidation.collect('WORK', id);
     const { after } = await setSites('WORK', id, c.req.valid('json').siteIds);
-    Revalidation.dispatch(Revalidation.merge(before, await Revalidation.collect('WORK', id)), 'work.sites');
+    if (exists.status === 'published' || exists.pagePublished)
+      Revalidation.dispatch(Revalidation.merge(before, await Revalidation.collect('WORK', id)), 'work.sites');
     return c.json({ success: true, data: { siteIds: after } });
   },
 );
@@ -469,6 +491,52 @@ r.post('/:id/archive', validate('param', idParam), async (c) => {
   Revalidation.dispatch(await Revalidation.collect('WORK', id), 'work.archive');
   return c.json({ success: true, data: row });
 });
+
+r.post('/:id/page/publish', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param');
+  const [current] = await db.select().from(workItems).where(eq(workItems.id, id));
+  if (!current) throw notFound('Work item');
+  if (!current.hasPage) throw badRequest('Enable the detail page before publishing it');
+
+  const [facts, results, services, highlights, gallery, process] = await Promise.all([
+    db.select({ total: count() }).from(workFacts).where(eq(workFacts.workId, id)),
+    db.select({ total: count() }).from(workResults).where(eq(workResults.workId, id)),
+    db.select({ total: count() }).from(workServices).where(eq(workServices.workId, id)),
+    db.select({ total: count() }).from(workHighlights).where(eq(workHighlights.workId, id)),
+    db.select({ total: count() }).from(workGalleryItems).where(eq(workGalleryItems.workId, id)),
+    db.select({ total: count() }).from(workProcessSteps).where(eq(workProcessSteps.workId, id)),
+  ]);
+  const hasOverview = [current.challenge, current.solution, current.outcome].some((v) => v?.trim());
+  const hasLists = [facts, results, services, highlights, gallery, process].some(
+    (rows) => (rows[0]?.total ?? 0) > 0,
+  );
+  if (!hasOverview && !hasLists)
+    throw badRequest('Add content to at least one detail page section before publishing the page');
+
+  const [row] = await db
+    .update(workItems)
+    .set({ pagePublished: true, updatedAt: new Date() })
+    .where(eq(workItems.id, id))
+    .returning();
+  if (!row) throw notFound('Work item');
+  if (row.status === 'published')
+    Revalidation.dispatch(await Revalidation.collect('WORK', id), 'work.page-publish');
+  return c.json({ success: true, data: row });
+});
+
+r.post('/:id/page/unpublish', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param');
+  const [row] = await db
+    .update(workItems)
+    .set({ pagePublished: false, updatedAt: new Date() })
+    .where(eq(workItems.id, id))
+    .returning();
+  if (!row) throw notFound('Work item');
+  if (row.status === 'published')
+    Revalidation.dispatch(await Revalidation.collect('WORK', id), 'work.page-unpublish');
+  return c.json({ success: true, data: row });
+});
+
 r.delete('/:id', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   const target = await Revalidation.collect('WORK', id);
