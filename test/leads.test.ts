@@ -130,6 +130,21 @@ describe('sales email', () => {
     expect(html).toContain('a=1&amp;b=2');
     expect(html).toContain('Phone:</strong> N/A');
   });
+
+  it('in production without a Resend key, the lead is not marked as emailed', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    env.isProd = true;
+    try {
+      const res = await post({ ...valid, email: 'no-resend@example.test' });
+      const { leadId } = await res.json();
+      await waitFor(async () => (await leadById(leadId)).thirdPartySyncStatus !== 'PENDING');
+      expect((await leadById(leadId)).notifiedAt).toBeNull(); // recoverPending sends it once the key is set
+      expect(error.mock.calls.some(([m]) => String(m).includes('RESEND_API_KEY is not set'))).toBe(true);
+    } finally {
+      env.isProd = false;
+      error.mockRestore();
+    }
+  });
 });
 
 describe('CRM webhook', () => {
