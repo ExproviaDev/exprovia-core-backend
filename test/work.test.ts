@@ -86,6 +86,13 @@ describe('admin work: partial updates', () => {
     expect((await getWork()).categories).toHaveLength(1);
   });
 
+  it('a highlight icon must be a Lucide name', async () => {
+    const hl = (icon: string) => ({ highlights: [{ icon, title: 'T', description: 'D' }] });
+    expect((await adminReq(writer, 'PATCH', `/work/${workId}`, hl('chat'))).status).toBe(400);
+    expect((await adminReq(writer, 'PATCH', `/work/${workId}`, hl('LuRocket'))).status).toBe(200);
+    expect((await getWork()).highlights).toEqual([{ icon: 'LuRocket', title: 'T', description: 'D' }]);
+  });
+
   it('saves a heading for all 7 sections, and rejects the same section twice', async () => {
     const keys = ['overview', 'results', 'highlights', 'gallery', 'process', 'tech_stack', 'related'];
     const all = keys.map((key) => ({ key, heading: `Heading ${key}` }));

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paginationQuery } from '../lib/pagination';
+import { lucideIcon } from './common.validator';
 import { SERVICE_STATUSES } from '../db/schema';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -113,7 +114,7 @@ export const workInputSchema = z.object({
   stack: z.array(text(100)).max(30),
   facts: z.array(pair).max(20),
   services: z.array(text(120)).max(30),
-  highlights: z.array(z.object({ icon: text(50), title: text(255), description: text(5000) })).max(12),
+  highlights: z.array(z.object({ icon: lucideIcon, title: text(255), description: text(5000) })).max(12),
   gallery: z.array(z.object({ src: media, alt: text(1000), caption: optionalText(1000) })).max(30),
   process: z
     .array(z.object({ title: text(255), description: text(5000), duration: optionalText(100) }))
