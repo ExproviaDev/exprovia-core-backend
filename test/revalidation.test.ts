@@ -231,3 +231,38 @@ describe('revalidation', () => {
     expect(new Date(res.data[0].createdAt) >= new Date(res.data[1].createdAt)).toBe(true);
   });
 });
+
+// A redirect must not carry the secret (x-revalidation-secret survives a cross-origin redirect)
+describe('revalidation: a redirecting website', () => {
+  const target = receiver();
+  let redirector: Server;
+  let siteId: string;
+  let admin: string;
+
+  beforeAll(async () => {
+    await target.start();
+    redirector = createServer((_req, res) => res.writeHead(307, { Location: target.url() }).end());
+    await new Promise<void>((ok) => redirector.listen(0, '127.0.0.1', ok));
+    const url = `http://127.0.0.1:${(redirector.address() as AddressInfo).port}/api/revalidate`;
+    admin = await loginAs('admin@exprovia.test');
+    const [row] = await db
+      .insert(sites)
+      .values(mkSite('qa-reval-redirect', url, 'secret-redirect'))
+      .returning({ id: sites.id });
+    siteId = row!.id;
+  });
+
+  afterAll(async () => {
+    await db.delete(sites).where(eq(sites.id, siteId));
+    await new Promise<void>((ok) => redirector.close(() => ok()));
+    await target.stop();
+  });
+
+  it('is not followed: the secret never reaches the other host, and the log says why', async () => {
+    const res = await adminReq(admin, 'POST', `/revalidation/${siteId}`, { tags: ['services'] });
+    const [result] = (await res.json()).data;
+    expect(result).toMatchObject({ ok: false, statusCode: 307 });
+    expect(result.error).toContain('redirected, not followed');
+    expect(target.calls).toEqual([]);
+  });
+});
