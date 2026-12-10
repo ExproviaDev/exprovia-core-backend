@@ -52,7 +52,9 @@ describe('contact form fields', () => {
       ...base,
       email: `form1@${DOMAIN}`,
       company: 'Rahman Traders',
-      serviceInterest: 'ai-chatbots',
+      serviceInterest: 'not-sure-yet',
+      goal: 'Automate customer support intake.',
+      budget: 'Not sure yet',
       marketingConsent: true,
       utmSource: 'google',
       utmMedium: 'cpc',
@@ -63,7 +65,9 @@ describe('contact form fields', () => {
     const row = await leadRow((await res.json()).leadId);
     expect(row).toMatchObject({
       company: 'Rahman Traders',
-      serviceInterest: 'ai-chatbots',
+      serviceInterest: 'Not sure yet',
+      goal: 'Automate customer support intake.',
+      budget: 'Not sure yet',
       marketingConsent: true,
       utmSource: 'google',
       utmMedium: 'cpc',
@@ -193,7 +197,7 @@ describe('admin lead list', () => {
   it('the CSV has the new columns', async () => {
     const res = await adminReq(mgr, 'GET', `/leads/export.csv?q=list.${DOMAIN}`);
     const [header, ...lines] = (await res.text()).trim().split(/\r?\n/);
-    expect(header).toContain('"company","serviceInterest","marketingConsent","unsubscribed"');
+    expect(header).toContain('"company","serviceInterest","goal","budget","marketingConsent","unsubscribed"');
     expect(header).toContain('"utmSource","utmMedium","utmCampaign"');
     expect(lines.some((l) => l.includes('Gone') && l.includes('"yes","yes"'))).toBe(true);
   });

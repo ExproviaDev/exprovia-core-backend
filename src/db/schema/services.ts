@@ -119,6 +119,7 @@ export const serviceCategories = pgTable(
     icon: serviceIcon('icon').notNull(),
     color: varchar('color', { length: 7 }).notNull(), // card and chip color, #rrggbb
     imageUrl: text('image_url'), // home card and block picture (https); null only for rows made before it
+    leadFormEnabled: boolean('lead_form_enabled').notNull().default(false),
     position: position(),
     status: serviceStatus('status').notNull().default('draft'),
     createdAt: createdAt(),

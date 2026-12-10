@@ -1,14 +1,25 @@
 import { Hono } from 'hono';
 import { db } from '../../config/db';
 import { leads } from '../../db/schema';
+import { badRequest } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { clientIp } from '../../lib/clientIp';
 import { rateLimit } from '../../middlewares/rateLimiter';
 import { createLeadSchema } from '../../validators/lead.validator';
 import { LeadDispatcher } from '../../services/leadDispatcher.service';
+import { cached, siteCacheKey } from '../../services/cache.service';
+import { getLeadFormOptions } from '../../services/leadFormOptions.service';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
+
+r.get('/form-options', async (c) => {
+  const site = c.get('site');
+  const data = await cached(siteCacheKey(site.id, 'lead-form-options'), 300, () =>
+    getLeadFormOptions(site.id),
+  );
+  return c.json({ success: true, data });
+});
 
 // POST /public/leads — contract 7.E. 5 per 10 minutes per site + IP (wrong bodies count too).
 r.post(
@@ -32,6 +43,15 @@ r.post(
       );
     }
 
+    const options = await getLeadFormOptions(site.id);
+    const selectedService = body.serviceInterest
+      ? options.serviceOptions.find((option) => option.value === body.serviceInterest)
+      : undefined;
+    if (body.serviceInterest && !selectedService)
+      throw badRequest('Select a service from the available options');
+    if (body.budget && !options.budgetOptions.includes(body.budget))
+      throw badRequest('Select a budget from the available options');
+
     const [lead] = await db
       .insert(leads)
       .values({
@@ -43,7 +63,9 @@ r.post(
         message: body.message,
         extraFields: body.extraFields ?? null,
         company: body.company ?? null,
-        serviceInterest: body.serviceInterest ?? null,
+        serviceInterest: selectedService?.label ?? null,
+        goal: body.goal ?? null,
+        budget: body.budget ?? null,
         marketingConsent: body.marketingConsent ?? false,
         consentAt: body.marketingConsent ? new Date() : null,
         utmSource: body.utmSource ?? null,

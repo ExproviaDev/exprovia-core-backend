@@ -6,6 +6,7 @@ export * from './locations';
 export * from './caseStudies';
 export * from './mappings';
 export * from './leads';
+export * from './leadForm';
 export * from './revalidationLogs';
 export * from './email';
 export * from './solutions';

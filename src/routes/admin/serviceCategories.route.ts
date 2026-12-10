@@ -33,6 +33,7 @@ r.get('/', async (c) => {
       icon: serviceCategories.icon,
       color: serviceCategories.color,
       imageUrl: serviceCategories.imageUrl,
+      leadFormEnabled: serviceCategories.leadFormEnabled,
       position: serviceCategories.position,
       status: serviceCategories.status,
       updatedAt: serviceCategories.updatedAt,

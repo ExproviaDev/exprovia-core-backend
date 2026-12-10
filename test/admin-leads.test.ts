@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, like } from 'drizzle-orm';
 import { db } from '../src/config/db';
-import { leads, sites } from '../src/db/schema';
+import { leadFormSettings, leads, sites } from '../src/db/schema';
 import ExcelJS from 'exceljs';
 import { adminReq, loginAs } from './helpers';
 
@@ -125,7 +125,7 @@ describe('admin leads', () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // UTF-8 BOM, so Excel reads UTF-8 (text() would hide it)
     const lines = new TextDecoder().decode(bytes).split('\r\n');
     expect(lines[0]).toBe(
-      '"id","site","fullName","email","phone","company","serviceInterest","marketingConsent","unsubscribed","status","sync","sourcePageUrl","message","utmSource","utmMedium","utmCampaign","createdAt"',
+      '"id","site","fullName","email","phone","company","serviceInterest","goal","budget","marketingConsent","unsubscribed","status","sync","sourcePageUrl","message","utmSource","utmMedium","utmCampaign","createdAt"',
     );
     expect(lines).toHaveLength(2); // header + the one portfolio-1 lead
     expect(lines[1]).toContain(`"'=HYPERLINK(""http://evil.example"",""click"")"`);
@@ -156,6 +156,8 @@ describe('admin leads', () => {
       'phone',
       'company',
       'serviceInterest',
+      'goal',
+      'budget',
       'marketingConsent',
       'unsubscribed',
       'status',
@@ -171,7 +173,7 @@ describe('admin leads', () => {
     expect(name.formula).toBeUndefined();
     expect(name.text).toBe('=HYPERLINK("http://evil.example","click")');
     expect(sheet.getRow(2).getCell(5).text).toBe('+1234567890'); // a phone stays as typed
-    expect(sheet.getRow(2).getCell(17).value).toEqual(new Date('2026-11-30T23:59:00.000Z'));
+    expect(sheet.getRow(2).getCell(19).value).toEqual(new Date('2026-11-30T23:59:00.000Z'));
   });
 
   it('opens one lead, and changes its status', async () => {
@@ -220,6 +222,36 @@ describe('admin leads', () => {
       isActive: true,
     });
     for (const s of data) expect(Object.keys(s).sort()).toEqual(['id', 'isActive', 'name']);
+  });
+
+  it('saves budget choices for a website and keeps the reserved option automatic', async () => {
+    const [before] = await db
+      .select({ budgetOptions: leadFormSettings.budgetOptions })
+      .from(leadFormSettings)
+      .where(eq(leadFormSettings.siteId, p1Id));
+    try {
+      const saved = await adminReq(leadsMgr, 'PUT', `/leads/form-options/${p1Id}`, {
+        budgetOptions: ['Under $5k', '$5k–$20k'],
+      });
+      expect(saved.status).toBe(200);
+      expect((await saved.json()).data.budgetOptions).toEqual(['Under $5k', '$5k–$20k']);
+      expect(
+        (
+          await adminReq(leadsMgr, 'PUT', `/leads/form-options/${p1Id}`, {
+            budgetOptions: ['Not sure yet'],
+          })
+        ).status,
+      ).toBe(400);
+    } finally {
+      if (before) {
+        await db
+          .update(leadFormSettings)
+          .set({ budgetOptions: before.budgetOptions })
+          .where(eq(leadFormSettings.siteId, p1Id));
+      } else {
+        await db.delete(leadFormSettings).where(eq(leadFormSettings.siteId, p1Id));
+      }
+    }
   });
 
   it('lead manager and super admin only; a content writer gets 403', async () => {
