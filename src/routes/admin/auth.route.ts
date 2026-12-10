@@ -26,11 +26,19 @@ const cookieOptions = {
 
 const r = new Hono<AppEnv>();
 
-// POST /admin/auth/login — ১৫ মিনিটে একই IP থেকে ১০ বারের বেশি না
+// POST /admin/auth/login — ১৫ মিনিটে একই email-এ ১০ বারের বেশি না.
+// Counted per email, not per IP: behind the dashboard proxy every browser arrives from the
+// dashboard server's address, so an IP limit was one shared bucket that anyone could fill.
 r.post(
   '/login',
-  rateLimit({ name: 'login', max: 10, windowMs: 15 * 60_000 }),
   validate('json', loginSchema),
+  rateLimit({
+    name: 'login',
+    max: 10,
+    windowMs: 15 * 60_000,
+    // validate() already parsed the body (Hono caches it); the email is trimmed and lowercased
+    key: async (c) => loginSchema.parse(await c.req.json()).email,
+  }),
   async (c) => {
     const { email, password } = c.req.valid('json');
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);

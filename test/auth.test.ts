@@ -116,12 +116,20 @@ describe('sites admin', () => {
   });
 });
 
-// শেষে রাখো: এই file-এর সব login একই IP ("unknown") থেকে গোনা হয়
+// শেষে রাখো: এই file-এর admin@ login-গুলোও একই email-এর গোনায় পড়ে
 describe('login rate limit', () => {
   it('blocks after too many attempts with Retry-After', async () => {
     let last: Response | undefined;
     for (let i = 0; i < 11; i++) last = await login('admin@exprovia.test', 'wrong');
     expect(last!.status).toBe(429);
     expect(Number(last!.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+
+  it('counts per email: changing the case does not get around it', async () => {
+    expect((await login(' ADMIN@Exprovia.test ', 'wrong')).status).toBe(429);
+  });
+
+  it('one blocked email does not lock out the other admins', async () => {
+    expect((await login('writer@exprovia.test', DEV_PASSWORD)).status).toBe(200);
   });
 });
