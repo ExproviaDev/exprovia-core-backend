@@ -1,6 +1,6 @@
 // Seed data for the solution tables, copied from the website mock
 // (exprovia-web-frontend, branch ashish, src/mocks/solutions.mock.ts). Icons are left out:
-// the tables take Cloudinary SVG links (iconUrl), set later in the dashboard.
+// the tables take Lucide icon names (icon), picked later in the dashboard.
 // Every page uses the shared delivery process (solution_default_process).
 
 export type SeedStat = { value: string; label: string };

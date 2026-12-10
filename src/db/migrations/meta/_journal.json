@@ -141,6 +141,13 @@
       "when": 1796926053792,
       "tag": "0019_lucide_service_icons",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796926373472,
+      "tag": "0020_lucide_solution_icons",
+      "breakpoints": true
     }
   ]
 }

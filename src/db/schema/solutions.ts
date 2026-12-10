@@ -59,7 +59,8 @@ export const solutionGroups = pgTable(
     label: varchar('label', { length: 100 }).notNull(), // "By industry"
     title: varchar('title', { length: 255 }).notNull(),
     intro: text('intro').notNull(),
-    iconUrl: text('icon_url'), // Cloudinary SVG
+    icon: varchar('icon', { length: 64 }), // Lucide name from react-icons/lu, e.g. LuFactory
+    iconUrl: text('icon_url'), // old Cloudinary SVG: the website uses it only while icon is null
     color: varchar('color', { length: 7 }), // #RRGGBB; null = by position
     statLabel: varchar('stat_label', { length: 100 }), // "industries"
     badge: varchar('badge', { length: 100 }), // "Industry solution"
@@ -84,7 +85,8 @@ export const solutions = pgTable(
     groupPosition: integer('group_position').notNull().default(0),
     name: varchar('name', { length: 255 }).notNull(),
     summary: text('summary').notNull(),
-    iconUrl: text('icon_url'),
+    icon: varchar('icon', { length: 64 }), // Lucide name
+    iconUrl: text('icon_url'), // old Cloudinary SVG, used only while icon is null
     imageUrl: text('image_url'), // https picture for its home page card; null = the website's own
     color: varchar('color', { length: 7 }), // #RRGGBB; null = by position
     status: serviceStatus('status').notNull().default('draft'),
@@ -167,7 +169,8 @@ export const solutionCapabilities = pgTable(
   'solution_capabilities',
   {
     ...listCols(),
-    iconUrl: text('icon_url'),
+    icon: varchar('icon', { length: 64 }), // Lucide name
+    iconUrl: text('icon_url'), // old Cloudinary SVG, used only while icon is null
     title: varchar('title', { length: 255 }).notNull(),
     description: text('description').notNull(),
   },
