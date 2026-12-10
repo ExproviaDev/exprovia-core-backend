@@ -45,7 +45,8 @@ export const workCategorySchema = z.object({
   slug: z
     .string()
     .trim()
-    .regex(/^[a-z][a-z0-9-]*$/)
+    .min(2)
+    .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens')
     .max(100),
   name: text(150),
   position: z.number().int().min(0).default(0),
@@ -56,7 +57,8 @@ export const workInputSchema = z.object({
   slug: z
     .string()
     .trim()
-    .regex(/^[a-z][a-z0-9-]*$/)
+    .min(2)
+    .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens')
     .max(160),
   client: text(255),
   sector: text(255),
@@ -134,7 +136,8 @@ export const createWorkSchema = z.object({
   slug: z
     .string()
     .trim()
-    .regex(/^[a-z][a-z0-9-]*$/)
+    .min(2)
+    .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens')
     .max(160),
   categoryId: z.string().uuid(),
   summary: text(2000),

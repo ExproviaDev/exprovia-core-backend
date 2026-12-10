@@ -20,8 +20,9 @@ const longText = text(5000);
 const strList = (maxLen: number, maxItems: number) => z.array(text(maxLen)).max(maxItems);
 
 /** Ids and anchors: "industry", "ecommerce-retail" */
-const SLUG_RE = /^[a-z][a-z0-9-]*$/;
-const slugMsg = 'Use lowercase letters, numbers and hyphens, starting with a letter';
+// Starts with a letter, single hyphens only: inside the public slugSchema, so every saved slug opens
+const SLUG_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const slugMsg = 'Use lowercase letters, numbers and single hyphens, starting with a letter';
 const slug = (max: number) => z.string().trim().min(2).max(max).regex(SLUG_RE, slugMsg);
 
 /** Same rule as the website's hrefSchema: /path, #anchor or https:// (no javascript:, no //host) */
