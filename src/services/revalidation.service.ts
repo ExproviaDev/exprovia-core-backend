@@ -42,6 +42,7 @@ export const ALL_TAGS = [
   'services',
   'service-categories',
   'service-pages',
+  'lead-form-options',
   'locations',
   'case-studies',
   'solution-groups',
@@ -74,7 +75,13 @@ async function solutionPagesTarget(ids: string[], listTags: string[]): Promise<R
 }
 
 /** The service lists: home cards, /services blocks, mega menu, footer and the page index */
-export const SERVICE_LIST_TAGS = ['bootstrap', 'services', 'service-categories', 'service-pages'];
+export const SERVICE_LIST_TAGS = [
+  'bootstrap',
+  'services',
+  'service-categories',
+  'service-pages',
+  'lead-form-options',
+];
 
 /** One service page, plus the lists it shows up in */
 export const serviceTags = (slug: string) => [...SERVICE_LIST_TAGS, `service-page:${slug}`];

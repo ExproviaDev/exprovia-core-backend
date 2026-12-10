@@ -9,6 +9,8 @@ export const EXPORT_HEADER = [
   'phone',
   'company',
   'serviceInterest',
+  'goal',
+  'budget',
   'marketingConsent',
   'unsubscribed',
   'status',

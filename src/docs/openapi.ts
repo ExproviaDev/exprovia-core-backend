@@ -33,7 +33,12 @@ import {
   templateSchema,
   testEmailSchema,
 } from '../validators/email.validator';
-import { createLeadSchema, leadListQuery, updateLeadSchema } from '../validators/lead.validator';
+import {
+  createLeadSchema,
+  leadFormSettingsSchema,
+  leadListQuery,
+  updateLeadSchema,
+} from '../validators/lead.validator';
 import {
   createWorkSchema,
   updateWorkSchema,
@@ -326,12 +331,21 @@ export const DOC_ROUTES: DocRoute[] = [
     ...site,
   },
   {
+    method: 'get',
+    path: `${P}/leads/form-options`,
+    tag: 'Public: contact form',
+    summary: 'Service and budget choices for this website’s lead form',
+    description:
+      'Includes only the published main services selected for this website and always includes “Not sure yet”.',
+    ...site,
+  },
+  {
     method: 'post',
     path: `${P}/leads`,
     tag: 'Public: contact form',
     summary: 'Send a contact form',
     description:
-      'Stores the lead with the page it came from, emails the team and sends it to the CRM. `marketingConsent: true` only when the person ticked "send me offers". Keep `website` empty: it is a hidden bot trap. 5 per 10 minutes per site and IP. From a browser, the Origin must be one of the site’s allowed origins (a server-side fetch sends none).',
+      'Stores the lead with its selected service, goal, budget, and source page, emails the team and sends it to the CRM. Service and budget values must match this site’s `/leads/form-options` response. `marketingConsent: true` only when the person ticked "send me offers". Keep `website` empty: it is a hidden bot trap. 5 per 10 minutes per site and IP. From a browser, the Origin must be one of the site’s allowed origins (a server-side fetch sends none).',
     body: createLeadSchema,
     ok: 201,
     ...site,
@@ -1328,6 +1342,21 @@ export const DOC_ROUTES: DocRoute[] = [
     summary: 'Leads list, newest first; filter by site, status, CRM sync, promo email, dates, search',
     description: LIST,
     query: leadListQuery,
+    ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${A}/leads/form-options/:siteId`,
+    tag: 'Admin: leads',
+    summary: 'Get the main services and budget choices for one website’s lead form',
+    ...leadsMgr,
+  },
+  {
+    method: 'put',
+    path: `${A}/leads/form-options/:siteId`,
+    tag: 'Admin: leads',
+    summary: 'Set the main services and budget choices for one website’s lead form',
+    body: leadFormSettingsSchema,
     ...leadsMgr,
   },
   {

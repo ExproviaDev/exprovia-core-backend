@@ -32,6 +32,8 @@ export const leads = pgTable(
     message: text('message').notNull(),
     company: varchar('company', { length: 255 }),
     serviceInterest: varchar('service_interest', { length: 255 }),
+    goal: text('goal'),
+    budget: varchar('budget', { length: 255 }),
     // promotional email only goes to leads who ticked the box on the form
     marketingConsent: boolean('marketing_consent').notNull().default(false),
     consentAt: timestamp('consent_at', { withTimezone: true }),

@@ -115,6 +115,7 @@ describe('revalidation', () => {
       'services',
       'service-categories',
       'service-pages',
+      'lead-form-options',
       'service-page:qa-reval-service',
     ]);
     expect(await tagsForEntity('LOCATION', locationId)).toEqual([

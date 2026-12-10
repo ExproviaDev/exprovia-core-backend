@@ -1,26 +1,109 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { leads, sites } from '../../db/schema';
-import { AppError, notFound } from '../../lib/errors';
+import { contentSiteMappings, leadFormSettings, leads, serviceCategories, sites } from '../../db/schema';
+import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { offsetOf, pageMeta } from '../../lib/pagination';
-import type { z } from 'zod';
 import { toCsv } from '../../lib/csv';
 import { EXPORT_HEADER, toXlsx } from '../../lib/xlsx';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
-import { leadListQuery, leadSort, updateLeadSchema } from '../../validators/lead.validator';
+import {
+  leadFormSettingsSchema,
+  leadListQuery,
+  leadSort,
+  updateLeadSchema,
+} from '../../validators/lead.validator';
 import { LeadDispatcher } from '../../services/leadDispatcher.service';
 import { isSuppressed } from '../../services/suppression.service';
 import { leadFilters as filters } from '../../services/leadFilters';
+import { Revalidation } from '../../services/revalidation.service';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
+const siteIdParam = z.object({ siteId: z.string().uuid() });
 
 // the unsubscribe token is a secret of the lead's own link: the admin never needs it
 const withoutToken = <T extends { unsubscribeToken: string }>({ unsubscribeToken: _t, ...rest }: T) => rest;
 r.use('*', requireRole('LEAD_MANAGER'));
+
+r.get('/form-options/:siteId', validate('param', siteIdParam), async (c) => {
+  const { siteId } = c.req.valid('param');
+  const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
+  if (!site) throw notFound('Website');
+  const [settings] = await db
+    .select({
+      budgetOptions: leadFormSettings.budgetOptions,
+      serviceCategoryIds: leadFormSettings.serviceCategoryIds,
+    })
+    .from(leadFormSettings)
+    .where(eq(leadFormSettings.siteId, siteId));
+  const availableServices = await db
+    .select({ id: serviceCategories.id, name: serviceCategories.name })
+    .from(contentSiteMappings)
+    .innerJoin(serviceCategories, eq(serviceCategories.id, contentSiteMappings.entityId))
+    .where(
+      and(
+        eq(contentSiteMappings.siteId, siteId),
+        eq(contentSiteMappings.entityType, 'SERVICE_CATEGORY'),
+        eq(serviceCategories.status, 'published'),
+      ),
+    )
+    .orderBy(
+      asc(contentSiteMappings.displayOrder),
+      asc(serviceCategories.position),
+      asc(serviceCategories.name),
+    );
+  return c.json({
+    success: true,
+    data: {
+      siteId,
+      budgetOptions: settings?.budgetOptions ?? [],
+      serviceCategoryIds: (settings?.serviceCategoryIds ?? []).filter((id) =>
+        availableServices.some((service) => service.id === id),
+      ),
+      availableServices,
+    },
+  });
+});
+
+r.put(
+  '/form-options/:siteId',
+  validate('param', siteIdParam),
+  validate('json', leadFormSettingsSchema),
+  async (c) => {
+    const { siteId } = c.req.valid('param');
+    const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
+    if (!site) throw notFound('Website');
+    const { budgetOptions, serviceCategoryIds } = c.req.valid('json');
+    const availableServices = await db
+      .select({ id: serviceCategories.id })
+      .from(contentSiteMappings)
+      .innerJoin(serviceCategories, eq(serviceCategories.id, contentSiteMappings.entityId))
+      .where(
+        and(
+          eq(contentSiteMappings.siteId, siteId),
+          eq(contentSiteMappings.entityType, 'SERVICE_CATEGORY'),
+          eq(serviceCategories.status, 'published'),
+        ),
+      );
+    const availableIds = new Set(availableServices.map((service) => service.id));
+    if (serviceCategoryIds.some((id) => !availableIds.has(id)))
+      throw badRequest('Choose only published main services mapped to this website');
+    const [settings] = await db
+      .insert(leadFormSettings)
+      .values({ siteId, budgetOptions, serviceCategoryIds })
+      .onConflictDoUpdate({
+        target: leadFormSettings.siteId,
+        set: { budgetOptions, serviceCategoryIds, updatedAt: new Date() },
+      })
+      .returning();
+    Revalidation.dispatch({ siteIds: [siteId], tags: ['lead-form-options'] }, 'lead-form-options.update');
+    return c.json({ success: true, data: settings });
+  },
+);
 
 const listCols = {
   id: leads.id,
@@ -31,6 +114,8 @@ const listCols = {
   phone: leads.phone,
   company: leads.company,
   serviceInterest: leads.serviceInterest,
+  goal: leads.goal,
+  budget: leads.budget,
   marketingConsent: leads.marketingConsent,
   // on the do-not-email list (unsubscribed, bounced, complained)
   unsubscribed: isSuppressed().mapWith(Boolean),
@@ -75,6 +160,8 @@ async function exportRows(q: z.infer<typeof leadListQuery>) {
     .select({
       ...listCols,
       message: leads.message,
+      goal: leads.goal,
+      budget: leads.budget,
       utmSource: leads.utmSource,
       utmMedium: leads.utmMedium,
       utmCampaign: leads.utmCampaign,
@@ -92,6 +179,8 @@ async function exportRows(q: z.infer<typeof leadListQuery>) {
     l.phone,
     l.company,
     l.serviceInterest,
+    l.goal,
+    l.budget,
     l.marketingConsent ? 'yes' : 'no',
     l.unsubscribed ? 'yes' : 'no',
     l.status,
