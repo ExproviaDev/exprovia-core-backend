@@ -43,6 +43,7 @@ import {
   createWorkSchema,
   updateWorkSchema,
   workCategorySchema,
+  updateWorkCategorySchema,
   workListQuery,
 } from '../validators/work.validator';
 import {
@@ -1677,6 +1678,7 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/work-categories/:id`,
     tag: 'Admin: Work',
     summary: 'Update a Work category',
+    body: updateWorkCategorySchema,
     ...writer,
   },
   {

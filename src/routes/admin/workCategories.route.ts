@@ -8,14 +8,14 @@ import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
 import { Revalidation } from '../../services/revalidation.service';
 import { idParam } from '../../validators/common.validator';
-import { workCategorySchema } from '../../validators/work.validator';
+import { updateWorkCategorySchema, workCategorySchema } from '../../validators/work.validator';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
 const createSchema = workCategorySchema;
-const updateSchema = createSchema.partial();
+const updateSchema = updateWorkCategorySchema;
 
 r.get('/', async (c) => {
   const data = await db
