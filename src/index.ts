@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { app } from './app';
 import { queryClient } from './config/db';
 import { env } from './config/env';
+import { CampaignSender } from './services/campaignSender.service';
 import { LeadDispatcher } from './services/leadDispatcher.service';
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
@@ -11,6 +12,11 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
 // 5 s after start: finish the leads a restart left half done (email not sent, CRM still PENDING)
 setTimeout(() => {
   LeadDispatcher.recoverPending().catch((e) => console.error('[lead] recover failed', e));
+}, 5000).unref();
+
+// A campaign that was sending when the server stopped stays SENDING with QUEUED recipients
+setTimeout(() => {
+  CampaignSender.resumeStuck().catch((e) => console.error('[campaign] resume failed', e));
 }, 5000).unref();
 
 // Ctrl+C or "docker stop": stop taking new requests, finish open ones, close the DB pool, exit.
