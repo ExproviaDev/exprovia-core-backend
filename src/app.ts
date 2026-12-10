@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { sql } from 'drizzle-orm';
 import { requestId } from 'hono/request-id';
 import { logger } from 'hono/logger';
+import { maskSecrets } from './lib/logLine';
 import { secureHeaders } from 'hono/secure-headers';
 import { swaggerUI } from '@hono/swagger-ui';
 import { db } from './config/db';
@@ -17,7 +18,11 @@ import type { AppEnv } from './types';
 export const app = new Hono<AppEnv>();
 
 app.use('*', requestId());
-if (!env.isTest) app.use('*', logger());
+if (!env.isTest)
+  app.use(
+    '*',
+    logger((line, ...rest) => console.log(maskSecrets(line), ...rest)),
+  );
 app.use('*', secureHeaders());
 
 app.get('/health', async (c) => {
