@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { and, count, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { locationPages, services } from '../../db/schema';
-import { badRequest, notFound } from '../../lib/errors';
+import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { cleanHtml } from '../../lib/html';
 import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
@@ -28,6 +28,40 @@ async function serviceSlugMap(ids: string[]) {
     .from(services)
     .where(inArray(services.id, ids));
   return new Map(rows.map((s) => [s.id, s.slug]));
+}
+
+/**
+ * fullSlug = "<service slug>-<city slug>", so two services can build the same one
+ * ("web" + "design-dhaka" and "web-design" + "dhaka"). A page that already owns the slug for
+ * another service or city must not be overwritten (upsert) or silently skipped: refuse instead.
+ */
+async function assertNoSlugClash(pages: { fullSlug: string; serviceId: string; citySlug: string }[]) {
+  if (!pages.length) return;
+  const existing = await db
+    .select({
+      fullSlug: locationPages.fullSlug,
+      serviceId: locationPages.serviceId,
+      citySlug: locationPages.citySlug,
+    })
+    .from(locationPages)
+    .where(
+      inArray(
+        locationPages.fullSlug,
+        pages.map((p) => p.fullSlug),
+      ),
+    );
+  const owner = new Map(existing.map((e) => [e.fullSlug, e]));
+  const clashes = pages.filter((p) => {
+    const e = owner.get(p.fullSlug);
+    return e && (e.serviceId !== p.serviceId || e.citySlug !== p.citySlug);
+  });
+  if (clashes.length)
+    throw new AppError(
+      409,
+      'SLUG_TAKEN',
+      'Another service or city already has a city page at this address. Change the city slug.',
+      clashes.map((p) => ({ path: 'citySlug', message: `${p.fullSlug} belongs to another city page` })),
+    );
 }
 
 // GET /admin/locations?serviceId=&q=&page=&limit=&sortBy=updatedAt|cityName|fullSlug|countryCode&sortOrder=
@@ -76,11 +110,13 @@ r.post('/', validate('json', createLocationSchema), async (c) => {
   const slugs = await serviceSlugMap([body.serviceId]);
   const svcSlug = slugs.get(body.serviceId);
   if (!svcSlug) throw badRequest('serviceId does not exist');
+  const fullSlug = `${svcSlug}-${body.citySlug}`;
+  await assertNoSlugClash([{ fullSlug, serviceId: body.serviceId, citySlug: body.citySlug }]);
   const [row] = await db
     .insert(locationPages)
     .values({
       ...body,
-      fullSlug: `${svcSlug}-${body.citySlug}`,
+      fullSlug,
       localizedContentHtml: cleanHtml(body.localizedContentHtml),
     })
     .returning();
@@ -110,6 +146,7 @@ r.post('/bulk', validate('json', bulkLocationSchema), async (c) => {
     return [{ ...item, fullSlug, localizedContentHtml: cleanHtml(item.localizedContentHtml) }];
   });
   if (errors.length) throw badRequest('Some items are invalid — nothing was saved', errors);
+  await assertNoSlugClash(values);
 
   const query = db.insert(locationPages).values(values);
   const rows =
