@@ -8,10 +8,13 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`🚀 Exprovia API running on http://localhost:${info.port} (${env.NODE_ENV})`);
 });
 
-// 5 s after start: finish the leads a restart left half done (email not sent, CRM still PENDING)
-setTimeout(() => {
+// Finish the leads that are half done (email not sent, CRM still PENDING): 5 s after start for
+// what a restart left behind, then every 15 minutes, so a Resend outage does not wait for a deploy.
+// Leads already running are not sent twice (LeadDispatcher.process waits for the running job).
+const retryLeads = () =>
   LeadDispatcher.recoverPending().catch((e) => console.error('[lead] recover failed', e));
-}, 5000).unref();
+setTimeout(retryLeads, 5000).unref();
+setInterval(retryLeads, 15 * 60_000).unref();
 
 // Ctrl+C or "docker stop": stop taking new requests, finish open ones, close the DB pool, exit.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
