@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
   workCategories,
@@ -19,7 +19,7 @@ import {
   workTechGroups,
   workTechItems,
 } from '../../db/schema';
-import { notFound } from '../../lib/errors';
+import { badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
 import { requireRole } from '../../middlewares/rbac';
@@ -52,6 +52,26 @@ type WorkLists = Partial<
     | 'sectionHeadings'
   >
 >;
+
+async function assertReferences(categoryIds?: string[], relatedIds?: string[], workId?: string) {
+  if (categoryIds?.length) {
+    const rows = await db
+      .select({ id: workCategories.id })
+      .from(workCategories)
+      .where(inArray(workCategories.id, categoryIds));
+    if (rows.length !== new Set(categoryIds).size)
+      throw badRequest('One or more Work categories do not exist');
+  }
+  if (relatedIds?.length) {
+    if (workId && relatedIds.includes(workId)) throw badRequest('A Work item cannot be related to itself');
+    const rows = await db
+      .select({ id: workItems.id })
+      .from(workItems)
+      .where(inArray(workItems.id, relatedIds));
+    if (rows.length !== new Set(relatedIds).size)
+      throw badRequest('One or more related Work items do not exist');
+  }
+}
 
 async function writeLists(tx: Tx, id: string, b: WorkLists) {
   if (b.categoryIds) {
@@ -229,6 +249,7 @@ r.get('/', validate('query', workListQuery), async (c) => {
 
 r.post('/', validate('json', createWorkSchema), async (c) => {
   const body = c.req.valid('json');
+  await assertReferences(body.categoryIds, body.relatedIds);
   const { main, lists } = columns(body);
   const [row] = await db.transaction(async (tx) => {
     const [item] = await tx
@@ -368,6 +389,7 @@ r.get('/:id', validate('param', idParam), async (c) => {
 r.patch('/:id', validate('param', idParam), validate('json', updateWorkSchema), async (c) => {
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');
+  await assertReferences(body.categoryIds, body.relatedIds, id);
   const before = await Revalidation.collect('WORK', id);
   const { main, lists } = columns(body);
   const [row] = await db.transaction(async (tx) => {
@@ -390,6 +412,8 @@ r.put(
   validate('json', z.object({ siteIds: z.array(z.string().uuid()) })),
   async (c) => {
     const { id } = c.req.valid('param');
+    const [exists] = await db.select({ id: workItems.id }).from(workItems).where(eq(workItems.id, id));
+    if (!exists) throw notFound('Work item');
     const before = await Revalidation.collect('WORK', id);
     const { after } = await setSites('WORK', id, c.req.valid('json').siteIds);
     Revalidation.dispatch(Revalidation.merge(before, await Revalidation.collect('WORK', id)), 'work.sites');
@@ -399,6 +423,15 @@ r.put(
 
 r.post('/:id/publish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
+  const [current] = await db.select().from(workItems).where(eq(workItems.id, id));
+  if (!current) throw notFound('Work item');
+  if (current.hasPage) {
+    const [categoryCount] = await db
+      .select({ total: count() })
+      .from(workItemCategories)
+      .where(eq(workItemCategories.workId, id));
+    if (!categoryCount?.total) throw badRequest('Choose at least one Work category before publishing');
+  }
   const [row] = await db
     .update(workItems)
     .set({ status: 'published', updatedAt: new Date() })
@@ -417,6 +450,17 @@ r.post('/:id/unpublish', validate('param', idParam), async (c) => {
     .returning();
   if (!row) throw notFound('Work item');
   Revalidation.dispatch(await Revalidation.collect('WORK', id), 'work.unpublish');
+  return c.json({ success: true, data: row });
+});
+r.post('/:id/archive', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param');
+  const [row] = await db
+    .update(workItems)
+    .set({ status: 'archived', updatedAt: new Date() })
+    .where(eq(workItems.id, id))
+    .returning();
+  if (!row) throw notFound('Work item');
+  Revalidation.dispatch(await Revalidation.collect('WORK', id), 'work.archive');
   return c.json({ success: true, data: row });
 });
 r.delete('/:id', validate('param', idParam), async (c) => {

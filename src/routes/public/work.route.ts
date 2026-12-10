@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { and, asc, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../config/db';
 import {
   contentSiteMappings,
@@ -27,6 +28,7 @@ import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
 const published = eq(workItems.status, 'published');
+export const workPublicListQuery = z.object({ featured: z.enum(['true', 'false']).optional() });
 type WorkCard = typeof workItems.$inferSelect & {
   categories: { slug: string; name: string }[];
   tags: string[];
@@ -67,7 +69,10 @@ async function cardRows(siteId: string) {
     .from(contentSiteMappings)
     .innerJoin(workItems, eq(workItems.id, contentSiteMappings.entityId))
     .leftJoin(workItemCategories, eq(workItemCategories.workId, workItems.id))
-    .leftJoin(workCategories, eq(workCategories.id, workItemCategories.categoryId))
+    .leftJoin(
+      workCategories,
+      and(eq(workCategories.id, workItemCategories.categoryId), eq(workCategories.status, 'published')),
+    )
     .where(and(eq(contentSiteMappings.siteId, siteId), eq(contentSiteMappings.entityType, 'WORK'), published))
     .orderBy(asc(contentSiteMappings.displayOrder), asc(workItemCategories.position));
   const byId = new Map<string, WorkCard>();
@@ -103,10 +108,13 @@ async function cardRows(siteId: string) {
   return out;
 }
 
-r.get('/', async (c) => {
+r.get('/', validate('query', workPublicListQuery), async (c) => {
   const site = c.get('site');
-  const data = await cached(siteCacheKey(site.id, 'work'), 300, async () =>
-    (await cardRows(site.id)).map(cardShape),
+  const featured = c.req.valid('query').featured;
+  const data = await cached(siteCacheKey(site.id, `work:${featured ?? 'all'}`), 300, async () =>
+    (await cardRows(site.id))
+      .filter((item) => featured === undefined || item.featured === (featured === 'true'))
+      .map(cardShape),
   );
   return c.json({ success: true, data });
 });

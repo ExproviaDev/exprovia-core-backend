@@ -12,6 +12,7 @@ import { revalidateBodySchema, revalidationLogsQuery } from '../routes/admin/rev
 import { categoryListQuery } from '../routes/public/serviceCategories.route';
 import { solutionGroupsQuery } from '../routes/public/solutions.route';
 import { userListQuery } from '../routes/admin/users.route';
+import { workPublicListQuery } from '../routes/public/work.route';
 import {
   createSiteSchema,
   createUserSchema,
@@ -1502,7 +1503,9 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/work`,
     tag: 'Public: Work',
     summary: 'Published Work cards mapped to this site, in display order',
-    description: 'Returns card fields, ordered tags and categories. Tag: `work`.',
+    description:
+      'Returns card fields, ordered tags and categories. Use featured=true for the homepage selection. Tag: `work`.',
+    query: workPublicListQuery,
     ...site,
   },
   {
@@ -1572,6 +1575,13 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/work/:id/unpublish`,
     tag: 'Admin: Work',
     summary: 'Unpublish a Work item',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work/:id/archive`,
+    tag: 'Admin: Work',
+    summary: 'Archive a Work item',
     ...writer,
   },
   {
