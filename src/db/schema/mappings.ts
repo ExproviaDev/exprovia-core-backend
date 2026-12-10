@@ -12,6 +12,7 @@ export const ENTITY_TYPES = [
   'SOLUTION_GROUP',
   'SOLUTION',
   'INSIGHT',
+  'WORK',
 ] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 

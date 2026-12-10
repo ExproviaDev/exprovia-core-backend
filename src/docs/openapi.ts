@@ -12,6 +12,7 @@ import { revalidateBodySchema, revalidationLogsQuery } from '../routes/admin/rev
 import { categoryListQuery } from '../routes/public/serviceCategories.route';
 import { solutionGroupsQuery } from '../routes/public/solutions.route';
 import { userListQuery } from '../routes/admin/users.route';
+import { workPublicListQuery } from '../routes/public/work.route';
 import {
   createSiteSchema,
   createUserSchema,
@@ -33,6 +34,12 @@ import {
   testEmailSchema,
 } from '../validators/email.validator';
 import { createLeadSchema, leadListQuery, updateLeadSchema } from '../validators/lead.validator';
+import {
+  createWorkSchema,
+  updateWorkSchema,
+  workCategorySchema,
+  workListQuery,
+} from '../validators/work.validator';
 import {
   caseStudiesListQuery,
   createCaseStudySchema,
@@ -1490,6 +1497,165 @@ export const DOC_ROUTES: DocRoute[] = [
     summary: 'Send again to one person',
     ok: 202,
     ...leadsMgr,
+  },
+  {
+    method: 'get',
+    path: `${P}/work`,
+    tag: 'Public: Work',
+    summary: 'Published Work cards mapped to this site, in display order',
+    description:
+      'Returns card fields, ordered tags and categories. Use featured=true for the homepage selection. Tag: `work`.',
+    query: workPublicListQuery,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/work/categories`,
+    tag: 'Public: Work',
+    summary: 'Published categories represented by this site’s Work items',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/work/:slug`,
+    tag: 'Public: Work',
+    summary: 'One published Work detail page mapped to this site',
+    description:
+      'The page payload includes its content and editable sectionHeadings for Overview, Results, Features, Gallery, Process, Tech stack and Related projects. 404 when unpublished, missing, or not mapped. Tag: `work:<slug>`. ',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${A}/work`,
+    tag: 'Admin: Work',
+    summary: 'List Work items',
+    query: workListQuery,
+    description: LIST,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work`,
+    tag: 'Admin: Work',
+    summary: 'Create a draft Work item with its name, slug, one category and summary',
+    body: createWorkSchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/work/:id`,
+    tag: 'Admin: Work',
+    summary: 'Full Work item content and website mappings',
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/work/:id`,
+    tag: 'Admin: Work',
+    summary: 'Update Work content and ordered child lists',
+    body: updateWorkSchema,
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/work/:id/sites`,
+    tag: 'Admin: Work',
+    summary: 'Get the websites that show this Work item',
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/work/:id/sites`,
+    tag: 'Admin: Work',
+    summary: 'Set the websites that show this Work item',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work/:id/publish`,
+    tag: 'Admin: Work',
+    summary: 'Publish a Work item',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work/:id/unpublish`,
+    tag: 'Admin: Work',
+    summary: 'Unpublish a Work item',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work/:id/page/publish`,
+    tag: 'Admin: Work',
+    summary: 'Publish the Work detail page independently of its card',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work/:id/page/unpublish`,
+    tag: 'Admin: Work',
+    summary: 'Hide the Work detail page while keeping its card live',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work/:id/archive`,
+    tag: 'Admin: Work',
+    summary: 'Archive a Work item',
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/work/:id`,
+    tag: 'Admin: Work',
+    summary: 'Delete a Work item and its mappings',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/work-categories`,
+    tag: 'Admin: Work',
+    summary: 'List Work categories',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/work-categories`,
+    tag: 'Admin: Work',
+    summary: 'Create a Work category',
+    body: workCategorySchema,
+    ok: 201,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/work-categories/reorder`,
+    tag: 'Admin: Work',
+    summary: 'Set Work category display order',
+    ...writer,
+  },
+  {
+    method: 'get',
+    path: `${A}/work-categories/:id`,
+    tag: 'Admin: Work',
+    summary: 'Get one Work category',
+    ...writer,
+  },
+  {
+    method: 'patch',
+    path: `${A}/work-categories/:id`,
+    tag: 'Admin: Work',
+    summary: 'Update a Work category',
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/work-categories/:id`,
+    tag: 'Admin: Work',
+    summary: 'Delete an unused Work category',
+    ...writer,
   },
 ];
 

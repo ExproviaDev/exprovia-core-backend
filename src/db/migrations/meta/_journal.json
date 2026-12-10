@@ -99,6 +99,27 @@
       "when": 1796745435877,
       "tag": "0013_drop_site_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796883548827,
+      "tag": "0014_work_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796883899509,
+      "tag": "0015_work_page_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796892693877,
+      "tag": "0016_work_page_publish",
+      "breakpoints": true
     }
   ]
 }
