@@ -1504,7 +1504,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: Work',
     summary: 'Published Work cards mapped to this site, in display order',
     description:
-      'Returns card fields, ordered tags and categories. Use featured=true for the homepage selection. Tag: `work`.',
+      'Returns card fields, ordered tags and categories. Use featured=true for the homepage selection and category=<slug> to return only cards in one published Work category. Tag: `work`.',
     query: workPublicListQuery,
     ...site,
   },

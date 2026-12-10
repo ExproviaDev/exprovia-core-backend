@@ -28,7 +28,15 @@ import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
 const published = eq(workItems.status, 'published');
-export const workPublicListQuery = z.object({ featured: z.enum(['true', 'false']).optional() });
+export const workPublicListQuery = z.object({
+  featured: z.enum(['true', 'false']).optional(),
+  category: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9-]*$/)
+    .max(100)
+    .optional(),
+});
 type WorkCard = typeof workItems.$inferSelect & {
   categories: { slug: string; name: string }[];
   tags: string[];
@@ -110,11 +118,18 @@ async function cardRows(siteId: string) {
 
 r.get('/', validate('query', workPublicListQuery), async (c) => {
   const site = c.get('site');
-  const featured = c.req.valid('query').featured;
-  const data = await cached(siteCacheKey(site.id, `work:${featured ?? 'all'}`), 300, async () =>
-    (await cardRows(site.id))
-      .filter((item) => featured === undefined || item.featured === (featured === 'true'))
-      .map(cardShape),
+  const { featured, category } = c.req.valid('query');
+  const data = await cached(
+    siteCacheKey(site.id, `work:${featured ?? 'all'}:${category ?? 'all-categories'}`),
+    300,
+    async () =>
+      (await cardRows(site.id))
+        .filter((item) => featured === undefined || item.featured === (featured === 'true'))
+        .filter(
+          (item) =>
+            category === undefined || item.categories.some((itemCategory) => itemCategory.slug === category),
+        )
+        .map(cardShape),
   );
   return c.json({ success: true, data });
 });
