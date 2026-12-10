@@ -8,7 +8,6 @@ await build({
   entryPoints: {
     index: 'src/index.ts',
     migrate: 'src/db/migrate.ts',
-    // EXP-15: 'create-admin': 'scripts/create-admin.ts',
   },
   outdir: 'dist',
   bundle: true,
