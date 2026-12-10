@@ -127,7 +127,12 @@ export const workInputSchema = z.object({
         intro: optionalText(5000),
       }),
     )
-    .max(4),
+    // one heading per section: overview, results, highlights, gallery, process, tech_stack, related
+    .max(7)
+    .refine(
+      (list) => new Set(list.map((s) => s.key)).size === list.length,
+      'Each section can appear only once',
+    ),
 });
 
 export const createWorkSchema = z.object({

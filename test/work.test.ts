@@ -86,6 +86,15 @@ describe('admin work: partial updates', () => {
     expect((await getWork()).categories).toHaveLength(1);
   });
 
+  it('saves a heading for all 7 sections, and rejects the same section twice', async () => {
+    const keys = ['overview', 'results', 'highlights', 'gallery', 'process', 'tech_stack', 'related'];
+    const all = keys.map((key) => ({ key, heading: `Heading ${key}` }));
+    expect((await adminReq(writer, 'PATCH', `/work/${workId}`, { sectionHeadings: all })).status).toBe(200);
+    expect((await getWork()).sections).toHaveLength(7);
+    const twice = [all[0], all[0]];
+    expect((await adminReq(writer, 'PATCH', `/work/${workId}`, { sectionHeadings: twice })).status).toBe(400);
+  });
+
   it('renaming a category keeps its status and position', async () => {
     const res = await adminReq(writer, 'PATCH', `/work-categories/${categoryId}`, { name: 'QA renamed' });
     expect(res.status).toBe(200);
