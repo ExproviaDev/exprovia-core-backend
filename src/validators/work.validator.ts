@@ -93,7 +93,7 @@ export const workInputSchema = z.object({
   ctaLabel: optionalText(255),
   ctaHref: optionalHref,
   updatedOn: z.preprocess((value) => (value === '' ? null : value), z.string().date().nullable().optional()),
-  categoryIds: z.array(z.string().uuid()).max(20).default([]),
+  categoryIds: z.array(z.string().uuid()).min(1).max(1, 'Choose exactly one Work category').default([]),
   tags: z.array(text(80)).max(30).default([]),
   results: z.array(entry).max(12).default([]),
   stack: z.array(text(100)).max(30).default([]),
@@ -129,5 +129,14 @@ export const workInputSchema = z.object({
     .default([]),
 });
 
-export const createWorkSchema = workInputSchema;
+export const createWorkSchema = z.object({
+  name: text(255),
+  slug: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9-]*$/)
+    .max(160),
+  categoryId: z.string().uuid(),
+  summary: text(2000),
+});
 export const updateWorkSchema = workInputSchema.partial().refine((v) => Object.keys(v).length > 0);

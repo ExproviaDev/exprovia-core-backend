@@ -56,7 +56,7 @@ export async function seed() {
     ])
     .onConflictDoNothing();
 
-  // Work categories are shared filters. Each Work item can be assigned to several categories.
+  // Work categories are shared filters. Each Work item belongs to one category.
   const seededWorkCategories = await seedWorkCategories();
 
   // 3. Services — the 6 categories come from migration 0002; each service sits in one

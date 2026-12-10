@@ -25,6 +25,7 @@ import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { createWorkSchema, updateWorkSchema, workListQuery } from '../../validators/work.validator';
+import type { workInputSchema } from '../../validators/work.validator';
 import { deleteMappings } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { Revalidation } from '../../services/revalidation.service';
@@ -34,7 +35,7 @@ const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type WorkContent = typeof createWorkSchema._output;
+type WorkContent = typeof workInputSchema._output;
 type WorkLists = Partial<
   Pick<
     WorkContent,
@@ -259,15 +260,25 @@ r.get('/', validate('query', workListQuery), async (c) => {
 
 r.post('/', validate('json', createWorkSchema), async (c) => {
   const body = c.req.valid('json');
-  await assertReferences(body.categoryIds, body.relatedIds);
-  const { main, lists } = columns(body);
+  await assertReferences([body.categoryId]);
   const [row] = await db.transaction(async (tx) => {
     const [item] = await tx
       .insert(workItems)
-      .values({ ...(main as typeof workItems.$inferInsert), status: 'draft' })
+      .values({
+        slug: body.slug,
+        client: body.name,
+        sector: '',
+        tone: 'p',
+        headline: body.name,
+        summary: body.summary,
+        visualKind: 'image',
+        overlayTitle: body.name,
+        overlayText: body.summary,
+        status: 'draft',
+      })
       .returning();
     if (!item) throw new Error('Work item insert did not return a row');
-    await writeLists(tx, item.id, lists);
+    await writeLists(tx, item.id, { categoryIds: [body.categoryId] });
     return [item];
   });
   return c.json({ success: true, data: row }, 201);

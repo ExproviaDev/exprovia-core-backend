@@ -1537,7 +1537,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'post',
     path: `${A}/work`,
     tag: 'Admin: Work',
-    summary: 'Create a draft Work item with ordered tags and child lists',
+    summary: 'Create a draft Work item with its name, slug, one category and summary',
     body: createWorkSchema,
     ok: 201,
     ...writer,
