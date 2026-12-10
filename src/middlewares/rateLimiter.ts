@@ -10,7 +10,7 @@ type Options = {
   max: number;
   windowMs: number;
   /** কাকে গুনব — না দিলে client IP */
-  key?: (c: Context<AppEnv>) => string;
+  key?: (c: Context<AppEnv>) => string | Promise<string>;
 };
 
 // Memory-তে রাখা: একটা container-এর জন্য ঠিক আছে। ২য় সপ্তাহে ২টা container হলে Redis লাগবে।
@@ -25,7 +25,7 @@ setInterval(() => {
 /** Sliding window: শেষ windowMs-এর মধ্যে max-এর বেশি request হলে 429 + Retry-After */
 export const rateLimit = ({ name, max, windowMs, key }: Options) =>
   createMiddleware<AppEnv>(async (c, next) => {
-    const id = `${name}:${key ? key(c) : clientIp(c)}`;
+    const id = `${name}:${key ? await key(c) : clientIp(c)}`;
     const now = Date.now();
     const recent = (hits.get(id) ?? []).filter((t) => now - t < windowMs);
     if (recent.length >= max) {
