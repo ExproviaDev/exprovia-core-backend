@@ -31,7 +31,7 @@ app.route('/api/v1/public', publicRoutes);
 app.route('/api/v1/email/unsubscribe', unsubscribeRoute);
 app.route('/api/v1/email/resend-webhook', resendWebhookRoute);
 
-// API docs for the website and dashboard developers (turn off with API_DOCS=false)
+// API docs for the website and dashboard developers (off in production unless API_DOCS=true)
 if (env.API_DOCS) {
   const spec = buildOpenApi();
   app.get('/api/docs/openapi.json', (c) => c.json(spec));

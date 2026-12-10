@@ -24,11 +24,11 @@ const EnvSchema = z.object({
   MARKETING_REPLY_TO: z.string().optional(),
   // Resend → Webhooks: without it, delivered / bounced / complained are not recorded
   RESEND_WEBHOOK_SECRET: z.string().optional(),
-  // Swagger docs at /api/docs (on unless set to false)
+  // Swagger docs at /api/docs. Not set: on in dev and test, off in production (it lists every admin route)
   API_DOCS: z
     .enum(['true', 'false'])
-    .default('true')
-    .transform((v) => v === 'true'),
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -44,6 +44,7 @@ export const env = {
   ...parsed.data,
   isProd: parsed.data.NODE_ENV === 'production',
   isTest: parsed.data.NODE_ENV === 'test',
+  API_DOCS: parsed.data.API_DOCS ?? parsed.data.NODE_ENV !== 'production',
   publicApiUrl: (parsed.data.PUBLIC_API_URL ?? `http://localhost:${parsed.data.PORT}`).replace(/\/+$/, ''),
   adminOrigins: parsed.data.ADMIN_CORS_ORIGIN.split(',')
     .map((s) => s.trim())
