@@ -5,7 +5,7 @@ import { HREF_RE } from './service.validator';
 
 /*
  * Insights (blog): one schema per dashboard tab. Admin never writes JSON or HTML: the body is a list of
- * typed blocks, and running text may only hold **bold** and [text](link) (see inlineText).
+ * typed blocks, and running text may only hold the marks of INLINE_RE (see inlineText).
  */
 
 // ───────── Primitives ─────────
@@ -38,15 +38,25 @@ const color = z
   .regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #5B3DF5')
   .transform((v) => v.toUpperCase());
 
+/**
+ * The marks running text may hold (Markdown, one line each; the dashboard and the website read the same):
+ *   ***words***  bold and italic      **words**  bold      *words*  italic
+ *   ~~words~~    struck through        `words`    code      [words](/path | #anchor | https://…)  link
+ * A mark needs words right inside it ("*word*", not "* word *"), so "2 * 3 * 4" stays plain text.
+ * Groups: 1 bold+italic, 2 bold, 3 italic, 4 struck, 5 code, 6 link text, 7 link address.
+ */
+export const INLINE_RE =
+  /\*\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*\*|\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*|\*(?!\s)([^*\n]+?)(?<!\s)\*|~~(?!\s)([^~\n]+?)(?<!\s)~~|`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\n]+)\)/g;
+
 /** [text](link) with any link; the link is checked on its own */
 const LINK_RE = /\[([^\]\n]*)\]\(([^)\n]*)\)/g;
 
 /**
- * Running text (paragraph, list item, callout, table cell, FAQ answer): plain text with only
- * **bold** and [text](/path | #anchor | https://…). No HTML tag, no other link.
+ * Running text (paragraph, list item, callout, table cell, FAQ answer): plain text with the marks of
+ * INLINE_RE; links only to /path, #anchor or https://…. No HTML tag.
  */
 export function inlineIssue(v: string): string | null {
-  if (/<\/?[a-z!][^>]*>/i.test(v)) return 'HTML is not allowed. Use the B and Link buttons.';
+  if (/<\/?[a-z!][^>]*>/i.test(v)) return 'HTML is not allowed. Use the buttons above the box.';
   for (const [, label, url] of v.matchAll(LINK_RE)) {
     if (!label?.trim()) return 'A link needs some text to click';
     if (!HREF_RE.test(url ?? ''))
