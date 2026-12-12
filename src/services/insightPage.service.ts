@@ -10,6 +10,7 @@ import {
   type InsightBlock,
 } from '../db/schema';
 import { nearestTone } from './solutionPage.service';
+import { INLINE_RE } from '../validators/insight.validator';
 
 /*
  * Insights on the website. Every answer is only this site's: published and mapped to it.
@@ -26,9 +27,12 @@ export function insightColor(color: string | null, categoryColor: string | null)
   return { tone: nearestTone(hex), color: hex };
 }
 
-/** "Read **this** [guide](/x)" → "Read this guide": what a reader actually reads */
+/** "Read **this** *now*, see [guide](/x)" → "Read this now, see guide": what a reader actually reads */
 export function plainText(v: string) {
-  return v.replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1');
+  return v.replace(
+    INLINE_RE,
+    (_m, ...g: (string | undefined)[]) => g.slice(0, 6).find((x) => x !== undefined) ?? '',
+  );
 }
 
 const WORDS_PER_MINUTE = 200;
