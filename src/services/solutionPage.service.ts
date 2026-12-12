@@ -14,7 +14,8 @@ import { categoryShownOn } from './siteAccess.service';
 
 /*
  * Solutions as the website wants them: the shape of solutionPage.schema.ts (exprovia-web-frontend),
- * with `iconUrl` (a Cloudinary SVG) instead of an icon name.
+ * with icons as Lucide names (`icon`, e.g. LuFactory). `iconUrl` is the old Cloudinary SVG: the
+ * website draws it only while `icon` is null.
  */
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -135,6 +136,7 @@ export function buildSolutionPage(
 
   const challenges = s.challenges.map((c) => ({ title: c.title, description: c.description }));
   const capabilities = s.capabilities.map((c) => ({
+    icon: c.icon,
     iconUrl: c.iconUrl,
     title: c.title,
     description: c.description,
@@ -147,6 +149,7 @@ export function buildSolutionPage(
     name: s.name,
     group: s.group.slug,
     ...colorAt(s.color, opts.index),
+    icon: s.icon,
     iconUrl: s.iconUrl,
     summary: s.summary,
     featured: opts.featured,
@@ -211,6 +214,7 @@ export async function siteGroups(siteId: string) {
       label: solutionGroups.label,
       title: solutionGroups.title,
       intro: solutionGroups.intro,
+      icon: solutionGroups.icon,
       iconUrl: solutionGroups.iconUrl,
       color: solutionGroups.color,
       statLabel: solutionGroups.statLabel,
@@ -253,6 +257,7 @@ export async function sitePages(siteId: string) {
       groupPublished: sql<boolean>`${solutionGroups.status} = 'published' AND ${gm.id} IS NOT NULL`,
       color: solutions.color,
       index: idx.index,
+      icon: solutions.icon,
       iconUrl: solutions.iconUrl,
       imageUrl: solutions.imageUrl,
       summary: solutions.summary,
@@ -320,6 +325,7 @@ export async function solutionMenuColumns(siteId: string) {
         id: `solutions-${gi + 1}`,
         menu: 'solutions',
         category_title: g.label,
+        icon: g.icon,
         iconUrl: g.iconUrl,
         tone: g.tone,
         color: g.color,
@@ -363,6 +369,7 @@ export async function siteSolutionMenu(siteId: string) {
     id: g.id,
     label: g.label,
     href: `/solutions#${g.anchor}`,
+    icon: g.icon,
     iconUrl: g.iconUrl,
     tone: g.tone,
     color: g.color,

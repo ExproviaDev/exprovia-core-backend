@@ -164,7 +164,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary:
       'The main services this site shows, with their service cards (home cards, /services blocks, footer)',
-    description: `Each main service: name, tagline, texts, tags, icon, color (#RRGGBB), imageUrl, isFeatured, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings). Order: this site's order (Mappings → Main services). A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
+    description: `Each main service: name, tagline, texts, tags, icon (Lucide name from react-icons/lu, e.g. LuShoppingCart), color (#RRGGBB), imageUrl, isFeatured, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings). Order: this site's order (Mappings → Main services). A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
     query: categoryListQuery,
     ...site,
   },
@@ -216,7 +216,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary: 'One full service page: hero, sections, cards, FAQs, plans, chat scenarios, SEO',
     description:
-      '404 NOT_FOUND: no such published page. 403 NOT_ON_THIS_SITE: it is published, but this site does not show the service.',
+      '404 NOT_FOUND: no such published page. 403 NOT_ON_THIS_SITE: it is published, but this site does not show the service. proof (the case study panel) keeps its shape: when the service has a case study (proofCaseStudyId), the empty parts come from it ("Case study", its headline, summary, first 3 metrics, a link to /case-studies/<slug>); it is left out when that case study is not live on this site.',
     ...site,
   },
   {
@@ -258,7 +258,7 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/solutions`,
     tag: 'Public: solutions',
     summary: 'The /solutions page: the groups this site shows, each with its pages (home: ?featured=true)',
-    description: `Each group: id, anchor, label, title, intro, iconUrl, tone, color (#RRGGBB), statLabel, badge, order, featured, and its solutions: [{ slug, name, tone, color, iconUrl, imageUrl, summary, featured, updatedAt }]. **Home page: call it with ?featured=true** (only the groups ticked "On the home page" for this site in Mappings → Solution groups). A solution's featured is "Most requested". Order: this site's order (Mappings → Solution groups), then the order inside the group. A group with no page here is left out. tone (p, s, t) is for the .c-p / .c-s / .c-t classes; color is the exact colour. Tag the fetch \`solution-pages\`. ${SITE_CONTENT}`,
+    description: `Each group: id, anchor, label, title, intro, icon, iconUrl, tone, color (#RRGGBB), statLabel, badge, order, featured, and its solutions: [{ slug, name, tone, color, icon, iconUrl, imageUrl, summary, featured, updatedAt }]. icon is a Lucide name (react-icons/lu, e.g. LuFactory); iconUrl is the old Cloudinary SVG, draw it only while icon is null. **Home page: call it with ?featured=true** (only the groups ticked "On the home page" for this site in Mappings → Solution groups). A solution's featured is "Most requested". Order: this site's order (Mappings → Solution groups), then the order inside the group. A group with no page here is left out. tone (p, s, t) is for the .c-p / .c-s / .c-t classes; color is the exact colour. Tag the fetch \`solution-pages\`. ${SITE_CONTENT}`,
     query: solutionGroupsQuery,
     ...site,
   },
@@ -267,7 +267,7 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/solutions/menu`,
     tag: 'Public: solutions',
     summary: 'Mega menu: the Solutions columns of this site',
-    description: `Small on purpose: \`[{ id, label, href, iconUrl, tone, color, hasMore, solutions: [{ name, slug, href }] }]\`. At most 7 solutions a column; hasMore → show "View all" (href). Same groups and order as /solutions. Tag the fetch \`solution-pages\`. ${SITE_CONTENT}`,
+    description: `Small on purpose: \`[{ id, label, href, icon, iconUrl, tone, color, hasMore, solutions: [{ name, slug, href }] }]\`. At most 7 solutions a column; hasMore → show "View all" (href). Same groups and order as /solutions. Tag the fetch \`solution-pages\`. ${SITE_CONTENT}`,
     ...site,
   },
   {
@@ -284,7 +284,7 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/solution-groups`,
     tag: 'Public: solutions',
     summary: 'The solution groups this site shows (Solutions menu columns, /solutions sections)',
-    description: `The website's solutionGroupSchema, with iconUrl (a Cloudinary SVG or null) instead of an icon name. order is this site's order (Mappings → Solution groups); anchor falls back to id. ${SITE_CONTENT}`,
+    description: `The website's solutionGroupSchema, with icon (a Lucide name from react-icons/lu, or null) and the old iconUrl (a Cloudinary SVG, used only while icon is null). order is this site's order (Mappings → Solution groups); anchor falls back to id. ${SITE_CONTENT}`,
     ...site,
   },
   {
@@ -292,7 +292,7 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${P}/solution-pages`,
     tag: 'Public: solutions',
     summary: 'The solution pages this site shows, listing fields only (cards, menu items, sitemap)',
-    description: `[{ slug, name, group, tone, color, iconUrl, summary, featured, updatedAt }]. featured is "Most requested" for this site (Mappings → Solutions). A page whose group is unpublished or not on this site is still listed: the website leaves it out of the menu and /solutions only. ${SITE_CONTENT}`,
+    description: `[{ slug, name, group, tone, color, icon, iconUrl, summary, featured, updatedAt }]. featured is "Most requested" for this site (Mappings → Solutions). A page whose group is unpublished or not on this site is still listed: the website leaves it out of the menu and /solutions only. ${SITE_CONTENT}`,
     ...site,
   },
   {
@@ -593,6 +593,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/services/:id`,
     tag: 'Admin: services',
     summary: 'Change a service’s main fields',
+    description:
+      'proofCaseStudyId: the case study the case study panel shows (null = none). Its parts fill the proof fields left empty. 409 REFERENCE_ERROR: no such case study.',
     body: updateServiceSchema,
     ...writer,
   },

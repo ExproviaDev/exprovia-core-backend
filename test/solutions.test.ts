@@ -9,7 +9,7 @@ import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
 
 /*
  * The website's contract (exprovia-web-frontend, ashish: src/schemas/solutionPage.schema.ts),
- * with iconUrl instead of an icon name, as the backend sends it. null and [] are "not provided".
+ * with icon (a Lucide name) and the old iconUrl (Cloudinary SVG, used while icon is null). null and [] are "not provided".
  */
 const blankToUndefined = (v: unknown) =>
   v === null || (typeof v === 'string' && v.trim() === '') ? undefined : v;
@@ -18,6 +18,10 @@ const list = <T extends z.ZodType>(item: T) => z.preprocess((v) => v ?? [], z.ar
 const text = z.string().trim().min(1);
 const slug = text.regex(/^[a-z][a-z0-9-]*$/);
 const hrefSchema = z.string().regex(/^(#[A-Za-z][\w-]*|\/(?!\/)\S*|https:\/\/\S+)$/);
+const icon = z
+  .string()
+  .regex(/^Lu[A-Z]\w*$/)
+  .nullable();
 const iconUrl = z.string().url().nullable();
 const tone = z.enum(['p', 's', 't']);
 const color = z.string().regex(/^#[0-9A-F]{6}$/);
@@ -29,6 +33,7 @@ const identity = {
   group: slug,
   tone,
   color,
+  icon,
   iconUrl,
   summary: text,
   featured: z.boolean(),
@@ -41,6 +46,7 @@ const groupSchema = z
     label: text,
     title: text,
     intro: text,
+    icon,
     iconUrl,
     tone,
     color,
@@ -70,7 +76,7 @@ const pageSchema = z
     capabilities: z
       .object({
         ...heading,
-        items: z.array(z.object({ iconUrl, title: text, description: text }).strict()).min(1),
+        items: z.array(z.object({ icon, iconUrl, title: text, description: text }).strict()).min(1),
       })
       .strict()
       .nullable(),
@@ -188,13 +194,14 @@ describe('public: the seeded mock comes back in the website shape', () => {
     expect(res.data.hero.stats).toEqual(mock.hero.stats);
     expect(res.data.challenges.items).toEqual(mock.challenges!.items);
     expect(res.data.capabilities.items).toEqual(
-      mock.capabilities!.items.map((c) => ({ iconUrl: null, ...c })),
+      mock.capabilities!.items.map((c) => ({ icon: null, iconUrl: null, ...c })),
     );
     expect(res.data.cta.primary).toEqual(mock.cta.primary);
     expect(res.data.related).toEqual(mock.related);
     expect(res.data.group).toBe('industry');
     expect(res.data.tone).toBe('p');
     expect(res.data.color).toBe('#5B3DF5');
+    expect(res.data.icon).toBeNull();
     expect(res.data.iconUrl).toBeNull();
     expect(res.data.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
@@ -253,6 +260,7 @@ describe('the four website APIs (like the services)', () => {
       name: text,
       tone,
       color,
+      icon,
       iconUrl,
       imageUrl: z.string().nullable(),
       summary: text,
@@ -287,6 +295,7 @@ describe('the four website APIs (like the services)', () => {
       id: 'industry',
       label: 'By industry',
       href: '/solutions#industries',
+      icon: null,
       iconUrl: null,
       tone: 'p',
       color: '#5B3DF5',
@@ -334,6 +343,7 @@ describe('bootstrap: Solutions columns come from the tables', () => {
       view_all: { label: 'View all', href: '/solutions#industries' },
       tone: 'p',
       color: '#5B3DF5',
+      icon: null,
       iconUrl: null,
     });
     expect(cols[0].items[0]).toEqual({
@@ -519,7 +529,7 @@ describe('admin rules', () => {
     );
   });
 
-  it('a bad link, a non-Cloudinary icon, a lone CTA label → 400; blank means null', async () => {
+  it('a bad link, a non-Cloudinary or non-Lucide icon, a lone CTA label → 400; blank means null', async () => {
     const id = await newSolution('field-rules', 'goal', [mainId]);
     const patch = (b: unknown) => adminReq(writer, 'PATCH', `/solutions/${id}`, b);
     expect((await patch({ ctaLabel: 'Go', ctaHref: 'javascript:alert(1)' })).status).toBe(400);
@@ -527,6 +537,8 @@ describe('admin rules', () => {
     expect((await patch({ ctaLabel: 'Go' })).status).toBe(400);
     expect((await patch({ iconUrl: 'https://example.com/icon.svg' })).status).toBe(400);
     expect((await patch({ iconUrl: 'https://res.cloudinary.com/demo/icon.png' })).status).toBe(400);
+    expect((await patch({ icon: 'LuNotAnIcon' })).status).toBe(400);
+    expect((await patch({ icon: 'factory' })).status).toBe(400);
     expect(
       (
         await adminReq(writer, 'PUT', `/solutions/${id}/capabilities`, {
@@ -534,11 +546,21 @@ describe('admin rules', () => {
         })
       ).status,
     ).toBe(400);
-    await expectOk(patch({ iconUrl: ICON, ctaLabel: 'Go', ctaHref: '/#contact', heroEyebrow: '' }));
+    await expectOk(
+      patch({ icon: 'LuFactory', iconUrl: ICON, ctaLabel: 'Go', ctaHref: '/#contact', heroEyebrow: '' }),
+    );
     const page = await body('/solution-pages/field-rules', KEY_MAIN);
+    expect(page.data.icon).toBe('LuFactory');
     expect(page.data.iconUrl).toBe(ICON);
     expect(page.data.cta.primary).toEqual({ label: 'Go', href: '/#contact' });
     expect(page.data.hero.eyebrow).toBeNull();
+    await expectOk(
+      adminReq(writer, 'PUT', `/solutions/${id}/capabilities`, {
+        items: [{ icon: 'LuStore', title: 'T', description: 'D' }],
+      }),
+    );
+    const caps = (await body('/solution-pages/field-rules', KEY_MAIN)).data.capabilities.items;
+    expect(caps).toEqual([{ icon: 'LuStore', iconUrl: null, title: 'T', description: 'D' }]);
     expect(
       (
         await adminReq(writer, 'PUT', `/solutions/${id}/stats/hero`, {

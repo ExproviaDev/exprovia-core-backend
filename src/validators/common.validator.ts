@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LUCIDE_ICON_NAMES } from '../lib/lucideIcons';
 
 // সব module-এ বারবার লাগে এমন zod schema — এক জায়গায়, যাতে নিয়ম সব route-এ একই থাকে
 
@@ -8,6 +9,12 @@ export const slugSchema = z
   .min(2)
   .max(255)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens');
+
+/** Lucide icon name from react-icons/lu, e.g. "LuShoppingCart". The website renders it by this name. */
+export const lucideIcon = z
+  .string()
+  .trim()
+  .refine((v) => LUCIDE_ICON_NAMES.has(v), 'Pick an icon from the list (a Lucide name like LuShoppingCart)');
 
 export const idParam = z.object({ id: z.string().uuid() });
 export const slugParam = z.object({ slug: slugSchema });

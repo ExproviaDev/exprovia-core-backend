@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SERVICE_STATUSES, SOLUTION_SECTION_KEYS, SOLUTION_STAT_BLOCKS, solutions } from '../db/schema';
 import { paginationQuery, searchQuery, sortable } from '../lib/pagination';
+import { lucideIcon } from './common.validator';
 import { HREF_RE } from './service.validator';
 
 /*
@@ -28,7 +29,7 @@ const slug = (max: number) => z.string().trim().min(2).max(max).regex(SLUG_RE, s
 /** Same rule as the website's hrefSchema: /path, #anchor or https:// (no javascript:, no //host) */
 const href = z.string().trim().max(500).regex(HREF_RE, 'Use #anchor, /path or an https:// link');
 
-/** A Cloudinary SVG link: the only kind of icon the website draws */
+/** Old icon kind: a Cloudinary SVG link. New icons are Lucide names (icon); the website uses iconUrl only while icon is empty. */
 export const CLOUDINARY_SVG_RE = /^https:\/\/res\.cloudinary\.com\/[^\s?#]+\.svg$/;
 export const cloudinarySvgUrl = z
   .string()
@@ -60,6 +61,7 @@ const groupFields = {
   label: text(100),
   title: text(255),
   intro: longText,
+  icon: opt(lucideIcon),
   iconUrl: opt(cloudinarySvgUrl),
   color: opt(color),
   statLabel: opt(text(100)),
@@ -94,6 +96,7 @@ const solutionFields = {
   groupId: uuid,
   name: text(255),
   summary: longText,
+  icon: opt(lucideIcon),
   iconUrl: opt(cloudinarySvgUrl),
   imageUrl: opt(imageUrl),
   color: opt(color),
@@ -175,7 +178,12 @@ export const statsSchema = items(stat, STAT_LIMITS.results);
 
 export const challengesSchema = items(z.object({ title: text(255), description: longText }), 9);
 export const capabilitiesSchema = items(
-  z.object({ iconUrl: opt(cloudinarySvgUrl), title: text(255), description: longText }),
+  z.object({
+    icon: opt(lucideIcon),
+    iconUrl: opt(cloudinarySvgUrl),
+    title: text(255),
+    description: longText,
+  }),
   12,
 );
 const step = z.object({ title: text(255), description: longText, duration: opt(text(50)) });

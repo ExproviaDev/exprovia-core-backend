@@ -1,5 +1,5 @@
 {
-  "id": "289ee491-b6b5-4f4e-b31e-94ffe09af8b0",
+  "id": "be14dae7-16b3-4687-88b8-fa9d2af87dd2",
   "prevId": "7845343e-134c-4cc2-9c4e-414cad3b4606",
   "version": "7",
   "dialect": "postgresql",
@@ -2212,6 +2212,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "proof_case_study_id": {
+          "name": "proof_case_study_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2294,6 +2300,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "idx_services_proof_case_study": {
+          "name": "idx_services_proof_case_study",
+          "columns": [
+            {
+              "expression": "proof_case_study_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2308,6 +2329,19 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "services_proof_case_study_id_case_studies_id_fk": {
+          "name": "services_proof_case_study_id_case_studies_id_fk",
+          "tableFrom": "services",
+          "tableTo": "case_studies",
+          "columnsFrom": [
+            "proof_case_study_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -4940,6 +4974,130 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.solution_default_process": {
+      "name": "solution_default_process",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "eyebrow": {
+          "name": "eyebrow",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "heading": {
+          "name": "heading",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "intro": {
+          "name": "intro",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "chk_solution_default_process_single": {
+          "name": "chk_solution_default_process_single",
+          "value": "\"solution_default_process\".\"id\" = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.solution_default_process_steps": {
+      "name": "solution_default_process_steps",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "duration": {
+          "name": "duration",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_solution_default_process_steps_order": {
+          "name": "idx_solution_default_process_steps_order",
+          "columns": [
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.solution_faqs": {
       "name": "solution_faqs",
       "schema": "",
@@ -5371,13 +5529,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
         "eyebrow": {
           "name": "eyebrow",
           "type": "varchar(100)",
@@ -5733,6 +5884,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::text[]"
+        },
+        "use_default_process": {
+          "name": "use_default_process",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "results_note": {
           "name": "results_note",

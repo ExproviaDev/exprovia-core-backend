@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
 import { SERVICE_STATUSES, serviceStatus, type ServiceStatus } from './_status';
+import { caseStudies } from './caseStudies';
 import { solutionServices } from './solutions';
 
 export { SERVICE_STATUSES, serviceStatus, type ServiceStatus };
@@ -27,30 +28,6 @@ export { SERVICE_STATUSES, serviceStatus, type ServiceStatus };
 
 // ───────── Enums ─────────
 
-export const SERVICE_ICONS = [
-  'chat',
-  'target',
-  'connect',
-  'calendar',
-  'cart',
-  'book',
-  'users',
-  'globe',
-  'handoff',
-  'shield',
-  'chart',
-  'spark',
-  'form',
-  'lock',
-  'eye',
-  'refresh',
-  'mail',
-  'search',
-  'pen',
-  'code',
-  'launch',
-  'database',
-] as const; // = the frontend's serviceIconPaths.ts; a new icon needs a migration
 export const SECTION_KEYS = [
   'problems',
   'use_cases',
@@ -80,11 +57,11 @@ export const EXTRA_SECTION_AFTER = [
 export const SECTION_BACKGROUNDS = ['plain', 'dotted', 'lavender', 'peach'] as const;
 export const MEDIA_TYPES = ['image', 'video'] as const;
 
-export type ServiceIcon = (typeof SERVICE_ICONS)[number];
 export type SectionKey = (typeof SECTION_KEYS)[number];
 export type CardSection = (typeof CARD_SECTIONS)[number];
 
-export const serviceIcon = pgEnum('service_icon', SERVICE_ICONS);
+/** A Lucide icon name from react-icons/lu, e.g. 'LuShoppingCart' (checked against src/lib/lucideIcons.ts). */
+const serviceIcon = (name: string) => varchar(name, { length: 64 });
 export const serviceSectionKey = pgEnum('service_section_key', SECTION_KEYS);
 export const serviceCardSection = pgEnum('service_card_section', CARD_SECTIONS);
 export const chatSender = pgEnum('chat_sender', CHAT_SENDERS);
@@ -180,6 +157,8 @@ export const services = pgTable(
     proofPoints: textList('proof_points'),
     proofLinkLabel: varchar('proof_link_label', { length: 100 }),
     proofLinkHref: varchar('proof_link_href', { length: 500 }),
+    // the case study the panel shows: its headline, summary, first 3 metrics and link fill what is empty
+    proofCaseStudyId: uuid('proof_case_study_id').references(() => caseStudies.id, { onDelete: 'set null' }),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -189,6 +168,7 @@ export const services = pgTable(
     index('idx_services_title_trgm').using('gin', t.title.op('gin_trgm_ops')), // ?q= search
     index('idx_services_status').on(t.status),
     index('idx_services_category_position').on(t.categoryId, t.categoryPosition),
+    index('idx_services_proof_case_study').on(t.proofCaseStudyId), // a case study change finds its services
     check('chk_services_hero_primary', sql`(${t.heroPrimaryLabel} IS NULL) = (${t.heroPrimaryHref} IS NULL)`),
     check(
       'chk_services_hero_secondary',
@@ -463,6 +443,7 @@ export const servicesRelations = relations(services, ({ one, many }) => ({
   faqs: many(serviceFaqs),
   chatScenarios: many(serviceChatScenarios),
   extraSections: many(serviceExtraSections),
+  proofCaseStudy: one(caseStudies, { fields: [services.proofCaseStudyId], references: [caseStudies.id] }),
   solutions: many(solutionServices), // solutions that list this service (no column here)
 }));
 

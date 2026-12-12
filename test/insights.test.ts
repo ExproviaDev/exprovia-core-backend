@@ -434,8 +434,10 @@ describe('revalidation', () => {
 });
 
 describe('helpers', () => {
-  it('plainText and headingId drop bold and link marks', () => {
+  it('plainText and headingId drop every mark (bold, italic, struck, code, links)', () => {
     expect(plainText('Read **this** [guide](/x)')).toBe('Read this guide');
+    expect(plainText('***A*** **b** *c* ~~d~~ `e` [f](/g)')).toBe('A b c d e f');
+    expect(plainText('2 * 3 * 4 and * not *')).toBe('2 * 3 * 4 and * not *');
     expect(headingId('What Is an AI Agent, **Really**?')).toBe('what-is-an-ai-agent-really');
     expect(headingId('2026 plan')).toBe('section-2026-plan');
   });
@@ -446,6 +448,7 @@ describe('helpers', () => {
 
   it('inlineIssue allows only safe links', () => {
     expect(inlineIssue('[a](/x) [b](#y) [c](https://z.example)')).toBeNull();
+    expect(inlineIssue('***a*** **b** *c* ~~d~~ `e` [f](/g)')).toBeNull(); // every mark is allowed
     expect(inlineIssue('[a](//evil.example)')).toMatch(/not a safe link/);
     expect(inlineIssue('[a](data:text/html,x)')).toMatch(/not a safe link/);
     expect(inlineIssue('[a](/x (y))')).not.toBeNull();
