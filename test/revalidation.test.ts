@@ -250,7 +250,7 @@ describe('revalidation: main service on a site without its services', () => {
       description: 'Block text.',
       cardDescription: 'Home card text.',
       tags: ['One'],
-      icon: 'chat',
+      icon: 'LuMessageCircle',
       color: '#5b3df5',
       imageUrl: 'https://cdn.example.com/agents.png',
     });
