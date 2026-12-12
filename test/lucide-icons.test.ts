@@ -15,7 +15,7 @@ describe('Lucide icon names', () => {
     expect([...LUCIDE_ICON_NAMES].sort()).toEqual(names.sort());
   });
 
-  it('migration 0019 turned the old enum names into Lucide names', async () => {
+  it('migration 0020 turned the old enum names into Lucide names', async () => {
     // the 6 main services come from migration 0002 with the old names (chat, spark …)
     const cats = await db.select({ icon: serviceCategories.icon }).from(serviceCategories);
     const svc = await db

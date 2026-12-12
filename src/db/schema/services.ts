@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
 import { SERVICE_STATUSES, serviceStatus, type ServiceStatus } from './_status';
+import { caseStudies } from './caseStudies';
 import { solutionServices } from './solutions';
 
 export { SERVICE_STATUSES, serviceStatus, type ServiceStatus };
@@ -156,6 +157,8 @@ export const services = pgTable(
     proofPoints: textList('proof_points'),
     proofLinkLabel: varchar('proof_link_label', { length: 100 }),
     proofLinkHref: varchar('proof_link_href', { length: 500 }),
+    // the case study the panel shows: its headline, summary, first 3 metrics and link fill what is empty
+    proofCaseStudyId: uuid('proof_case_study_id').references(() => caseStudies.id, { onDelete: 'set null' }),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -165,6 +168,7 @@ export const services = pgTable(
     index('idx_services_title_trgm').using('gin', t.title.op('gin_trgm_ops')), // ?q= search
     index('idx_services_status').on(t.status),
     index('idx_services_category_position').on(t.categoryId, t.categoryPosition),
+    index('idx_services_proof_case_study').on(t.proofCaseStudyId), // a case study change finds its services
     check('chk_services_hero_primary', sql`(${t.heroPrimaryLabel} IS NULL) = (${t.heroPrimaryHref} IS NULL)`),
     check(
       'chk_services_hero_secondary',
@@ -439,6 +443,7 @@ export const servicesRelations = relations(services, ({ one, many }) => ({
   faqs: many(serviceFaqs),
   chatScenarios: many(serviceChatScenarios),
   extraSections: many(serviceExtraSections),
+  proofCaseStudy: one(caseStudies, { fields: [services.proofCaseStudyId], references: [caseStudies.id] }),
   solutions: many(solutionServices), // solutions that list this service (no column here)
 }));
 

@@ -182,7 +182,11 @@ export const Revalidation = {
     ]);
     const own = { siteIds: rows.map((r) => r.siteId), tags };
     // a service card shows on the solution pages that list it
-    return type === 'SERVICE' ? Revalidation.merge(own, await Revalidation.collectServiceSolutions(id)) : own;
+    if (type === 'SERVICE') return Revalidation.merge(own, await Revalidation.collectServiceSolutions(id));
+    // a case study fills the case study panel of the service pages that chose it
+    if (type === 'CASE_STUDY')
+      return Revalidation.merge(own, await Revalidation.collectCaseStudyServices(id));
+    return own;
   },
 
   /**
@@ -280,15 +284,45 @@ export const Revalidation = {
     );
   },
 
-  /** The sites that show any of the category's services must refresh their lists and those service pages */
-  async collectCategory(categoryId: string): Promise<RevalTarget> {
+  /** The service pages whose case study panel shows this case study, on the sites that show them */
+  async collectCaseStudyServices(caseStudyId: string): Promise<RevalTarget> {
     const rows = await db
       .selectDistinct({ siteId: contentSiteMappings.siteId, slug: services.slug })
-      .from(contentSiteMappings)
-      .innerJoin(services, eq(services.id, contentSiteMappings.entityId))
-      .where(and(eq(contentSiteMappings.entityType, 'SERVICE'), eq(services.categoryId, categoryId)));
+      .from(services)
+      .innerJoin(
+        contentSiteMappings,
+        and(eq(contentSiteMappings.entityType, 'SERVICE'), eq(contentSiteMappings.entityId, services.id)),
+      )
+      .where(eq(services.proofCaseStudyId, caseStudyId));
     return {
       siteIds: [...new Set(rows.map((r) => r.siteId))],
+      tags: [...new Set(rows.map((r) => `service-page:${r.slug}`))],
+    };
+  },
+
+  /**
+   * The sites that show the category itself (its own SERVICE_CATEGORY mapping: it is listed even
+   * with no services there) or any of its services must refresh their lists and those service pages
+   */
+  async collectCategory(categoryId: string): Promise<RevalTarget> {
+    const [rows, own] = await Promise.all([
+      db
+        .selectDistinct({ siteId: contentSiteMappings.siteId, slug: services.slug })
+        .from(contentSiteMappings)
+        .innerJoin(services, eq(services.id, contentSiteMappings.entityId))
+        .where(and(eq(contentSiteMappings.entityType, 'SERVICE'), eq(services.categoryId, categoryId))),
+      db
+        .select({ siteId: contentSiteMappings.siteId })
+        .from(contentSiteMappings)
+        .where(
+          and(
+            eq(contentSiteMappings.entityType, 'SERVICE_CATEGORY'),
+            eq(contentSiteMappings.entityId, categoryId),
+          ),
+        ),
+    ]);
+    return {
+      siteIds: [...new Set([...rows, ...own].map((r) => r.siteId))],
       tags: [...SERVICE_LIST_TAGS, ...new Set(rows.map((r) => `service-page:${r.slug}`))],
     };
   },

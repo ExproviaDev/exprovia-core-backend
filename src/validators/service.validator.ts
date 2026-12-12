@@ -152,6 +152,8 @@ const serviceFields = {
   proofPoints: z.array(text(255)).max(10),
   proofLinkLabel: opt(text(100)),
   proofLinkHref: opt(href),
+  /** the case study the panel shows; its parts fill whatever is empty above (null = none) */
+  proofCaseStudyId: opt(z.string().uuid()),
 };
 
 /** New service: the card and the category are enough. The route fills hero, SEO and CTA from them. */

@@ -1,5 +1,5 @@
 {
-  "id": "a1e36cf3-2662-4568-8275-4f327d035de0",
+  "id": "be14dae7-16b3-4687-88b8-fa9d2af87dd2",
   "prevId": "7845343e-134c-4cc2-9c4e-414cad3b4606",
   "version": "7",
   "dialect": "postgresql",
@@ -236,7 +236,8 @@
         },
         "icon": {
           "name": "icon",
-          "type": "varchar(64)",
+          "type": "service_icon",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
@@ -360,7 +361,8 @@
         },
         "icon": {
           "name": "icon",
-          "type": "varchar(64)",
+          "type": "service_icon",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
@@ -696,7 +698,8 @@
         },
         "icon": {
           "name": "icon",
-          "type": "varchar(64)",
+          "type": "service_icon",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": false
         },
@@ -1209,7 +1212,8 @@
         },
         "icon": {
           "name": "icon",
-          "type": "varchar(64)",
+          "type": "service_icon",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
@@ -1301,7 +1305,8 @@
         },
         "icon": {
           "name": "icon",
-          "type": "varchar(64)",
+          "type": "service_icon",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": false
         },
@@ -1662,7 +1667,8 @@
         },
         "icon": {
           "name": "icon",
-          "type": "varchar(64)",
+          "type": "service_icon",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
@@ -2011,7 +2017,8 @@
         },
         "icon_name": {
           "name": "icon_name",
-          "type": "varchar(64)",
+          "type": "service_icon",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": false
         },
@@ -2205,6 +2212,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "proof_case_study_id": {
+          "name": "proof_case_study_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2287,6 +2300,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "idx_services_proof_case_study": {
+          "name": "idx_services_proof_case_study",
+          "columns": [
+            {
+              "expression": "proof_case_study_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2301,6 +2329,19 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "services_proof_case_study_id_case_studies_id_fk": {
+          "name": "services_proof_case_study_id_case_studies_id_fk",
+          "tableFrom": "services",
+          "tableTo": "case_studies",
+          "columnsFrom": [
+            "proof_case_study_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -8163,6 +8204,34 @@
         "use_cases",
         "features",
         "trust"
+      ]
+    },
+    "public.service_icon": {
+      "name": "service_icon",
+      "schema": "public",
+      "values": [
+        "chat",
+        "target",
+        "connect",
+        "calendar",
+        "cart",
+        "book",
+        "users",
+        "globe",
+        "handoff",
+        "shield",
+        "chart",
+        "spark",
+        "form",
+        "lock",
+        "eye",
+        "refresh",
+        "mail",
+        "search",
+        "pen",
+        "code",
+        "launch",
+        "database"
       ]
     },
     "public.service_media_type": {
