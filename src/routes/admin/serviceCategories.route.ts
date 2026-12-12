@@ -67,9 +67,10 @@ r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema),
     .from(serviceCategories)
     .where(eq(serviceCategories.id, id));
   if (!cat) throw notFound('Category');
+  // before and after: a site that loses the category must refresh too
+  const before = await Revalidation.collectCategory(id);
   const { after } = await setSites('SERVICE_CATEGORY', id, c.req.valid('json').siteIds);
-  // only sites that show its services can change
-  Revalidation.dispatch(await Revalidation.collectCategory(id), 'category.sites');
+  Revalidation.dispatch(Revalidation.merge(before, await Revalidation.collectCategory(id)), 'category.sites');
   return c.json({ success: true, data: { siteIds: after } });
 });
 
