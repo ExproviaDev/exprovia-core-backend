@@ -141,6 +141,27 @@
       "when": 1797057696535,
       "tag": "0019_service_proof_case_study",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797069227446,
+      "tag": "0020_lucide_service_icons",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797069234377,
+      "tag": "0021_lucide_solution_icons",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797069236126,
+      "tag": "0022_lucide_work_highlight_icons",
+      "breakpoints": true
     }
   ]
 }

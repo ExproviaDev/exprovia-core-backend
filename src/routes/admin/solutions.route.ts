@@ -133,6 +133,7 @@ function toEditor(s: FullSolution, siteIds: string[]) {
     resultStats: stats('results'),
     challenges: challenges.map((c) => ({ title: c.title, description: c.description })),
     capabilities: capabilities.map((c) => ({
+      icon: c.icon,
       iconUrl: c.iconUrl,
       title: c.title,
       description: c.description,
@@ -166,6 +167,7 @@ r.get('/', validate('query', solutionListQuery), async (c) => {
         slug: solutions.slug,
         name: solutions.name,
         summary: solutions.summary,
+        icon: solutions.icon,
         iconUrl: solutions.iconUrl,
         color: solutions.color,
         status: solutions.status,
@@ -392,6 +394,7 @@ r.put('/:id/capabilities', validate('param', idParam), validate('json', capabili
         items.map((x, position) => ({
           solutionId: id,
           position,
+          icon: x.icon ?? null,
           iconUrl: x.iconUrl ?? null,
           title: x.title,
           description: x.description,

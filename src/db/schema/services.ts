@@ -28,30 +28,6 @@ export { SERVICE_STATUSES, serviceStatus, type ServiceStatus };
 
 // ───────── Enums ─────────
 
-export const SERVICE_ICONS = [
-  'chat',
-  'target',
-  'connect',
-  'calendar',
-  'cart',
-  'book',
-  'users',
-  'globe',
-  'handoff',
-  'shield',
-  'chart',
-  'spark',
-  'form',
-  'lock',
-  'eye',
-  'refresh',
-  'mail',
-  'search',
-  'pen',
-  'code',
-  'launch',
-  'database',
-] as const; // = the frontend's serviceIconPaths.ts; a new icon needs a migration
 export const SECTION_KEYS = [
   'problems',
   'use_cases',
@@ -81,11 +57,11 @@ export const EXTRA_SECTION_AFTER = [
 export const SECTION_BACKGROUNDS = ['plain', 'dotted', 'lavender', 'peach'] as const;
 export const MEDIA_TYPES = ['image', 'video'] as const;
 
-export type ServiceIcon = (typeof SERVICE_ICONS)[number];
 export type SectionKey = (typeof SECTION_KEYS)[number];
 export type CardSection = (typeof CARD_SECTIONS)[number];
 
-export const serviceIcon = pgEnum('service_icon', SERVICE_ICONS);
+/** A Lucide icon name from react-icons/lu, e.g. 'LuShoppingCart' (checked against src/lib/lucideIcons.ts). */
+const serviceIcon = (name: string) => varchar(name, { length: 64 });
 export const serviceSectionKey = pgEnum('service_section_key', SECTION_KEYS);
 export const serviceCardSection = pgEnum('service_card_section', CARD_SECTIONS);
 export const chatSender = pgEnum('chat_sender', CHAT_SENDERS);
