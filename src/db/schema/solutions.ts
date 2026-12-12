@@ -7,7 +7,6 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
-  smallint,
   text,
   timestamp,
   uuid,
@@ -98,7 +97,6 @@ export const solutions = pgTable(
     heroIntro: text('hero_intro').notNull(),
     heroHighlights: textList('hero_highlights'),
 
-    useDefaultProcess: boolean('use_default_process').notNull().default(true),
     resultsNote: text('results_note'),
 
     ctaHeading: varchar('cta_heading', { length: 255 }).notNull(),
@@ -117,13 +115,14 @@ export const solutions = pgTable(
   ],
 );
 
-// ───────── Section headings (override; no row or null = the website's default) ─────────
+// ───────── Section headings and on/off (no row = shown, with the website's default heading) ─────────
 
 export const solutionSections = pgTable(
   'solution_sections',
   {
     solutionId: solutionRef(),
     sectionKey: solutionSectionKey('section_key').notNull(),
+    enabled: boolean('enabled').notNull().default(true), // off: hidden on the page, its content kept
     eyebrow: varchar('eyebrow', { length: 100 }),
     heading: varchar('heading', { length: 255 }),
     intro: text('intro'),
@@ -193,34 +192,6 @@ export const solutionFaqs = pgTable(
     answer: text('answer').notNull(),
   },
   (t) => [index('idx_solution_faqs_order').on(t.solutionId, t.position)],
-);
-
-// ───────── The default process (one row, used by every page with use_default_process) ─────────
-
-export const solutionDefaultProcess = pgTable(
-  'solution_default_process',
-  {
-    id: smallint('id').primaryKey().default(1),
-    eyebrow: varchar('eyebrow', { length: 100 }),
-    heading: varchar('heading', { length: 255 }),
-    intro: text('intro'),
-    updatedAt: updatedAt(),
-  },
-  (t) => [check('chk_solution_default_process_single', sql`${t.id} = 1`)],
-);
-
-export const solutionDefaultProcessSteps = pgTable(
-  'solution_default_process_steps',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    position: position(),
-    title: varchar('title', { length: 255 }).notNull(),
-    description: text('description').notNull(),
-    duration: varchar('duration', { length: 50 }),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [index('idx_solution_default_process_steps_order').on(t.position)],
 );
 
 // ───────── Joins ─────────

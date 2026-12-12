@@ -45,7 +45,6 @@ import { uniqueOr409 } from '../../services/solutionAdmin.service';
 import {
   buildSolutionPage,
   indexInGroup,
-  loadDefaultProcess,
   loadSolution,
   missingForPublish,
   type FullSolution,
@@ -107,7 +106,12 @@ function toEditor(s: FullSolution, siteIds: string[]) {
       const row = s.sections.find((x) => x.sectionKey === key);
       return [
         key,
-        { eyebrow: row?.eyebrow ?? null, heading: row?.heading ?? null, intro: row?.intro ?? null },
+        {
+          enabled: row?.enabled ?? true,
+          eyebrow: row?.eyebrow ?? null,
+          heading: row?.heading ?? null,
+          intro: row?.intro ?? null,
+        },
       ];
     }),
   );
@@ -208,7 +212,6 @@ r.get('/:id/preview', validate('param', idParam), async (c) => {
   const data = buildSolutionPage(full, {
     index: await indexInGroup(id, full.groupId),
     featured: false,
-    defaultProcess: await loadDefaultProcess(),
   });
   return c.json({ success: true, data });
 });
@@ -329,7 +332,7 @@ r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema),
 
 // ───────── Tabs ─────────
 
-// PUT /admin/solutions/:id/sections/:key — one section's heading (all null = the website's default)
+// PUT /admin/solutions/:id/sections/:key — one section's on/off and heading (null = the website's default)
 r.put(
   '/:id/sections/:key',
   validate('param', solutionSectionParam),
@@ -337,7 +340,12 @@ r.put(
   async (c) => {
     const { id, key } = c.req.valid('param');
     const b = c.req.valid('json');
-    const values = { eyebrow: b.eyebrow ?? null, heading: b.heading ?? null, intro: b.intro ?? null };
+    const values = {
+      enabled: b.enabled,
+      eyebrow: b.eyebrow ?? null,
+      heading: b.heading ?? null,
+      intro: b.intro ?? null,
+    };
     await saveTab(id, `solution.section.${key}`, async (tx) => {
       await tx
         .insert(solutionSections)

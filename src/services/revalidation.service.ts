@@ -256,18 +256,6 @@ export const Revalidation = {
     return Revalidation.merge({ siteIds: groupSites.map((g) => g.siteId), tags: SOLUTION_LIST_TAGS }, pages);
   },
 
-  /** Every page that uses the default process */
-  async collectDefaultProcess(): Promise<RevalTarget> {
-    const rows = await db
-      .select({ id: solutions.id })
-      .from(solutions)
-      .where(eq(solutions.useDefaultProcess, true));
-    return solutionPagesTarget(
-      rows.map((r) => r.id),
-      ['solution-pages'],
-    );
-  },
-
   /** The solution pages that list this service (its card, or its slug in serviceIds) */
   async collectServiceSolutions(serviceId: string): Promise<RevalTarget> {
     const rows = await db

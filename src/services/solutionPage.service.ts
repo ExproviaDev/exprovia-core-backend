@@ -4,8 +4,6 @@ import { db } from '../config/db';
 import {
   contentSiteMappings as m,
   services,
-  solutionDefaultProcess,
-  solutionDefaultProcessSteps,
   solutionGroups,
   solutions,
   SOLUTION_TONES,
@@ -68,20 +66,6 @@ export function loadSolution(where: { id: string } | { slug: string }) {
 export type FullSolution = NonNullable<Awaited<ReturnType<typeof loadSolution>>>;
 
 /** The default process: its heading row (may be missing) and its steps */
-export async function loadDefaultProcess() {
-  const [head, steps] = await Promise.all([
-    db.select().from(solutionDefaultProcess).where(eq(solutionDefaultProcess.id, 1)),
-    db.select().from(solutionDefaultProcessSteps).orderBy(asc(solutionDefaultProcessSteps.position)),
-  ]);
-  return {
-    eyebrow: head[0]?.eyebrow ?? null,
-    heading: head[0]?.heading ?? null,
-    intro: head[0]?.intro ?? null,
-    steps: steps.map((s) => ({ title: s.title, description: s.description, duration: s.duration })),
-  };
-}
-export type DefaultProcess = Awaited<ReturnType<typeof loadDefaultProcess>>;
-
 /** What this website may show next to the page: published services and solutions mapped here */
 export type SiteView = { serviceIds: Set<string>; solutionIds: Set<string> };
 
@@ -133,9 +117,11 @@ const section = <T extends object>(items: unknown[], value: T): T | null => (ite
  */
 export function buildSolutionPage(
   s: FullSolution,
-  opts: { index: number; featured: boolean; defaultProcess: DefaultProcess; view?: SiteView },
+  opts: { index: number; featured: boolean; view?: SiteView },
 ) {
   const sec = (key: string) => s.sections.find((x) => x.sectionKey === key);
+  /** a section turned off in the editor goes as null, like one with no items */
+  const on = (key: string) => sec(key)?.enabled !== false;
   const stats = (block: 'hero' | 'results') =>
     s.stats.filter((x) => x.block === block).map((x) => ({ value: x.value, label: x.label }));
   const { view } = opts;
@@ -145,12 +131,7 @@ export function buildSolutionPage(
     description: p.description,
     duration: p.duration,
   }));
-  const process = s.useDefaultProcess
-    ? section(opts.defaultProcess.steps, {
-        ...heading(opts.defaultProcess),
-        steps: opts.defaultProcess.steps,
-      })
-    : section(ownSteps, { ...heading(sec('process')), steps: ownSteps });
+  const process = on('process') ? section(ownSteps, { ...heading(sec('process')), steps: ownSteps }) : null;
 
   const challenges = s.challenges.map((c) => ({ title: c.title, description: c.description }));
   const capabilities = s.capabilities.map((c) => ({
@@ -178,14 +159,20 @@ export function buildSolutionPage(
       highlights: s.heroHighlights,
       stats: stats('hero'),
     },
-    challenges: section(challenges, { ...heading(sec('challenges')), items: challenges }),
-    capabilities: section(capabilities, { ...heading(sec('capabilities')), items: capabilities }),
+    challenges: on('challenges')
+      ? section(challenges, { ...heading(sec('challenges')), items: challenges })
+      : null,
+    capabilities: on('capabilities')
+      ? section(capabilities, { ...heading(sec('capabilities')), items: capabilities })
+      : null,
     process,
-    results: section(results, { ...heading(sec('results')), items: results, note: s.resultsNote }),
+    results: on('results')
+      ? section(results, { ...heading(sec('results')), items: results, note: s.resultsNote })
+      : null,
     serviceIds: s.services
       .filter((x) => !view || view.serviceIds.has(x.serviceId))
       .map((x) => x.service.slug),
-    faqs: section(faqs, { ...heading(sec('faqs')), items: faqs }),
+    faqs: on('faqs') ? section(faqs, { ...heading(sec('faqs')), items: faqs }) : null,
     related: s.related.filter((x) => !view || view.solutionIds.has(x.relatedId)).map((x) => x.related.slug),
     cta: {
       heading: s.ctaHeading,
@@ -305,16 +292,15 @@ export async function sitePage(siteId: string, slug: string) {
   if (!hit) return null;
   const full = await loadSolution({ id: hit.id });
   if (!full) return null;
-  const [index, defaultProcess, view] = await Promise.all([
+  const [index, view] = await Promise.all([
     indexInGroup(full.id, full.groupId),
-    loadDefaultProcess(),
     siteView(
       siteId,
       full.services.map((x) => x.serviceId),
       full.related.map((x) => x.relatedId),
     ),
   ]);
-  return buildSolutionPage(full, { index, featured: hit.featured, defaultProcess, view });
+  return buildSolutionPage(full, { index, featured: hit.featured, view });
 }
 
 export const MENU_ITEMS_PER_COLUMN = 7;

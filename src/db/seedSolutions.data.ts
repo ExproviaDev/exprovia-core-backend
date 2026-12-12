@@ -1,7 +1,7 @@
 // Seed data for the solution tables, copied from the website mock
 // (exprovia-web-frontend, branch ashish, src/mocks/solutions.mock.ts). Icons are left out:
 // the tables take Cloudinary SVG links (iconUrl), set later in the dashboard.
-// Every page uses the shared delivery process (solution_default_process).
+// Every page gets its own copy of the same delivery process (SEED_PROCESS).
 
 export type SeedStat = { value: string; label: string };
 export type SeedPage = {
@@ -54,7 +54,8 @@ export const SEED_SOLUTION_GROUPS = [
   },
 ] as const;
 
-export const SEED_DEFAULT_PROCESS = {
+/** The delivery process each seeded page starts with (its own steps, editable per page) */
+export const SEED_PROCESS = {
   eyebrow: 'How we deliver',
   heading: 'From first call to a live system.',
   intro: 'A fixed scope, weekly demos and a clear handover, so you always know what happens next.',
