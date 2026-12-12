@@ -7,7 +7,12 @@ import { validate } from '../../lib/validate';
 import { slugParam } from '../../validators/common.validator';
 import { cached, siteCacheKey } from '../../services/cache.service';
 import { categoryShownOn, notOnThisSite } from '../../services/siteAccess.service';
-import { buildServicePage, loadService, toJson } from '../../services/servicePage.service';
+import {
+  buildServicePage,
+  loadService,
+  proofCaseStudyShown,
+  toJson,
+} from '../../services/servicePage.service';
 import type { AppEnv } from '../../types';
 
 const TTL = 300;
@@ -63,7 +68,7 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
     }
     const full = await loadService(row.id);
     if (!full) throw notFound('Service page');
-    return toJson(buildServicePage(full));
+    return toJson(buildServicePage(full, { caseStudyShown: await proofCaseStudyShown(full, site.id) }));
   });
   return c.json({ success: true, data });
 });

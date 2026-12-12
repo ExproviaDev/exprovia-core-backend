@@ -134,6 +134,13 @@
       "when": 1796902351453,
       "tag": "0018_stale_saracen",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797057696535,
+      "tag": "0019_service_proof_case_study",
+      "breakpoints": true
     }
   ]
 }
