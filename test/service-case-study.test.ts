@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { caseStudies, caseStudyMetrics, contentSiteMappings, services, sites } from '../src/db/schema';
+import { Revalidation } from '../src/services/revalidation.service';
 import { KEY_MAIN, KEY_P1, adminReq, categoryId, loginAs, publicGet } from './helpers';
 
 // The case study panel of a service page can show one case study: what the admin left empty comes
@@ -115,6 +116,11 @@ describe('service case study panel', () => {
     await ok(patch({ proofEyebrow: 'Case study' })); // any save clears this site's page cache
     expect((await page(KEY_MAIN)).proof).toBeUndefined();
     await db.update(caseStudies).set({ status: 'published' }).where(eq(caseStudies.id, cs.id));
+  });
+
+  it('a case study change refreshes the service pages that show it', async () => {
+    const target = await Revalidation.collect('CASE_STUDY', cs.id);
+    expect(target.tags).toEqual(expect.arrayContaining([`case-study:${cs.slug}`, `service-page:${SLUG}`]));
   });
 
   it('an unknown case study → 409, not a uuid → 400; null removes it', async () => {

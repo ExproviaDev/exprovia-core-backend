@@ -182,7 +182,11 @@ export const Revalidation = {
     ]);
     const own = { siteIds: rows.map((r) => r.siteId), tags };
     // a service card shows on the solution pages that list it
-    return type === 'SERVICE' ? Revalidation.merge(own, await Revalidation.collectServiceSolutions(id)) : own;
+    if (type === 'SERVICE') return Revalidation.merge(own, await Revalidation.collectServiceSolutions(id));
+    // a case study fills the case study panel of the service pages that chose it
+    if (type === 'CASE_STUDY')
+      return Revalidation.merge(own, await Revalidation.collectCaseStudyServices(id));
+    return own;
   },
 
   /**
@@ -278,6 +282,22 @@ export const Revalidation = {
       rows.map((r) => r.id),
       [],
     );
+  },
+
+  /** The service pages whose case study panel shows this case study, on the sites that show them */
+  async collectCaseStudyServices(caseStudyId: string): Promise<RevalTarget> {
+    const rows = await db
+      .selectDistinct({ siteId: contentSiteMappings.siteId, slug: services.slug })
+      .from(services)
+      .innerJoin(
+        contentSiteMappings,
+        and(eq(contentSiteMappings.entityType, 'SERVICE'), eq(contentSiteMappings.entityId, services.id)),
+      )
+      .where(eq(services.proofCaseStudyId, caseStudyId));
+    return {
+      siteIds: [...new Set(rows.map((r) => r.siteId))],
+      tags: [...new Set(rows.map((r) => `service-page:${r.slug}`))],
+    };
   },
 
   /** The sites that show any of the category's services must refresh their lists and those service pages */
