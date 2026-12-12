@@ -5,8 +5,7 @@ import {
   services,
   solutionCapabilities,
   solutionChallenges,
-  solutionDefaultProcess,
-  solutionDefaultProcessSteps,
+  solutionProcessSteps,
   solutionFaqs,
   solutionGroups,
   solutionRelated,
@@ -16,7 +15,7 @@ import {
   solutions,
   TONE_HEX,
 } from './schema';
-import { SEED_DEFAULT_PROCESS, SEED_SOLUTION_GROUPS, SEED_SOLUTIONS } from './seedSolutions.data';
+import { SEED_PROCESS, SEED_SOLUTION_GROUPS, SEED_SOLUTIONS } from './seedSolutions.data';
 
 /**
  * The solution groups and pages from the website mock, published and mapped on every site.
@@ -46,25 +45,6 @@ export async function seedSolutions(siteIds: string[]) {
     .from(solutionGroups);
   const groupId = new Map(groupRows.map((g) => [g.slug, g.id]));
 
-  // the shared delivery process (one row), steps only when there are none yet
-  await db
-    .insert(solutionDefaultProcess)
-    .values({
-      id: 1,
-      eyebrow: SEED_DEFAULT_PROCESS.eyebrow,
-      heading: SEED_DEFAULT_PROCESS.heading,
-      intro: SEED_DEFAULT_PROCESS.intro,
-    })
-    .onConflictDoNothing();
-  const [hasSteps] = await db
-    .select({ id: solutionDefaultProcessSteps.id })
-    .from(solutionDefaultProcessSteps)
-    .limit(1);
-  if (!hasSteps)
-    await db
-      .insert(solutionDefaultProcessSteps)
-      .values(SEED_DEFAULT_PROCESS.steps.map((s, position) => ({ position, ...s })));
-
   // pages: the main row; its lists only when the page is new
   const groupCount = new Map<string, number>();
   const now = new Date();
@@ -88,7 +68,6 @@ export async function seedSolutions(siteIds: string[]) {
         heroHeading: p.hero.heading,
         heroIntro: p.hero.intro,
         heroHighlights: p.hero.highlights ?? [],
-        useDefaultProcess: true,
         resultsNote: p.results?.note ?? null,
         ctaHeading: p.cta.heading,
         ctaText: p.cta.text,
@@ -128,10 +107,18 @@ export async function seedSolutions(siteIds: string[]) {
     const faqs = p.faqs?.items ?? [];
     if (faqs.length)
       await db.insert(solutionFaqs).values(faqs.map((f, position) => ({ solutionId, position, ...f })));
-    if (p.results?.heading)
-      await db
-        .insert(solutionSections)
-        .values({ solutionId, sectionKey: 'results', heading: p.results.heading });
+    await db
+      .insert(solutionProcessSteps)
+      .values(SEED_PROCESS.steps.map((s, position) => ({ solutionId, position, ...s })));
+    const { eyebrow, heading, intro } = SEED_PROCESS;
+    await db
+      .insert(solutionSections)
+      .values([
+        { solutionId, sectionKey: 'process' as const, eyebrow, heading, intro },
+        ...(p.results?.heading
+          ? [{ solutionId, sectionKey: 'results' as const, heading: p.results.heading }]
+          : []),
+      ]);
   }
 
   const solutionRows = await db.select({ id: solutions.id, slug: solutions.slug }).from(solutions);

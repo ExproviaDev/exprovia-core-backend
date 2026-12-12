@@ -8,8 +8,8 @@ export default async function setup() {
   assertTestDatabase(process.env.DATABASE_URL);
   await runMigrations();
   await db.execute(sql`TRUNCATE leads, revalidation_logs, content_site_mappings,
-    location_pages, services, case_studies, users, sites, solution_groups, solution_default_process,
-    solution_default_process_steps RESTART IDENTITY CASCADE`);
+    location_pages, services, case_studies, users, sites, solution_groups
+    RESTART IDENTITY CASCADE`);
   await seed();
   await queryClient.end();
 }

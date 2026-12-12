@@ -162,6 +162,13 @@
       "when": 1797069236126,
       "tag": "0022_lucide_work_highlight_icons",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797070493951,
+      "tag": "0023_solution_section_toggle",
+      "breakpoints": true
     }
   ]
 }

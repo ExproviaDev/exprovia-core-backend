@@ -584,12 +584,10 @@ describe('admin rules', () => {
     expect(page.data.color).toBe(TONE_HEX[page.data.tone as 'p' | 's' | 't']);
   });
 
-  it('process: the default, then its own steps and heading', async () => {
+  it('process: its own steps and heading; a new page has none', async () => {
     const id = await newSolution('own-process', 'goal', [mainId]);
     const first = await body('/solution-pages/own-process', KEY_MAIN);
-    expect(first.data.process.heading).toBe('From first call to a live system.');
-    expect(first.data.process.steps).toHaveLength(4);
-    await expectOk(adminReq(writer, 'PATCH', `/solutions/${id}`, { useDefaultProcess: false }));
+    expect(first.data.process).toBeNull();
     await expectOk(
       adminReq(writer, 'PUT', `/solutions/${id}/sections/process`, {
         heading: 'Our way',
@@ -615,6 +613,27 @@ describe('admin rules', () => {
         { title: 'Two', description: 'Second.', duration: null },
       ],
     });
+  });
+
+  it('a section switched off is hidden on the page, and its content is kept', async () => {
+    const id = await newSolution('section-toggle', 'goal', [mainId]);
+    const items = [{ title: 'Slow replies', description: 'Leads wait for days.' }];
+    await expectOk(adminReq(writer, 'PUT', `/solutions/${id}/challenges`, { items }));
+    const section = (b: Record<string, unknown>) =>
+      adminReq(writer, 'PUT', `/solutions/${id}/sections/challenges`, { heading: 'Pain', ...b });
+    expect((await body('/solution-pages/section-toggle', KEY_MAIN)).data.challenges.items).toEqual(items);
+
+    await expectOk(section({ enabled: false }));
+    expect((await body('/solution-pages/section-toggle', KEY_MAIN)).data.challenges).toBeNull();
+    const editor = await expectOk(adminReq(writer, 'GET', `/solutions/${id}`));
+    expect(editor.data.sections.challenges).toMatchObject({ enabled: false, heading: 'Pain' });
+    expect(editor.data.challenges).toEqual(items);
+
+    // no enabled in the body = on, as before
+    await expectOk(section({}));
+    const back = await body('/solution-pages/section-toggle', KEY_MAIN);
+    expect(back.data.challenges).toMatchObject({ heading: 'Pain', items });
+    expect((await section({ enabled: 'no' })).status).toBe(400);
   });
 
   it('list PUT keeps the order; the editor reads it back', async () => {
@@ -714,13 +733,5 @@ describe('revalidation', () => {
     );
     const [target] = spy.mock.calls.at(-1)!;
     expect(target.tags).toEqual(expect.arrayContaining(['solution-groups', 'solution-pages', 'bootstrap']));
-  });
-
-  it('the default process refreshes every page that uses it', async () => {
-    const spy = vi.spyOn(Revalidation, 'dispatch');
-    const cur = await expectOk(adminReq(writer, 'GET', '/solution-default-process'));
-    await expectOk(adminReq(writer, 'PUT', '/solution-default-process', cur.data));
-    const [target] = spy.mock.calls.at(-1)!;
-    expect(target.tags).toContain('solution-page:ecommerce-retail');
   });
 });

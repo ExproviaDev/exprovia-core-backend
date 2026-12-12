@@ -109,7 +109,6 @@ const solutionFields = {
   heroIntro: longText,
   heroHighlights: strList(255, 6),
 
-  useDefaultProcess: z.boolean(),
   resultsNote: opt(longText),
 
   ctaHeading: text(255),
@@ -162,6 +161,8 @@ export const solutionListQuery = paginationQuery.extend({
 
 export const solutionSectionParam = z.object({ id: uuid, key: z.enum(SOLUTION_SECTION_KEYS) });
 export const solutionSectionSchema = z.object({
+  /** off: the section is hidden on the page, its content is kept */
+  enabled: z.boolean().default(true),
   eyebrow: opt(text(100)),
   heading: opt(text(255)),
   intro: opt(longText),
@@ -191,10 +192,3 @@ export const solutionFaqsSchema = items(z.object({ question: text(500), answer: 
 
 export const solutionServicesSchema = z.object({ serviceIds: uniqueIds(30, 'service') });
 export const relatedSchema = z.object({ solutionIds: uniqueIds(3, 'solution') });
-
-export const defaultProcessSchema = z.object({
-  eyebrow: opt(text(100)),
-  heading: opt(text(255)),
-  intro: opt(longText),
-  steps: z.array(step).max(8),
-});
