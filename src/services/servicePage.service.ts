@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../config/db';
-import { services, type SectionKey } from '../db/schema';
+import { contentSiteMappings, services, type SectionKey } from '../db/schema';
 
 /*
  * Joins a service's tables into the shape of the website's servicePage.schema.ts.
@@ -35,6 +35,10 @@ export function loadService(id: string) {
         orderBy: (t, { asc }) => asc(t.position),
         with: { items: { orderBy: (t, { asc }) => asc(t.position) } },
       },
+      proofCaseStudy: {
+        columns: { id: true, slug: true, headline: true, summary: true, status: true },
+        with: { metrics: { orderBy: (t, { asc }) => asc(t.position), limit: 3 } },
+      },
     },
   });
 }
@@ -47,7 +51,56 @@ const link = (label: string | null, href: string | null) => (label && href ? { l
 /** One extra section as the website gets it (the fields depend on its type) */
 type ExtraOut = { id: string; type: string; heading: string; [field: string]: unknown };
 
-export function buildServicePage(s: FullService) {
+/**
+ * Can this website show the panel's case study? It must be published and mapped to the site
+ * (no site: the admin preview, published is enough).
+ */
+export async function proofCaseStudyShown(s: FullService, siteId?: string) {
+  const cs = s.proofCaseStudy;
+  if (!cs || cs.status !== 'published') return false;
+  if (!siteId) return true;
+  const [m] = await db
+    .select({ id: contentSiteMappings.id })
+    .from(contentSiteMappings)
+    .where(
+      and(
+        eq(contentSiteMappings.siteId, siteId),
+        eq(contentSiteMappings.entityType, 'CASE_STUDY'),
+        eq(contentSiteMappings.entityId, cs.id),
+      ),
+    )
+    .limit(1);
+  return !!m;
+}
+
+/**
+ * The case study panel. Each part is what the admin wrote, or else it comes from the chosen case
+ * study: "Case study", its headline, summary, first 3 metrics ("40% fewer tickets") and a link to it.
+ * A chosen case study this website cannot show hides the panel (its text is about that case study).
+ */
+function proofPanel(s: FullService, caseStudyShown: boolean) {
+  if (!s.proofEnabled) return undefined;
+  const cs = s.proofCaseStudyId ? (caseStudyShown ? s.proofCaseStudy : null) : undefined;
+  if (cs === null) return undefined;
+  const points = s.proofPoints.length
+    ? s.proofPoints
+    : (cs?.metrics ?? []).map((m) => `${m.value} ${m.label}`);
+  const heading = s.proofHeading ?? cs?.headline;
+  const description = s.proofDescription ?? cs?.summary;
+  const lnk =
+    link(s.proofLinkLabel, s.proofLinkHref) ??
+    (cs ? { label: 'Read the case study', href: `/case-studies/${cs.slug}` } : undefined);
+  if (!heading || !description || !lnk) return undefined;
+  return {
+    eyebrow: u(s.proofEyebrow ?? (cs ? 'Case study' : null)),
+    heading,
+    description,
+    points: list(points),
+    link: lnk,
+  };
+}
+
+export function buildServicePage(s: FullService, opts: { caseStudyShown?: boolean } = {}) {
   const rows = new Map(s.sections.map((r) => [r.sectionKey, r]));
   /** The heading block of a section, or undefined when it is off or has no heading */
   const head = (key: SectionKey, needsHeading = true) => {
@@ -159,16 +212,7 @@ export function buildServicePage(s: FullService) {
       note: u(row?.note),
     })),
     trust: section('trust', trust.length, () => ({ items: iconCards('trust') })),
-    proof:
-      s.proofEnabled && s.proofHeading && s.proofDescription && s.proofLinkLabel && s.proofLinkHref
-        ? {
-            eyebrow: u(s.proofEyebrow),
-            heading: s.proofHeading,
-            description: s.proofDescription,
-            points: list(s.proofPoints),
-            link: { label: s.proofLinkLabel, href: s.proofLinkHref },
-          }
-        : undefined,
+    proof: proofPanel(s, opts.caseStudyShown ?? s.proofCaseStudy?.status === 'published'),
     faq: section('faq', s.faqs.length, () => ({
       items: s.faqs.map((f) => ({ question: f.question, answer: f.answer })),
     })),

@@ -148,6 +148,7 @@ function toEditor(s: FullService) {
     faqs,
     chatScenarios,
     extraSections,
+    proofCaseStudy: _pcs,
     ...row
   } = s;
   return {

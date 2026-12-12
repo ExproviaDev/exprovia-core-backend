@@ -217,7 +217,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary: 'One full service page: hero, sections, cards, FAQs, plans, chat scenarios, SEO',
     description:
-      '404 NOT_FOUND: no such published page. 403 NOT_ON_THIS_SITE: it is published, but this site does not show the service.',
+      '404 NOT_FOUND: no such published page. 403 NOT_ON_THIS_SITE: it is published, but this site does not show the service. proof (the case study panel) keeps its shape: when the service has a case study (proofCaseStudyId), the empty parts come from it ("Case study", its headline, summary, first 3 metrics, a link to /case-studies/<slug>); it is left out when that case study is not live on this site.',
     ...site,
   },
   {
@@ -594,6 +594,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/services/:id`,
     tag: 'Admin: services',
     summary: 'Change a service’s main fields',
+    description:
+      'proofCaseStudyId: the case study the case study panel shows (null = none). Its parts fill the proof fields left empty. 409 REFERENCE_ERROR: no such case study.',
     body: updateServiceSchema,
     ...writer,
   },
