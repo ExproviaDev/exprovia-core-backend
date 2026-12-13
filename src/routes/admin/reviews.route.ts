@@ -1,0 +1,151 @@
+import { Hono } from 'hono';
+import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { db } from '../../config/db';
+import { reviews } from '../../db/schema';
+import { notFound } from '../../lib/errors';
+import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { validate } from '../../lib/validate';
+import { requireRole } from '../../middlewares/rbac';
+import { deleteMappings } from '../../services/entity.service';
+import { Revalidation } from '../../services/revalidation.service';
+import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
+import { uniqueOr409 } from '../../services/solutionAdmin.service';
+import { idParam } from '../../validators/common.validator';
+import { createReviewSchema, reviewListQuery, updateReviewSchema } from '../../validators/review.validator';
+import { siteIdsSchema } from '../../validators/service.validator';
+import type { AppEnv } from '../../types';
+
+// Client reviews: content writers and super admins. Order and featured per website: Mappings.
+const r = new Hono<AppEnv>();
+r.use('*', requireRole('CONTENT_WRITER'));
+
+const SLUG_TAKEN = 'Another review already uses this id (slug)';
+const withSites = { siteIds: mappedSiteIds('REVIEW', reviews.id) };
+
+async function current(id: string) {
+  const [row] = await db.select().from(reviews).where(eq(reviews.id, id));
+  if (!row) throw notFound('Review');
+  return row;
+}
+
+// GET /admin/reviews?q=&status=&page=&limit= — last changed first; each row has its siteIds
+r.get('/', validate('query', reviewListQuery), async (c) => {
+  const { q, status, page, limit } = c.req.valid('query');
+  const where = and(
+    q
+      ? or(
+          ilike(reviews.name, likePattern(q)),
+          ilike(reviews.project, likePattern(q)),
+          ilike(reviews.slug, likePattern(q)),
+        )
+      : undefined,
+    status ? eq(reviews.status, status) : undefined,
+  );
+  const [rows, [total]] = await Promise.all([
+    db
+      .select({
+        id: reviews.id,
+        slug: reviews.slug,
+        name: reviews.name,
+        project: reviews.project,
+        quote: reviews.quote,
+        rating: reviews.rating,
+        avatarUrl: reviews.avatarUrl,
+        tone: reviews.tone,
+        status: reviews.status,
+        updatedAt: reviews.updatedAt,
+        ...withSites,
+      })
+      .from(reviews)
+      .where(where)
+      .orderBy(desc(reviews.updatedAt), asc(reviews.name))
+      .limit(limit)
+      .offset(offsetOf(page, limit)),
+    db.select({ total: count() }).from(reviews).where(where),
+  ]);
+  return c.json({ success: true, data: rows, meta: pageMeta(page, limit, Number(total?.total ?? 0)) });
+});
+
+// POST /admin/reviews — a draft, on no website yet
+r.post('/', validate('json', createReviewSchema), async (c) => {
+  const [row] = await uniqueOr409(SLUG_TAKEN, () =>
+    db.insert(reviews).values(c.req.valid('json')).returning(),
+  );
+  return c.json({ success: true, data: { ...row, siteIds: [] } }, 201);
+});
+
+// GET /admin/reviews/:id — the row and its siteIds
+r.get('/:id', validate('param', idParam), async (c) => {
+  const [row] = await db
+    .select({ review: reviews, ...withSites })
+    .from(reviews)
+    .where(eq(reviews.id, c.req.valid('param').id));
+  if (!row) throw notFound('Review');
+  return c.json({ success: true, data: { ...row.review, siteIds: row.siteIds } });
+});
+
+// PATCH /admin/reviews/:id — a live review refreshes the websites that show it
+r.patch('/:id', validate('param', idParam), validate('json', updateReviewSchema), async (c) => {
+  const { id } = c.req.valid('param');
+  const before = await current(id);
+  const target = await Revalidation.collect('REVIEW', id);
+  const [row] = await uniqueOr409(SLUG_TAKEN, () =>
+    db
+      .update(reviews)
+      .set({ ...c.req.valid('json'), updatedAt: new Date() })
+      .where(eq(reviews.id, id))
+      .returning(),
+  );
+  if (before.status === 'published') Revalidation.dispatch(target, 'review.update');
+  return c.json({ success: true, data: row });
+});
+
+// PUT /admin/reviews/:id/sites { siteIds } — the old and the new websites refresh
+r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema), async (c) => {
+  const { id } = c.req.valid('param');
+  await current(id);
+  const before = await Revalidation.collect('REVIEW', id);
+  const { after } = await setSites('REVIEW', id, c.req.valid('json').siteIds);
+  Revalidation.dispatch(Revalidation.merge(before, await Revalidation.collect('REVIEW', id)), 'review.sites');
+  return c.json({ success: true, data: { siteIds: after } });
+});
+
+r.post('/:id/publish', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param');
+  const review = await current(id);
+  const [row] = await db
+    .update(reviews)
+    .set({ status: 'published', publishedAt: review.publishedAt ?? new Date(), updatedAt: new Date() })
+    .where(eq(reviews.id, id))
+    .returning();
+  Revalidation.dispatch(await Revalidation.collect('REVIEW', id), 'review.publish');
+  return c.json({ success: true, data: row });
+});
+
+r.post('/:id/unpublish', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param');
+  await current(id);
+  const [row] = await db
+    .update(reviews)
+    .set({ status: 'draft', updatedAt: new Date() })
+    .where(eq(reviews.id, id))
+    .returning();
+  Revalidation.dispatch(await Revalidation.collect('REVIEW', id), 'review.unpublish');
+  return c.json({ success: true, data: row });
+});
+
+// DELETE /admin/reviews/:id — the review and its website rows together
+r.delete('/:id', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param');
+  const target = await Revalidation.collect('REVIEW', id); // before the delete
+  const deleted = await db.transaction(async (tx) => {
+    await deleteMappings(tx, 'REVIEW', [id]);
+    const [row] = await tx.delete(reviews).where(eq(reviews.id, id)).returning({ id: reviews.id });
+    return row;
+  });
+  if (!deleted) throw notFound('Review');
+  Revalidation.dispatch(target, 'review.delete');
+  return c.json({ success: true, data: { deleted: true } });
+});
+
+export default r;

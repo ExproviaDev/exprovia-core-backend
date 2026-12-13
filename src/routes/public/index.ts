@@ -17,6 +17,7 @@ import solutionGroupsRoute from './solutionGroups.route';
 import solutionPagesRoute from './solutionPages.route';
 import solutionsRoute from './solutions.route';
 import workRoute from './work.route';
+import reviewsRoute from './reviews.route';
 
 const pub = new Hono<AppEnv>();
 
@@ -63,5 +64,6 @@ pub.route('/leads', leadsRoute);
 pub.route('/insights', insightsRoute);
 pub.route('/insight-categories', insightCategoriesRoute);
 pub.route('/work', workRoute);
+pub.route('/reviews', reviewsRoute);
 
 export default pub;

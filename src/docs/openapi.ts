@@ -97,6 +97,7 @@ import {
   updateGroupSchema,
   updateSolutionSchema,
 } from '../validators/solution.validator';
+import { createReviewSchema, reviewListQuery, updateReviewSchema } from '../validators/review.validator';
 import {
   createInsightCategorySchema,
   createInsightSchema,
@@ -1672,6 +1673,80 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/work-categories/:id`,
     tag: 'Admin: Work',
     summary: 'Delete an unused Work category',
+    ...writer,
+  },
+  // ───────── Reviews ─────────
+  {
+    method: 'get',
+    path: `${P}/reviews`,
+    tag: 'Public: reviews',
+    summary: 'Published reviews mapped to this site, in display order',
+    description:
+      "[{ id (the slug), name, project, quote, rating 1-5, avatarUrl, tone (p|s|t), featured }]. Order and featured: this site's Mappings → Reviews. Shape: exprovia-web-frontend src/schemas/review.schema.ts. Tag: `reviews`.",
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/reviews/summary`,
+    tag: 'Public: reviews',
+    summary: 'Average rating and count of the reviews this site shows',
+    description:
+      '{ average, count }: average of the published reviews mapped to this site, one decimal (4.9); null when there is none. Tag: `reviews`.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${A}/reviews`,
+    tag: 'Admin: reviews',
+    summary: 'List reviews (each with its siteIds)',
+    query: reviewListQuery,
+    description: LIST,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/reviews`,
+    tag: 'Admin: reviews',
+    summary: 'Add a review (a draft, on no website yet)',
+    body: createReviewSchema,
+    ...writer,
+  },
+  { method: 'get', path: `${A}/reviews/:id`, tag: 'Admin: reviews', summary: 'One review', ...writer },
+  {
+    method: 'patch',
+    path: `${A}/reviews/:id`,
+    tag: 'Admin: reviews',
+    summary: 'Change a review',
+    body: updateReviewSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/reviews/:id/sites`,
+    tag: 'Admin: reviews',
+    summary: 'The websites that show it',
+    body: siteIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/reviews/:id/publish`,
+    tag: 'Admin: reviews',
+    summary: 'Put a review live',
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/reviews/:id/unpublish`,
+    tag: 'Admin: reviews',
+    summary: 'Take a review offline',
+    ...writer,
+  },
+  {
+    method: 'delete',
+    path: `${A}/reviews/:id`,
+    tag: 'Admin: reviews',
+    summary: 'Delete a review',
     ...writer,
   },
 ];
