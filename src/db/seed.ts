@@ -8,6 +8,7 @@ import { seedWorkCategories } from './seedWorkCategories';
 import { seedSolutions } from './seedSolutions';
 import { seedInsights } from './seedInsights';
 import { seedCaseStudies } from './seedCaseStudies';
+import { seedReviews } from './seedReviews';
 
 export const DEV_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'DevPassword!2026';
 export const devKey = (slug: string) => `exp_dev_${slug}`;
@@ -171,6 +172,7 @@ export async function seed() {
   const solutions = await seedSolutions(allSites.map((s) => s.id));
   const insights = await seedInsights(allSites.map((s) => s.id));
   const caseStudies = await seedCaseStudies(allSites.map((s) => s.id));
+  const reviewsAdded = await seedReviews(allSites.map((s) => s.id));
 
   return {
     sites: allSites.length,
@@ -180,6 +182,7 @@ export async function seed() {
     solutions,
     insights,
     caseStudies,
+    reviews: reviewsAdded,
   };
 }
 

@@ -12,6 +12,7 @@ import {
   solutions,
   insights,
   workItems,
+  reviews,
   type EntityType,
 } from '../../db/schema';
 import { badRequest, notFound } from '../../lib/errors';
@@ -50,6 +51,7 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   SOLUTION: SOLUTION_LIST_TAGS,
   INSIGHT: ['insights'],
   WORK: ['work', 'work-categories'],
+  REVIEW: ['reviews'],
 };
 
 /** What to refresh when one mapping changes: only its own website */
@@ -79,7 +81,9 @@ async function existingIds(type: EntityType, ids: string[]) {
                 ? insights
                 : type === 'WORK'
                   ? workItems
-                  : caseStudies;
+                  : type === 'REVIEW'
+                    ? reviews
+                    : caseStudies;
   const rows = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids));
   return new Set(rows.map((row) => row.id));
 }
@@ -110,6 +114,7 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         // a Work item is named by its client (the "name" in the create form)
         workTitle: workItems.client,
         workSlug: workItems.slug,
+        reviewName: reviews.name,
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
@@ -123,6 +128,7 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       .leftJoin(solutions, and(eq(m.entityType, 'SOLUTION'), eq(solutions.id, m.entityId)))
       .leftJoin(insights, and(eq(m.entityType, 'INSIGHT'), eq(insights.id, m.entityId)))
       .leftJoin(workItems, and(eq(m.entityType, 'WORK'), eq(workItems.id, m.entityId)))
+      .leftJoin(reviews, and(eq(m.entityType, 'REVIEW'), eq(reviews.id, m.entityId)))
       .where(where)
       .orderBy(asc(m.entityType), asc(m.displayOrder), asc(m.id))
       .limit(limit)
@@ -147,6 +153,7 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       insightSlug,
       workTitle,
       workSlug,
+      reviewName,
       ...row
     }) => ({
       ...row,
@@ -159,7 +166,8 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
           groupLabel ??
           solutionName ??
           insightTitle ??
-          workTitle,
+          workTitle ??
+          reviewName,
         slug:
           serviceSlug ??
           locationSlug ??
@@ -168,7 +176,8 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
           groupSlug ??
           solutionSlug ??
           insightSlug ??
-          workSlug,
+          workSlug ??
+          null,
       },
     }),
   );

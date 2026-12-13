@@ -12,3 +12,4 @@ export * from './email';
 export * from './solutions';
 export * from './insights';
 export * from './work';
+export * from './reviews';

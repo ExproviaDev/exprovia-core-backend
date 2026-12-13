@@ -23,6 +23,7 @@ import insightsRoute from './insights.route';
 import { insightCategoriesAdmin } from './insightTaxonomy.route';
 import workCategoriesRoute from './workCategories.route';
 import workRoute from './work.route';
+import reviewsRoute from './reviews.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -68,6 +69,7 @@ secured.route('/insights', insightsRoute);
 secured.route('/insight-categories', insightCategoriesAdmin);
 secured.route('/work-categories', workCategoriesRoute);
 secured.route('/work', workRoute);
+secured.route('/reviews', reviewsRoute);
 secured.route('/mappings', mappingsRoute);
 secured.route('/leads', leadsRoute);
 secured.route('/email', emailRoute);
