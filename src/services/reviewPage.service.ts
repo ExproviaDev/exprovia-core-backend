@@ -1,6 +1,6 @@
 import { and, asc, avg, count, eq } from 'drizzle-orm';
 import { db } from '../config/db';
-import { contentSiteMappings as m, reviews, workItems } from '../db/schema';
+import { contentSiteMappings as m, REVIEW_FEATURED_LIMIT, reviews, workItems } from '../db/schema';
 import { nearestTone } from './solutionPage.service';
 
 /*
@@ -17,7 +17,7 @@ const live = eq(reviews.status, 'published');
  * project = the headline of its Work item while that item is live. tone = the website tone (p, s, t)
  * nearest to its colour, and color the exact #RRGGBB; both null = the website picks by position.
  */
-export async function reviewList(siteId: string) {
+export async function reviewList(siteId: string, opts: { featuredOnly?: boolean } = {}) {
   const rows = await db
     .select({
       id: reviews.id,
@@ -33,8 +33,9 @@ export async function reviewList(siteId: string) {
     .from(reviews)
     .innerJoin(m, onSite(siteId))
     .leftJoin(workItems, eq(workItems.id, reviews.workId))
-    .where(live)
-    .orderBy(asc(m.displayOrder), asc(reviews.createdAt), asc(reviews.id));
+    .where(opts.featuredOnly ? and(live, eq(m.isFeatured, true)) : live)
+    .orderBy(asc(m.displayOrder), asc(reviews.createdAt), asc(reviews.id))
+    .limit(opts.featuredOnly ? REVIEW_FEATURED_LIMIT : 10_000);
   return rows.map(({ workHeadline, workStatus, color, ...r }) => ({
     id: r.id,
     name: r.name,
@@ -47,6 +48,9 @@ export async function reviewList(siteId: string) {
     featured: r.featured,
   }));
 }
+
+/** GET /public/reviews/featured: the home page reviews of this site (featured in Mappings), at most 6 */
+export const reviewFeatured = (siteId: string) => reviewList(siteId, { featuredOnly: true });
 
 /**
  * GET /public/reviews/summary: { average, count } of the reviews this site shows.
