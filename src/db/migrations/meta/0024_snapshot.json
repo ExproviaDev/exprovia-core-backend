@@ -1,5 +1,5 @@
 {
-  "id": "729b20d2-a870-41c8-af65-5c2f2b3daa85",
+  "id": "b07e8157-c25f-45ed-afa3-3fc4885453a0",
   "prevId": "73d71229-f719-4e32-a454-92a32ed2a42e",
   "version": "7",
   "dialect": "postgresql",
@@ -8038,21 +8038,15 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "slug": {
-          "name": "slug",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true
-        },
         "name": {
           "name": "name",
           "type": "varchar(120)",
           "primaryKey": false,
           "notNull": true
         },
-        "project": {
-          "name": "project",
-          "type": "varchar(150)",
+        "work_id": {
+          "name": "work_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -8074,9 +8068,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "tone": {
-          "name": "tone",
-          "type": "varchar(1)",
+        "color": {
+          "name": "color",
+          "type": "varchar(7)",
           "primaryKey": false,
           "notNull": false
         },
@@ -8139,28 +8133,49 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "reviews_slug_unique": {
-          "name": "reviews_slug_unique",
-          "nullsNotDistinct": false,
+        },
+        "idx_reviews_work": {
+          "name": "idx_reviews_work",
           "columns": [
-            "slug"
-          ]
+            {
+              "expression": "work_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
+      "foreignKeys": {
+        "reviews_work_id_work_items_id_fk": {
+          "name": "reviews_work_id_work_items_id_fk",
+          "tableFrom": "reviews",
+          "tableTo": "work_items",
+          "columnsFrom": [
+            "work_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "chk_reviews_rating": {
           "name": "chk_reviews_rating",
           "value": "\"reviews\".\"rating\" BETWEEN 1 AND 5"
         },
-        "chk_reviews_tone": {
-          "name": "chk_reviews_tone",
-          "value": "\"reviews\".\"tone\" IS NULL OR \"reviews\".\"tone\" IN ('p', 's', 't')"
+        "chk_reviews_color": {
+          "name": "chk_reviews_color",
+          "value": "\"reviews\".\"color\" IS NULL OR \"reviews\".\"color\" ~ '^#[0-9A-F]{6}$'"
         }
       },
       "isRLSEnabled": false

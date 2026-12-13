@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { reviews } from '../../db/schema';
+import { reviews, workItems } from '../../db/schema';
 import { notFound } from '../../lib/errors';
 import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
 import { validate } from '../../lib/validate';
@@ -9,7 +9,6 @@ import { requireRole } from '../../middlewares/rbac';
 import { deleteMappings } from '../../services/entity.service';
 import { Revalidation } from '../../services/revalidation.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
-import { uniqueOr409 } from '../../services/solutionAdmin.service';
 import { idParam } from '../../validators/common.validator';
 import { createReviewSchema, reviewListQuery, updateReviewSchema } from '../../validators/review.validator';
 import { siteIdsSchema } from '../../validators/service.validator';
@@ -19,7 +18,6 @@ import type { AppEnv } from '../../types';
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('CONTENT_WRITER'));
 
-const SLUG_TAKEN = 'Another review already uses this id (slug)';
 const withSites = { siteIds: mappedSiteIds('REVIEW', reviews.id) };
 
 async function current(id: string) {
@@ -35,8 +33,8 @@ r.get('/', validate('query', reviewListQuery), async (c) => {
     q
       ? or(
           ilike(reviews.name, likePattern(q)),
-          ilike(reviews.project, likePattern(q)),
-          ilike(reviews.slug, likePattern(q)),
+          ilike(reviews.quote, likePattern(q)),
+          ilike(workItems.headline, likePattern(q)),
         )
       : undefined,
     status ? eq(reviews.status, status) : undefined,
@@ -45,32 +43,35 @@ r.get('/', validate('query', reviewListQuery), async (c) => {
     db
       .select({
         id: reviews.id,
-        slug: reviews.slug,
         name: reviews.name,
-        project: reviews.project,
+        workId: reviews.workId,
+        project: workItems.headline, // the Work item's headline, for the list
         quote: reviews.quote,
         rating: reviews.rating,
         avatarUrl: reviews.avatarUrl,
-        tone: reviews.tone,
+        color: reviews.color,
         status: reviews.status,
         updatedAt: reviews.updatedAt,
         ...withSites,
       })
       .from(reviews)
+      .leftJoin(workItems, eq(workItems.id, reviews.workId))
       .where(where)
       .orderBy(desc(reviews.updatedAt), asc(reviews.name))
       .limit(limit)
       .offset(offsetOf(page, limit)),
-    db.select({ total: count() }).from(reviews).where(where),
+    db
+      .select({ total: count() })
+      .from(reviews)
+      .leftJoin(workItems, eq(workItems.id, reviews.workId))
+      .where(where),
   ]);
   return c.json({ success: true, data: rows, meta: pageMeta(page, limit, Number(total?.total ?? 0)) });
 });
 
 // POST /admin/reviews — a draft, on no website yet
 r.post('/', validate('json', createReviewSchema), async (c) => {
-  const [row] = await uniqueOr409(SLUG_TAKEN, () =>
-    db.insert(reviews).values(c.req.valid('json')).returning(),
-  );
+  const [row] = await db.insert(reviews).values(c.req.valid('json')).returning();
   return c.json({ success: true, data: { ...row, siteIds: [] } }, 201);
 });
 
@@ -89,13 +90,11 @@ r.patch('/:id', validate('param', idParam), validate('json', updateReviewSchema)
   const { id } = c.req.valid('param');
   const before = await current(id);
   const target = await Revalidation.collect('REVIEW', id);
-  const [row] = await uniqueOr409(SLUG_TAKEN, () =>
-    db
-      .update(reviews)
-      .set({ ...c.req.valid('json'), updatedAt: new Date() })
-      .where(eq(reviews.id, id))
-      .returning(),
-  );
+  const [row] = await db
+    .update(reviews)
+    .set({ ...c.req.valid('json'), updatedAt: new Date() })
+    .where(eq(reviews.id, id))
+    .returning();
   if (before.status === 'published') Revalidation.dispatch(target, 'review.update');
   return c.json({ success: true, data: row });
 });

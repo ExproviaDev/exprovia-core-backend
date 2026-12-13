@@ -115,7 +115,6 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         workTitle: workItems.client,
         workSlug: workItems.slug,
         reviewName: reviews.name,
-        reviewSlug: reviews.slug,
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
@@ -155,7 +154,6 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       workTitle,
       workSlug,
       reviewName,
-      reviewSlug,
       ...row
     }) => ({
       ...row,
@@ -179,7 +177,7 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
           solutionSlug ??
           insightSlug ??
           workSlug ??
-          reviewSlug,
+          null,
       },
     }),
   );

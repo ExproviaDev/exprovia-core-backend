@@ -1,6 +1,7 @@
 import { and, asc, avg, count, eq } from 'drizzle-orm';
 import { db } from '../config/db';
-import { contentSiteMappings as m, reviews } from '../db/schema';
+import { contentSiteMappings as m, reviews, workItems } from '../db/schema';
+import { nearestTone } from './solutionPage.service';
 
 /*
  * Reviews as the website wants them (exprovia-web-frontend src/schemas/review.schema.ts):
@@ -11,24 +12,40 @@ const onSite = (siteId: string) =>
   and(eq(m.siteId, siteId), eq(m.entityType, 'REVIEW'), eq(m.entityId, reviews.id));
 const live = eq(reviews.status, 'published');
 
-/** GET /public/reviews: [{ id, name, project, quote, rating, avatarUrl, tone, featured }] */
+/**
+ * GET /public/reviews: [{ id, name, project, quote, rating, avatarUrl, tone, color, featured }].
+ * project = the headline of its Work item while that item is live. tone = the website tone (p, s, t)
+ * nearest to its colour, and color the exact #RRGGBB; both null = the website picks by position.
+ */
 export async function reviewList(siteId: string) {
   const rows = await db
     .select({
-      id: reviews.slug,
+      id: reviews.id,
       name: reviews.name,
-      project: reviews.project,
+      workHeadline: workItems.headline,
+      workStatus: workItems.status,
       quote: reviews.quote,
       rating: reviews.rating,
       avatarUrl: reviews.avatarUrl,
-      tone: reviews.tone,
+      color: reviews.color,
       featured: m.isFeatured,
     })
     .from(reviews)
     .innerJoin(m, onSite(siteId))
+    .leftJoin(workItems, eq(workItems.id, reviews.workId))
     .where(live)
-    .orderBy(asc(m.displayOrder), asc(reviews.slug));
-  return rows;
+    .orderBy(asc(m.displayOrder), asc(reviews.createdAt), asc(reviews.id));
+  return rows.map(({ workHeadline, workStatus, color, ...r }) => ({
+    id: r.id,
+    name: r.name,
+    project: workStatus === 'published' ? workHeadline : null,
+    quote: r.quote,
+    rating: r.rating,
+    avatarUrl: r.avatarUrl,
+    tone: color ? nearestTone(color) : null,
+    color,
+    featured: r.featured,
+  }));
 }
 
 /**

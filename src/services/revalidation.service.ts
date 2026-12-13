@@ -12,6 +12,7 @@ import {
   solutions,
   insights,
   workItems,
+  reviews,
   workItemCategories,
   insightRelated,
   type EntityType,
@@ -186,6 +187,8 @@ export const Revalidation = {
     const own = { siteIds: rows.map((r) => r.siteId), tags };
     // a service card shows on the solution pages that list it
     if (type === 'SERVICE') return Revalidation.merge(own, await Revalidation.collectServiceSolutions(id));
+    // a review shows its Work item's headline
+    if (type === 'WORK') return Revalidation.merge(own, await Revalidation.collectWorkReviews(id));
     // a case study fills the case study panel of the service pages that chose it
     if (type === 'CASE_STUDY')
       return Revalidation.merge(own, await Revalidation.collectCaseStudyServices(id));
@@ -273,6 +276,19 @@ export const Revalidation = {
       rows.map((r) => r.id),
       [],
     );
+  },
+
+  /** The reviews that name this Work item: the sites that show them refresh their reviews */
+  async collectWorkReviews(workId: string): Promise<RevalTarget> {
+    const rows = await db
+      .selectDistinct({ siteId: contentSiteMappings.siteId })
+      .from(reviews)
+      .innerJoin(
+        contentSiteMappings,
+        and(eq(contentSiteMappings.entityType, 'REVIEW'), eq(contentSiteMappings.entityId, reviews.id)),
+      )
+      .where(eq(reviews.workId, workId));
+    return { siteIds: rows.map((r) => r.siteId), tags: rows.length ? ['reviews'] : [] };
   },
 
   /** The service pages whose case study panel shows this case study, on the sites that show them */

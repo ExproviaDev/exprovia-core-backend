@@ -1682,7 +1682,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: reviews',
     summary: 'Published reviews mapped to this site, in display order',
     description:
-      "[{ id (the slug), name, project, quote, rating 1-5, avatarUrl, tone (p|s|t), featured }]. Order and featured: this site's Mappings → Reviews. Shape: exprovia-web-frontend src/schemas/review.schema.ts. Tag: `reviews`.",
+      "[{ id, name, project (its live Work item’s headline), quote, rating 1-5, avatarUrl, tone (p|s|t nearest to color), color (#RRGGBB or null), featured }]. Order and featured: this site's Mappings → Reviews. Shape: exprovia-web-frontend src/schemas/review.schema.ts. Tag: `reviews`.",
     ...site,
   },
   {

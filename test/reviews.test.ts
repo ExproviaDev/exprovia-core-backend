@@ -9,11 +9,12 @@ import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
 
 /*
  * The website's contract (exprovia-web-frontend src/schemas/review.schema.ts), strict: the backend
- * sends exactly these fields. null means "not provided".
+ * sends exactly these fields (color is extra: the exact #RRGGBB next to its nearest tone).
+ * null means "not provided".
  */
 const reviewSchema = z
   .object({
-    id: z.string().min(1),
+    id: z.string().uuid(),
     name: z.string().min(1),
     project: z.string().min(1).nullable(),
     quote: z.string().min(1),
@@ -23,43 +24,78 @@ const reviewSchema = z
       .regex(/^\/(?!\/)|^https:\/\//)
       .nullable(),
     tone: z.enum(['p', 's', 't']).nullable(),
+    color: z
+      .string()
+      .regex(/^#[0-9A-F]{6}$/)
+      .nullable(),
     featured: z.boolean(),
   })
   .strict();
 
+type PublicReview = z.infer<typeof reviewSchema>;
 const body = async (path: string, key: string) => (await publicGet(path, key)).json();
+const list = async (key: string): Promise<PublicReview[]> => (await body('/reviews', key)).data;
 const ok = async (res: Response | Promise<Response>, status = 200) => {
   const r = await res;
   expect(r.status, await r.clone().text()).toBe(status);
   return r.json();
 };
-const QA = 'qa-review-';
+const QA = 'QA Reviewer';
 
 describe('reviews', () => {
   let writer: string;
   let admin: string;
   let mainId: string;
   let id: string;
+  let categoryId: string;
+  let workId: string;
 
   beforeAll(async () => {
     writer = await loginAs('writer@exprovia.test');
     admin = await loginAs('admin@exprovia.test');
     const [main] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'exprovia-main'));
     mainId = main!.id;
+    const cat = await ok(
+      adminReq(writer, 'POST', '/work-categories', {
+        slug: 'qa-review-cat',
+        name: 'QA',
+        status: 'published',
+      }),
+      201,
+    );
+    categoryId = cat.data.id;
+    const work = await ok(
+      adminReq(writer, 'POST', '/work', {
+        name: 'QA Client',
+        slug: 'qa-review-work',
+        categoryId,
+        summary: 'A Work item for review tests.',
+      }),
+      201,
+    );
+    workId = work.data.id;
   });
   afterAll(async () => {
     for (const r of await db
       .select({ id: reviews.id })
       .from(reviews)
-      .where(like(reviews.slug, `${QA}%`)))
+      .where(like(reviews.name, `${QA}%`)))
       await adminReq(admin, 'DELETE', `/reviews/${r.id}`);
+    await adminReq(admin, 'DELETE', `/work/${workId}`);
+    await adminReq(admin, 'DELETE', `/work-categories/${categoryId}`);
   });
 
   it('the seeded reviews come back in the website shape, in Mappings order, the first featured', async () => {
-    const res = await body('/reviews', KEY_MAIN);
-    for (const r of res.data) expect(reviewSchema.safeParse(r).error).toBeUndefined();
-    expect(res.data.map((r: { id: string }) => r.id)).toEqual(SEED_REVIEWS.map((r) => r.slug));
-    expect(res.data.map((r: { featured: boolean }) => r.featured)).toEqual([true, false, false]);
+    const data = await list(KEY_MAIN);
+    for (const r of data) expect(reviewSchema.safeParse(r).error).toBeUndefined();
+    expect(data.map((r) => r.name)).toEqual(SEED_REVIEWS.map((r) => r.name));
+    expect(data.map((r) => r.featured)).toEqual([true, false, false]);
+    // a colour goes as itself and as the nearest website tone; none = the website picks
+    expect(data.map((r) => [r.color, r.tone])).toEqual([
+      ['#5B3DF5', 'p'],
+      ['#E85F2A', 's'],
+      [null, null],
+    ]);
   });
 
   it('the summary is the average and count of the reviews this site shows', async () => {
@@ -71,28 +107,54 @@ describe('reviews', () => {
   it('a new review is a draft on no website, then shows only where it is mapped and live', async () => {
     const created = await ok(
       adminReq(writer, 'POST', '/reviews', {
-        slug: `${QA}one`,
-        name: 'QA Reviewer',
-        project: '',
+        name: QA,
         quote: 'Great work.',
         rating: 3,
+        workId,
         avatarUrl: 'https://res.cloudinary.com/demo/image/upload/qa.png',
+        color: '#0b8f6e',
       }),
       201,
     );
     id = created.data.id;
-    expect(created.data).toMatchObject({ status: 'draft', project: null, tone: null, siteIds: [] });
+    expect(created.data).toMatchObject({ status: 'draft', workId, color: '#0B8F6E', siteIds: [] });
 
     await ok(adminReq(writer, 'PUT', `/reviews/${id}/sites`, { siteIds: [mainId] }));
-    const ids = async (key: string) => (await body('/reviews', key)).data.map((r: { id: string }) => r.id);
-    expect(await ids(KEY_MAIN)).not.toContain(`${QA}one`); // still a draft
+    const ids = async (key: string) => (await list(key)).map((r) => r.id);
+    expect(await ids(KEY_MAIN)).not.toContain(id); // still a draft
 
     await ok(adminReq(writer, 'POST', `/reviews/${id}/publish`));
-    expect(await ids(KEY_MAIN)).toContain(`${QA}one`);
-    expect(await ids(KEY_P1)).not.toContain(`${QA}one`); // not mapped there
-    const mainSummary = (await body('/reviews/summary', KEY_MAIN)).data;
-    expect(mainSummary.count).toBe(SEED_REVIEWS.length + 1);
+    expect(await ids(KEY_MAIN)).toContain(id);
+    expect(await ids(KEY_P1)).not.toContain(id); // not mapped there
+    expect((await body('/reviews/summary', KEY_MAIN)).data.count).toBe(SEED_REVIEWS.length + 1);
     expect((await body('/reviews/summary', KEY_P1)).data.count).toBe(SEED_REVIEWS.length);
+  });
+
+  it('project is the Work item’s headline, only while that item is live', async () => {
+    const mine = async () => (await list(KEY_MAIN)).find((r) => r.id === id)!;
+    expect((await mine()).project).toBeNull(); // the Work item is a draft
+    await ok(
+      adminReq(writer, 'PATCH', `/work/${workId}`, {
+        headline: 'AI support chatbot',
+        // a live Work card needs its picture; no detail page keeps the test small
+        visualKind: 'image',
+        visualSrc: 'https://res.cloudinary.com/demo/image/upload/qa.png',
+        visualAlt: 'QA screen',
+        hasPage: false,
+      }),
+    );
+    await ok(adminReq(writer, 'POST', `/work/${workId}/publish`));
+    expect(await mine()).toMatchObject({ project: 'AI support chatbot', tone: 't', color: '#0B8F6E' });
+    // a Work change refreshes the reviews of the websites that show such a review
+    expect(await Revalidation.collect('WORK', workId)).toMatchObject({
+      siteIds: expect.arrayContaining([mainId]),
+      tags: expect.arrayContaining(['reviews']),
+    });
+    const admin = await ok(adminReq(writer, 'GET', '/reviews?q=chatbot'));
+    expect(admin.data.map((r: { id: string; project: string }) => [r.id, r.project])).toContainEqual([
+      id,
+      'AI support chatbot',
+    ]);
   });
 
   it('Mappings set the order and featured on one website', async () => {
@@ -106,28 +168,27 @@ describe('reviews', () => {
       }),
       201,
     );
-    const first = (await body('/reviews', KEY_MAIN)).data[0];
-    expect(first).toMatchObject({ id: `${QA}one`, featured: true, project: null, tone: null });
+    expect((await list(KEY_MAIN))[0]).toMatchObject({ id, featured: true });
   });
 
-  it('edits show at once; unpublish hides it', async () => {
-    await ok(adminReq(writer, 'PATCH', `/reviews/${id}`, { quote: 'Even better work.', tone: 's' }));
-    const mine = (await body('/reviews', KEY_MAIN)).data.find((r: { id: string }) => r.id === `${QA}one`);
-    expect(mine).toMatchObject({ quote: 'Even better work.', tone: 's' });
+  it('edits show at once; no colour = the website picks; unpublish hides it', async () => {
+    await ok(adminReq(writer, 'PATCH', `/reviews/${id}`, { quote: 'Even better work.', color: '' }));
+    expect((await list(KEY_MAIN)).find((r) => r.id === id)).toMatchObject({
+      quote: 'Even better work.',
+      color: null,
+      tone: null,
+    });
     await ok(adminReq(writer, 'POST', `/reviews/${id}/unpublish`));
-    expect((await body('/reviews', KEY_MAIN)).data.map((r: { id: string }) => r.id)).not.toContain(
-      `${QA}one`,
-    );
+    expect((await list(KEY_MAIN)).map((r) => r.id)).not.toContain(id);
     expect((await body('/reviews/summary', KEY_MAIN)).data.count).toBe(SEED_REVIEWS.length);
   });
 
   it('a change refreshes the "reviews" tag on the websites that show it', async () => {
-    const target = await Revalidation.collect('REVIEW', id);
-    expect(target).toEqual({ siteIds: [mainId], tags: ['reviews'] });
+    expect(await Revalidation.collect('REVIEW', id)).toEqual({ siteIds: [mainId], tags: ['reviews'] });
   });
 
-  it('bad input → 400, a taken slug → 409', async () => {
-    const base = { slug: `${QA}bad`, name: 'X', quote: 'Q', rating: 5 };
+  it('bad input → 400, an unknown Work item → 409', async () => {
+    const base = { name: `${QA} bad`, quote: 'Q', rating: 5 };
     const post = (b: object) => adminReq(writer, 'POST', '/reviews', { ...base, ...b });
     for (const bad of [
       { rating: 0 },
@@ -136,12 +197,13 @@ describe('reviews', () => {
       { avatarUrl: 'http://x.example/a.png' },
       { avatarUrl: 'javascript:alert(1)' },
       { avatarUrl: '//evil.example/a.png' },
-      { tone: 'x' },
+      { color: 'purple' },
+      { color: '#12345' },
+      { workId: 'not-a-uuid' },
       { name: '' },
-      { slug: 'Not A Slug' },
     ])
       expect((await post(bad)).status, JSON.stringify(bad)).toBe(400);
-    expect((await post({ slug: `${QA}one` })).status).toBe(409);
+    expect((await post({ workId: '6f1c9a4e-2b7d-4c1a-9e3f-1a2b3c4d5e6f' })).status).toBe(409);
     expect((await adminReq(writer, 'PATCH', `/reviews/${id}`, {})).status).toBe(400);
   });
 

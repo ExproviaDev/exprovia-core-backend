@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { REVIEW_TONES, SERVICE_STATUSES } from '../db/schema';
+import { SERVICE_STATUSES } from '../db/schema';
 import { paginationQuery } from '../lib/pagination';
-import { slugSchema } from './common.validator';
 
 /*
  * Client reviews (the website's review.schema.ts). One drawer in the dashboard, so one schema
@@ -17,15 +16,22 @@ const text = (max: number) => z.string().trim().min(1, 'Fill this in').max(max, 
 export const AVATAR_RE = /^(\/(?!\/)\S*|https:\/\/\S+)$/;
 
 const fields = {
-  slug: slugSchema.max(100),
   name: text(120),
-  project: opt(text(150)),
+  /** the Work item it is about (its headline shows under the name); null = none */
+  workId: opt(z.string().uuid()),
   quote: text(2000),
   rating: z.number().int('Use a whole number of stars').min(1, 'At least 1 star').max(5, 'At most 5 stars'),
   avatarUrl: opt(
     z.string().trim().max(2000).regex(AVATAR_RE, 'Use an https:// link (Cloudinary) or a /path on the site'),
   ),
-  tone: opt(z.enum(REVIEW_TONES)),
+  /** #RRGGBB behind the initial, saved in capitals; null = by its place in the list */
+  color: opt(
+    z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, 'Pick a colour, or type one like #5B3DF5')
+      .transform((v) => v.toUpperCase()),
+  ),
 };
 
 export const createReviewSchema = z.object(fields);
