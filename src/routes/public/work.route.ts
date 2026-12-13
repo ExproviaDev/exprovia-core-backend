@@ -24,10 +24,10 @@ import { notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { slugParam } from '../../validators/common.validator';
 import { cached, siteCacheKey } from '../../services/cache.service';
+import { caseStudiesOfWork } from '../../services/caseStudyPage.service';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
-import { caseStudiesOfWork } from '../../services/caseStudyPage.service';
 
 const published = eq(workItems.status, 'published');
 export const workPublicListQuery = z.object({

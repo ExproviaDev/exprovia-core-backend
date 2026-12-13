@@ -127,7 +127,6 @@ export function roadmapOut(phases: Tree['phases']) {
   }));
 }
 
-/** GET /case-studies/:slug: the whole page; null when it is missing, a draft, or not on this site */
 /**
  * The case studies of one project (Work item), for its Work page: this site's live ones, in its
  * Mappings order. [{ slug, client, headline, summary, cover, metrics (first 3) }]; [] = none.
@@ -200,6 +199,7 @@ async function projectOf(siteId: string, workId: string | null) {
   return { slug, client, headline, summary: text, image };
 }
 
+/** GET /case-studies/:slug: the whole page; null when it is missing, a draft, or not on this site */
 export async function caseStudyDetail(siteId: string, slug: string) {
   const cs = await db.query.caseStudies.findFirst({
     // the relational query renames every column in here to its root alias, so the mapping row is
