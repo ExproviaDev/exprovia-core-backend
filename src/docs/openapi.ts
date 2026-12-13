@@ -251,7 +251,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: website',
     summary: 'One whole case study page: the listing fields plus hero, showcase, phases',
     description:
-      'The shape of exprovia-web-frontend src/schemas/caseStudyPage.schema.ts. phases → sections (id, navLabel, title, intro, aliases) → blocks of 17 types. Optional fields are null. showcase is null without a title or slides. hero.demoSectionId is the section marked as the demo. 404 NOT_FOUND when it does not exist, is a draft, or this site does not show it. Tag the fetch `case-study:<slug>`.',
+      'The shape of exprovia-web-frontend src/schemas/caseStudyPage.schema.ts. phases → sections (id, navLabel, title, intro, aliases) → blocks of 17 types. Optional fields are null. showcase is null without a title or slides. hero.demoSectionId is the section marked as the demo. project: { slug, client, headline, summary, image } of the Work item it is about, only while that item has a live page on this site, else null (hide the section; its button opens /work/<slug>). 404 NOT_FOUND when it does not exist, is a draft, or this site does not show it. Tag the fetch `case-study:<slug>`.',
     ...site,
   },
   {
@@ -806,6 +806,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/case-studies/:id`,
     tag: 'Admin: case studies',
     summary: 'Basic, hero and showcase fields. 409 SLUG_TAKEN',
+    description:
+      'workId: the project (Work item) it is about, or null. 409 REFERENCE_ERROR: no such Work item.',
     body: patchCaseStudySchema,
     ...writer,
   },
@@ -1540,7 +1542,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: Work',
     summary: 'One published Work detail page mapped to this site',
     description:
-      'The page payload includes its content and editable sectionHeadings for Overview, Results, Features, Gallery, Process, Tech stack and Related projects. 404 when unpublished, missing, or not mapped. Tag: `work:<slug>`. ',
+      'The page payload includes its content and editable sectionHeadings for Overview, Results, Features, Gallery, Process, Tech stack and Related projects. caseStudies: [{ slug, client, headline, summary, cover, metrics (first 3) }] about this project, live on this site, in its Mappings order ([] = hide the section; each opens /case-studies/<slug>). 404 when unpublished, missing, or not mapped. Tag: `work:<slug>`. ',
     ...site,
   },
   {

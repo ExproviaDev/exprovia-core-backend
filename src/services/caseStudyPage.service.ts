@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../config/db';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import { caseStudies, caseStudyMetrics, contentSiteMappings as m } from '../db/schema';
+import { caseStudies, caseStudyMetrics, contentSiteMappings as m, workItems } from '../db/schema';
 import { blockOut } from './caseStudyRows.service';
 
 /*
@@ -128,6 +128,78 @@ export function roadmapOut(phases: Tree['phases']) {
 }
 
 /** GET /case-studies/:slug: the whole page; null when it is missing, a draft, or not on this site */
+/**
+ * The case studies of one project (Work item), for its Work page: this site's live ones, in its
+ * Mappings order. [{ slug, client, headline, summary, cover, metrics (first 3) }]; [] = none.
+ */
+export async function caseStudiesOfWork(siteId: string, workId: string) {
+  const rows = await db
+    .select({ cs: caseStudies })
+    .from(caseStudies)
+    .innerJoin(m, onSite(siteId))
+    .where(and(eq(caseStudies.workId, workId), eq(caseStudies.status, 'published')))
+    .orderBy(asc(m.displayOrder), asc(caseStudies.client), asc(caseStudies.id));
+  if (!rows.length) return [];
+  const metrics = await db
+    .select()
+    .from(caseStudyMetrics)
+    .where(
+      inArray(
+        caseStudyMetrics.caseStudyId,
+        rows.map((r) => r.cs.id),
+      ),
+    )
+    .orderBy(asc(caseStudyMetrics.position));
+  return rows.map(({ cs }) => {
+    // a card without the listing-only fields (demo, featured)
+    const {
+      demo: _demo,
+      featured: _featured,
+      ...card
+    } = summary(cs, metrics.filter((x) => x.caseStudyId === cs.id).slice(0, 3), false);
+    return card;
+  });
+}
+
+/**
+ * The project a case study is about, for its page: only when that Work item has a live page on
+ * this site (published, page on and published, mapped). null = the section is hidden.
+ */
+async function projectOf(siteId: string, workId: string | null) {
+  if (!workId) return null;
+  const [w] = await db
+    .select({ w: workItems })
+    .from(workItems)
+    .innerJoin(m, and(eq(m.entityId, workItems.id), eq(m.entityType, 'WORK'), eq(m.siteId, siteId)))
+    .where(
+      and(
+        eq(workItems.id, workId),
+        eq(workItems.status, 'published'),
+        eq(workItems.hasPage, true),
+        eq(workItems.pagePublished, true),
+      ),
+    )
+    .limit(1);
+  if (!w) return null;
+  const {
+    slug,
+    client,
+    headline,
+    summary: text,
+    heroCoverSrc,
+    heroCoverAlt,
+    visualKind,
+    visualSrc,
+    visualAlt,
+  } = w.w;
+  const image = heroCoverSrc
+    ? { src: heroCoverSrc, alt: heroCoverAlt ?? '' }
+    : visualKind === 'image' && visualSrc
+      ? { src: visualSrc, alt: visualAlt ?? '' }
+      : null;
+  return { slug, client, headline, summary: text, image };
+}
+
 export async function caseStudyDetail(siteId: string, slug: string) {
   const cs = await db.query.caseStudies.findFirst({
     // the relational query renames every column in here to its root alias, so the mapping row is
@@ -163,5 +235,6 @@ export async function caseStudyDetail(siteId: string, slug: string) {
           }
         : null,
     phases: phasesOut(cs.phases),
+    project: await projectOf(siteId, cs.workId),
   };
 }
