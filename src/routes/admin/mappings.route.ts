@@ -13,9 +13,10 @@ import {
   insights,
   workItems,
   reviews,
+  REVIEW_FEATURED_LIMIT,
   type EntityType,
 } from '../../db/schema';
-import { badRequest, notFound } from '../../lib/errors';
+import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { offsetOf, pageMeta } from '../../lib/pagination';
 import { requireRole } from '../../middlewares/rbac';
@@ -62,6 +63,31 @@ async function targetFor(type: EntityType, entityId: string, siteId: string): Pr
 async function assertSite(siteId: string) {
   const [s] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
   if (!s) throw notFound('Site');
+}
+
+/**
+ * Reviews: one website features at most REVIEW_FEATURED_LIMIT (its home page shows only those).
+ * Featuring one more → 400 FEATURED_LIMIT; this entity itself does not count.
+ */
+async function assertFeaturedRoom(siteId: string, type: EntityType, entityId: string) {
+  if (type !== 'REVIEW') return;
+  const [row] = await db
+    .select({ n: count() })
+    .from(m)
+    .where(
+      and(
+        eq(m.siteId, siteId),
+        eq(m.entityType, 'REVIEW'),
+        eq(m.isFeatured, true),
+        sql`${m.entityId} <> ${entityId}`,
+      ),
+    );
+  if (Number(row?.n ?? 0) >= REVIEW_FEATURED_LIMIT)
+    throw new AppError(
+      400,
+      'FEATURED_LIMIT',
+      `At most ${REVIEW_FEATURED_LIMIT} reviews can be featured on one website (its home page). Turn one off first.`,
+    );
 }
 
 /** Which of these ids exist as content of this type */
@@ -190,6 +216,7 @@ r.post('/', validate('json', attachSchema), async (c) => {
   await assertSite(body.siteId);
   if (!(await entityExists(body.entityType, body.entityId)))
     throw badRequest(`${body.entityType} ${body.entityId} does not exist`);
+  if (body.isFeatured) await assertFeaturedRoom(body.siteId, body.entityType, body.entityId);
   const [row] = await db
     .insert(m)
     .values({ ...body, displayOrder: body.displayOrder ?? 0, isFeatured: body.isFeatured ?? false })
@@ -283,11 +310,14 @@ r.put('/reorder', validate('json', reorderSchema), async (c) => {
 
 // PATCH /admin/mappings/:id — displayOrder / isFeatured
 r.patch('/:id', validate('param', idParam), validate('json', updateMappingSchema), async (c) => {
-  const [row] = await db
-    .update(m)
-    .set(c.req.valid('json'))
-    .where(eq(m.id, c.req.valid('param').id))
-    .returning();
+  const body = c.req.valid('json');
+  const { id } = c.req.valid('param');
+  if (body.isFeatured) {
+    const [cur] = await db.select().from(m).where(eq(m.id, id));
+    if (!cur) throw notFound('Mapping');
+    await assertFeaturedRoom(cur.siteId, cur.entityType, cur.entityId);
+  }
+  const [row] = await db.update(m).set(body).where(eq(m.id, id)).returning();
   if (!row) throw notFound('Mapping');
   Revalidation.dispatch(await targetFor(row.entityType, row.entityId, row.siteId), 'mapping.update');
   return c.json({ success: true, data: row });

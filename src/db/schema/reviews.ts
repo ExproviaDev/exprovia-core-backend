@@ -9,6 +9,9 @@ import { workItems } from './work';
 // a review, in which order and whether it is featured: content_site_mappings, entity REVIEW.
 // Plain columns only, no jsonb.
 
+/** How many reviews one website may feature (its home page shows only these) */
+export const REVIEW_FEATURED_LIMIT = 6;
+
 export const reviews = pgTable(
   'reviews',
   {
