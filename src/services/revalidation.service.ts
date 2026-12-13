@@ -51,6 +51,7 @@ export const ALL_TAGS = [
   'insight-categories',
   'work',
   'work-categories',
+  'reviews',
 ];
 
 /** The solution lists: menu, /solutions and the page index */
@@ -88,6 +89,8 @@ export const serviceTags = (slug: string) => [...SERVICE_LIST_TAGS, `service-pag
 
 /** The frontend cache tags that go stale when this entity changes */
 export async function tagsForEntity(type: EntityType, id: string): Promise<string[]> {
+  // the carousel, /reviews and its summary all use the one "reviews" tag
+  if (type === 'REVIEW') return ['reviews'];
   if (type === 'WORK') {
     const [w] = await db.select({ slug: workItems.slug }).from(workItems).where(eq(workItems.id, id));
     return w ? ['work', `work:${w.slug}`] : ['work'];

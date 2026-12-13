@@ -169,6 +169,13 @@
       "when": 1797070493951,
       "tag": "0023_solution_section_toggle",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797146324321,
+      "tag": "0024_reviews",
+      "breakpoints": true
     }
   ]
 }
