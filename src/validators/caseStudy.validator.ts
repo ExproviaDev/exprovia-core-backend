@@ -326,6 +326,8 @@ export const patchCaseStudySchema = z
     headline: text(255),
     summary: text(1000),
     demo: z.boolean(),
+    /** the project (Work item) it is about; null = none */
+    workId: opt(z.string().uuid()),
     coverUrl: opt(media),
     coverAlt: opt(text(255)),
     heroHeadline: opt(text(255)),

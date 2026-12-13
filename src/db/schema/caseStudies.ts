@@ -16,6 +16,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
 import { serviceStatus } from './_status';
+import { workItems } from './work';
 
 /*
  * A case study page, all in typed columns and child tables: no jsonb, no JSON in text, no HTML.
@@ -86,6 +87,8 @@ export const caseStudies = pgTable(
     headline: varchar('headline', { length: 255 }).notNull(), // the card title
     summary: text('summary').notNull(), // also the meta description
     demo: boolean('demo').notNull().default(false),
+    // the project (Work item) this case study is about: its page links here, and this page links there
+    workId: uuid('work_id').references(() => workItems.id, { onDelete: 'set null' }),
     coverUrl: text('cover_url'), // needed before publishing
     coverAlt: varchar('cover_alt', { length: 255 }),
     heroHeadline: varchar('hero_headline', { length: 255 }), // the page's H1, needed before publishing
@@ -102,6 +105,7 @@ export const caseStudies = pgTable(
   (t) => [
     index('idx_case_studies_updated').on(t.updatedAt),
     index('idx_case_studies_status').on(t.status),
+    index('idx_case_studies_work').on(t.workId), // the Work page finds its case studies
     index('idx_case_studies_headline_trgm').using('gin', t.headline.op('gin_trgm_ops')),
   ],
 );

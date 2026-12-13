@@ -187,11 +187,21 @@ export const Revalidation = {
     const own = { siteIds: rows.map((r) => r.siteId), tags };
     // a service card shows on the solution pages that list it
     if (type === 'SERVICE') return Revalidation.merge(own, await Revalidation.collectServiceSolutions(id));
-    // a review shows its Work item's headline
-    if (type === 'WORK') return Revalidation.merge(own, await Revalidation.collectWorkReviews(id));
+    // a review shows its Work item's headline; a case study page shows its project
+    if (type === 'WORK')
+      return Revalidation.merge(
+        own,
+        await Revalidation.collectWorkReviews(id),
+        await Revalidation.collectWorkCaseStudies(id),
+      );
     // a case study fills the case study panel of the service pages that chose it
+    // and its project's Work page lists it
     if (type === 'CASE_STUDY')
-      return Revalidation.merge(own, await Revalidation.collectCaseStudyServices(id));
+      return Revalidation.merge(
+        own,
+        await Revalidation.collectCaseStudyServices(id),
+        await Revalidation.collectCaseStudyWork(id),
+      );
     return own;
   },
 
@@ -276,6 +286,42 @@ export const Revalidation = {
       rows.map((r) => r.id),
       [],
     );
+  },
+
+  /** The case study pages about this Work item (they show it as "The project") */
+  async collectWorkCaseStudies(workId: string): Promise<RevalTarget> {
+    const rows = await db
+      .selectDistinct({ siteId: contentSiteMappings.siteId, slug: caseStudies.slug })
+      .from(caseStudies)
+      .innerJoin(
+        contentSiteMappings,
+        and(
+          eq(contentSiteMappings.entityType, 'CASE_STUDY'),
+          eq(contentSiteMappings.entityId, caseStudies.id),
+        ),
+      )
+      .where(eq(caseStudies.workId, workId));
+    return {
+      siteIds: [...new Set(rows.map((r) => r.siteId))],
+      tags: [...new Set(rows.map((r) => `case-study:${r.slug}`))],
+    };
+  },
+
+  /** The Work page of the project this case study is about (it lists the case study) */
+  async collectCaseStudyWork(caseStudyId: string): Promise<RevalTarget> {
+    const rows = await db
+      .selectDistinct({ siteId: contentSiteMappings.siteId, slug: workItems.slug })
+      .from(caseStudies)
+      .innerJoin(workItems, eq(workItems.id, caseStudies.workId))
+      .innerJoin(
+        contentSiteMappings,
+        and(eq(contentSiteMappings.entityType, 'WORK'), eq(contentSiteMappings.entityId, workItems.id)),
+      )
+      .where(eq(caseStudies.id, caseStudyId));
+    return {
+      siteIds: [...new Set(rows.map((r) => r.siteId))],
+      tags: [...new Set(rows.map((r) => `work:${r.slug}`))],
+    };
   },
 
   /** The reviews that name this Work item: the sites that show them refresh their reviews */

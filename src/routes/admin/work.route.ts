@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
   workCategories,
+  caseStudies,
   workFacts,
   workGalleryItems,
   workHighlights,
@@ -302,6 +303,7 @@ r.get('/:id', validate('param', idParam), async (c) => {
     sections,
     related,
     sites,
+    workCaseStudies,
   ] = await Promise.all([
     db
       .select({ id: workCategories.id, slug: workCategories.slug, name: workCategories.name })
@@ -373,6 +375,18 @@ r.get('/:id', validate('param', idParam), async (c) => {
       .select({ siteIds: mappedSiteIds('WORK', workItems.id) })
       .from(workItems)
       .where(eq(workItems.id, id)),
+    // the case studies about this project (set in the case study editor)
+    db
+      .select({
+        id: caseStudies.id,
+        slug: caseStudies.slug,
+        client: caseStudies.client,
+        headline: caseStudies.headline,
+        status: caseStudies.status,
+      })
+      .from(caseStudies)
+      .where(eq(caseStudies.workId, id))
+      .orderBy(asc(caseStudies.client)),
   ]);
   const techStack = await Promise.all(
     groups.map(async (g) => ({
@@ -403,6 +417,7 @@ r.get('/:id', validate('param', idParam), async (c) => {
       sections,
       related,
       siteIds: sites[0]?.siteIds ?? [],
+      caseStudies: workCaseStudies,
     },
   });
 });

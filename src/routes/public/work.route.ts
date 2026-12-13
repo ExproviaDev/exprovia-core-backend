@@ -27,6 +27,8 @@ import { cached, siteCacheKey } from '../../services/cache.service';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
+import { caseStudiesOfWork } from '../../services/caseStudyPage.service';
+
 const published = eq(workItems.status, 'published');
 export const workPublicListQuery = z.object({
   featured: z.enum(['true', 'false']).optional(),
@@ -261,6 +263,8 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
       const s = sections.find((x) => x.sectionKey === key);
       return s ? { eyebrow: s.eyebrow, heading: s.heading, intro: s.intro } : undefined;
     };
+    // the project's case studies (live on this site): cards that open /case-studies/<slug>
+    const caseStudies = await caseStudiesOfWork(site.id, id);
     return {
       ...cardShape({ ...card!, ...item.work, results }),
       seo: {
@@ -293,6 +297,7 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
         related: section('related'),
       },
       highlights: { ...section('highlights'), items: highlights },
+      caseStudies,
       gallery: { ...section('gallery'), items: gallery },
       process: { ...section('process'), steps: process },
       techStack: techStack.length
