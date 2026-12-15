@@ -21,6 +21,16 @@ const onSite = (siteId: string) =>
 const svcOnSite = (siteId: string) =>
   and(eq(m.entityId, services.id), eq(m.entityType, 'SERVICE'), eq(m.siteId, siteId));
 const live = and(eq(cat.status, 'published'), eq(services.status, 'published'));
+/**
+ * The services of a main service, in this site's order (Mappings → Services, the m join);
+ * its place in the category and the title only break a tie.
+ */
+const serviceOrder = [
+  asc(m.displayOrder),
+  asc(services.categoryPosition),
+  asc(services.title),
+  asc(services.id),
+];
 
 export const categoryListQuery = z.object({
   /** true: only the featured main services (the home page) */
@@ -69,13 +79,7 @@ r.get('/', validate('query', categoryListQuery), async (c) => {
       .innerJoin(cm, onSite(site.id))
       .innerJoin(m, svcOnSite(site.id))
       .where(featured ? and(live, eq(cm.isFeatured, true)) : live)
-      .orderBy(
-        asc(cm.displayOrder),
-        asc(cat.position),
-        asc(cat.slug),
-        asc(services.categoryPosition),
-        asc(services.title),
-      );
+      .orderBy(asc(cm.displayOrder), asc(cat.position), asc(cat.slug), ...serviceOrder);
 
     // rows come sorted by category, so a category's services follow each other
     type Row = (typeof rows)[number];
@@ -108,13 +112,7 @@ r.get('/menu', async (c) => {
       .innerJoin(cm, onSite(site.id))
       .innerJoin(m, svcOnSite(site.id))
       .where(live)
-      .orderBy(
-        asc(cm.displayOrder),
-        asc(cat.position),
-        asc(cat.slug),
-        asc(services.categoryPosition),
-        asc(services.title),
-      );
+      .orderBy(asc(cm.displayOrder), asc(cat.position), asc(cat.slug), ...serviceOrder);
 
     type Row = (typeof rows)[number];
     const out: (Row['category'] & { services: Row['service'][] })[] = [];
@@ -169,7 +167,7 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
       .from(services)
       .innerJoin(m, svcOnSite(site.id))
       .where(and(eq(services.categoryId, row.id), eq(services.status, 'published')))
-      .orderBy(asc(services.categoryPosition), asc(services.title));
+      .orderBy(...serviceOrder);
     const { id: _id, ...category } = row;
     return { ...category, services: list };
   });

@@ -276,6 +276,8 @@ export async function sitePages(siteId: string) {
     .orderBy(
       sql`${gm.displayOrder} ASC NULLS LAST`,
       asc(solutionGroups.position),
+      // in a group: this site's order (Mappings → Solutions); its place in the group only breaks a tie
+      asc(m.displayOrder),
       asc(solutions.groupPosition),
       asc(solutions.name),
     );
