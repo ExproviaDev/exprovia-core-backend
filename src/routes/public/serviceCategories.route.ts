@@ -15,6 +15,7 @@ import {
   type ServiceCursor,
 } from '../../validators/service.validator';
 import { cached, siteCacheKey } from '../../services/cache.service';
+import { loadOverview, overviewDetails } from '../../services/categoryOverview.service';
 import { notOnThisSite } from '../../services/siteAccess.service';
 import type { AppEnv } from '../../types';
 
@@ -254,7 +255,7 @@ async function countServices(siteId: string, categoryId: string) {
 
 /**
  * GET /public/service-categories/:slug — one main service with its services that this site shows (may be []),
- * and serviceCount. ?limit= gives only the first page of its services (meta.nextCursor: the next one, from
+ * serviceCount, and details: its page's Overview (null when it has none). ?limit= gives only the first page of its services (meta.nextCursor: the next one, from
  * /:slug/services); without it, all of them, as before.
  * 404: no such published main service. 403: it exists but this website does not show it.
  */
@@ -265,11 +266,13 @@ r.get('/:slug', validate('param', slugParam), validate('query', categoryPageQuer
   const key = siteCacheKey(site.id, 'service-category', slug, limit ? String(limit) : 'all');
   const { data, nextCursor } = await cached(key, TTL, async () => {
     const { id, category } = await findCategory(site.id, slug);
-    const [{ cards, nextCursor }, serviceCount] = await Promise.all([
+    const [{ cards, nextCursor }, serviceCount, overview] = await Promise.all([
       servicesOf(site.id, id, limit),
       countServices(site.id, id),
+      loadOverview(id),
     ]);
-    return { data: { ...category, serviceCount, services: cards }, nextCursor };
+    const details = overviewDetails(overview);
+    return { data: { ...category, details, serviceCount, services: cards }, nextCursor };
   });
   return c.json({ success: true, data, meta: { nextCursor, hasMore: nextCursor !== null } });
 });
