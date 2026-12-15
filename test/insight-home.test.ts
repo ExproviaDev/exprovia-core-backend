@@ -193,6 +193,37 @@ describe('home page insights', () => {
     spy.mockRestore();
   });
 
+  it('a draft cannot go on the home page, and an old draft row never holds a place', async () => {
+    const draft = ids[7]!;
+    expect((await adminReq(writer, 'POST', `/insights/${draft}/unpublish`)).status).toBe(200);
+    const res = await put(p1Id, draft, { isOnHome: true });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.details[0].path).toBe('isOnHome');
+    const patch = await adminReq(writer, 'PATCH', `/mappings/${await rowId(p1Id, draft)}`, {
+      isOnHome: true,
+    });
+    expect(patch.status).toBe(400);
+
+    // a draft left on the home page from before (set in the database) does not count towards the 6
+    await db
+      .update(m)
+      .set({ isOnHome: false })
+      .where(and(eq(m.siteId, p1Id), eq(m.entityType, 'INSIGHT')));
+    await db
+      .update(m)
+      .set({ isOnHome: true })
+      .where(eq(m.id, await rowId(p1Id, draft)));
+    for (const id of ids.slice(0, INSIGHT_HOME_LIMIT))
+      expect((await put(p1Id, id, { isOnHome: true })).status).toBe(201);
+    expect(slugs(await home(KEY_P1))).toHaveLength(INSIGHT_HOME_LIMIT);
+
+    await db
+      .update(m)
+      .set({ isOnHome: false })
+      .where(and(eq(m.siteId, p1Id), eq(m.entityType, 'INSIGHT')));
+    expect((await adminReq(writer, 'POST', `/insights/${draft}/publish`)).status).toBe(200);
+  });
+
   it('only insights have the home page switch', async () => {
     const [review] = await db.select({ id: reviews.id }).from(reviews).limit(1);
     const res = await adminReq(writer, 'POST', '/mappings', {

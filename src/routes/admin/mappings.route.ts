@@ -108,13 +108,33 @@ async function assertRoom(
     throw badRequest('Only insights can be put on the home page here', [
       { path: 'isOnHome', message: 'Only for insights' },
     ]);
+  const home = flag === 'isOnHome';
+  // Only a live article can be on the home page: a draft would hold a place there and show nowhere
+  if (home) {
+    const [article] = await db
+      .select({ status: insights.status })
+      .from(insights)
+      .where(eq(insights.id, entityId));
+    if (article && article.status !== 'published')
+      throw badRequest('Put the article live first: only live articles can be on the home page', [
+        { path: 'isOnHome', message: 'Only live articles can be on the home page' },
+      ]);
+  }
   const limit = LIMITS[flag][type];
   if (!limit) return;
   const [row] = await db
     .select({ n: count() })
     .from(m)
+    // the home page places held by live articles only (an older draft row never blocks one)
+    .leftJoin(insights, home ? eq(insights.id, m.entityId) : sql`false`)
     .where(
-      and(eq(m.siteId, siteId), eq(m.entityType, type), eq(m[flag], true), sql`${m.entityId} <> ${entityId}`),
+      and(
+        eq(m.siteId, siteId),
+        eq(m.entityType, type),
+        eq(m[flag], true),
+        sql`${m.entityId} <> ${entityId}`,
+        home ? eq(insights.status, 'published') : undefined,
+      ),
     );
   if (Number(row?.n ?? 0) >= limit.max) throw new AppError(400, LIMIT_CODE[flag], limit.message);
 }
