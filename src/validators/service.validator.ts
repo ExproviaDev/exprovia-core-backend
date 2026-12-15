@@ -99,6 +99,31 @@ export const updateCategorySchema = z
   .partial()
   .extend({ tags: z.array(text(60)).max(8).optional() })
   .refine(atLeastOne, atLeastOneMsg);
+/**
+ * PUT /admin/service-categories/:id/overview — the category page's whole Overview at once: the lists replace
+ * the stored ones, in the order sent. Without a title the page shows no Overview, so anything else needs one.
+ */
+const overviewItem = z.object({ title: text(150), text: text(1000) });
+export const categoryOverviewSchema = z
+  .object({
+    title: z.preprocess(blankToNull, text(255).nullable().default(null)),
+    accent: z.preprocess(blankToNull, text(255).nullable().default(null)),
+    intro: z.array(text(2000)).max(6).default([]),
+    fit: z.array(text(255)).max(10).default([]),
+    benefits: z.array(overviewItem).max(8).default([]),
+    steps: z.array(overviewItem).max(8).default([]),
+  })
+  .superRefine((v, ctx) => {
+    const more = v.accent || v.intro.length || v.fit.length || v.benefits.length || v.steps.length;
+    if (more && !v.title)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['title'],
+        message: 'Give the Overview a title: without one the page does not show it',
+      });
+  });
+export type CategoryOverviewInput = z.output<typeof categoryOverviewSchema>;
+
 export const reorderIdsSchema = z.object({
   ids: z
     .array(z.string().uuid())

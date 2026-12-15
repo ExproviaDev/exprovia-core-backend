@@ -1,18 +1,28 @@
 import { Hono } from 'hono';
 import { asc, count, eq, getTableColumns, max, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { contentSiteMappings, serviceCategories, services } from '../../db/schema';
+import {
+  contentSiteMappings,
+  serviceCategories,
+  serviceCategoryBenefits,
+  serviceCategoryFit,
+  serviceCategoryIntro,
+  serviceCategorySteps,
+  services,
+} from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import {
+  categoryOverviewSchema,
   createCategorySchema,
   reorderIdsSchema,
   siteIdsSchema,
   updateCategorySchema,
 } from '../../validators/service.validator';
 import { Revalidation } from '../../services/revalidation.service';
+import { loadOverview } from '../../services/categoryOverview.service';
 import { deleteMappings } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import type { AppEnv } from '../../types';
@@ -55,7 +65,33 @@ r.get('/:id', validate('param', idParam), async (c) => {
     .from(serviceCategories)
     .where(eq(serviceCategories.id, c.req.valid('param').id));
   if (!row) throw notFound('Category');
-  return c.json({ success: true, data: row });
+  return c.json({ success: true, data: { ...row, overview: await loadOverview(row.id) } });
+});
+
+// PUT /admin/service-categories/:id/overview — the category page's Overview: title, accent and its four lists,
+// all replaced in one transaction (the lists in the order sent). An empty one turns the Overview off.
+r.put('/:id/overview', validate('param', idParam), validate('json', categoryOverviewSchema), async (c) => {
+  const { id } = c.req.valid('param');
+  const o = c.req.valid('json');
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(serviceCategories)
+      .set({ overviewTitle: o.title, overviewAccent: o.accent })
+      .where(eq(serviceCategories.id, id))
+      .returning({ id: serviceCategories.id });
+    if (!row) throw notFound('Category');
+    const at = <T>(list: T[]) => list.map((x, position) => ({ ...x, categoryId: id, position }));
+    await tx.delete(serviceCategoryIntro).where(eq(serviceCategoryIntro.categoryId, id));
+    await tx.delete(serviceCategoryFit).where(eq(serviceCategoryFit.categoryId, id));
+    await tx.delete(serviceCategoryBenefits).where(eq(serviceCategoryBenefits.categoryId, id));
+    await tx.delete(serviceCategorySteps).where(eq(serviceCategorySteps.categoryId, id));
+    if (o.intro.length) await tx.insert(serviceCategoryIntro).values(at(o.intro.map((text) => ({ text }))));
+    if (o.fit.length) await tx.insert(serviceCategoryFit).values(at(o.fit.map((text) => ({ text }))));
+    if (o.benefits.length) await tx.insert(serviceCategoryBenefits).values(at(o.benefits));
+    if (o.steps.length) await tx.insert(serviceCategorySteps).values(at(o.steps));
+  });
+  Revalidation.dispatch(await Revalidation.collectCategory(id), 'category.overview');
+  return c.json({ success: true, data: await loadOverview(id) });
 });
 
 // PUT /admin/service-categories/:id/sites { siteIds } — the websites that show it and its services ([] = none).
