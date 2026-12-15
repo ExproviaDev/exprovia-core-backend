@@ -146,6 +146,82 @@ describe('service page contract: the website mock goes in through the tabs and c
     expect(normalize(preview.data)).toEqual(normalize(page));
   });
 
+  it('hero media: a picture fills imageUrl and imageAlt (and image), a video videoUrl and videoAlt', async () => {
+    const hero = async () => (await body(`/service-pages/${page.slug}`, KEY_MAIN)).data.hero;
+    const pic = 'https://res.cloudinary.com/demo/image/upload/v1/hero.webp';
+    const mp4 = 'https://res.cloudinary.com/demo/video/upload/v1/hero.mp4';
+    const cover = 'https://res.cloudinary.com/demo/image/upload/v1/cover.webp';
+
+    // nothing chosen: every key there, all null; no image
+    let h = await hero();
+    expect(h).toMatchObject({
+      imageUrl: null,
+      imageAlt: null,
+      videoUrl: null,
+      videoAlt: null,
+      videoPoster: null,
+    });
+    expect(h.image).toBeUndefined();
+
+    // a picture with its own alt
+    await expectOk(
+      adminReq(writer, 'PATCH', `/services/${id}`, {
+        heroMediaType: 'image',
+        heroMediaUrl: pic,
+        heroMediaAlt: 'A chatbot answering a customer',
+      }),
+    );
+    h = await hero();
+    expect(h).toMatchObject({
+      imageUrl: pic,
+      imageAlt: 'A chatbot answering a customer',
+      videoUrl: null,
+      videoAlt: null,
+      videoPoster: null,
+      image: { src: pic, alt: 'A chatbot answering a customer' },
+    });
+
+    // a video with no alt: the alt is the hero heading; its cover picture comes along
+    await expectOk(
+      adminReq(writer, 'PATCH', `/services/${id}`, {
+        heroMediaType: 'video',
+        heroMediaUrl: mp4,
+        heroMediaAlt: '',
+        heroMediaPoster: cover,
+      }),
+    );
+    h = await hero();
+    expect(h).toMatchObject({
+      imageUrl: null,
+      imageAlt: null,
+      videoUrl: mp4,
+      videoAlt: page.hero.heading,
+      videoPoster: cover,
+    });
+    expect(h.image).toBeUndefined();
+
+    // the editor gets its alt back; a too long alt or a type without a link is 400
+    const { data } = await expectOk(adminReq(writer, 'GET', `/services/${id}`));
+    expect(data.heroMediaAlt).toBeNull();
+    const tooLong = await adminReq(writer, 'PATCH', `/services/${id}`, { heroMediaAlt: 'x'.repeat(256) });
+    expect(tooLong.status).toBe(400);
+    const noLink = await adminReq(writer, 'PATCH', `/services/${id}`, {
+      heroMediaType: 'image',
+      heroMediaUrl: null,
+    });
+    expect(noLink.status).toBe(400);
+
+    // back to none: the page is the mock again
+    await expectOk(
+      adminReq(writer, 'PATCH', `/services/${id}`, {
+        heroMediaType: null,
+        heroMediaUrl: null,
+        heroMediaPoster: null,
+      }),
+    );
+    expect(normalize((await body(`/service-pages/${page.slug}`, KEY_MAIN)).data)).toEqual(normalize(page));
+  });
+
   it('is in the page index with its name and last change', async () => {
     const res = await body('/service-pages', KEY_MAIN);
     const row = res.data.find((p: { slug: string }) => p.slug === page.slug);

@@ -169,6 +169,7 @@ const serviceFields = {
   heroHighlights: z.array(text(255)).max(10),
   heroMediaType: opt(z.enum(MEDIA_TYPES)),
   heroMediaUrl: opt(httpsUrl),
+  heroMediaAlt: opt(text(255)),
   heroMediaPoster: opt(httpsUrl),
 
   proofEnabled: z.boolean(),
