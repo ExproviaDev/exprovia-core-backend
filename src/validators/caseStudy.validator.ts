@@ -363,9 +363,12 @@ export const caseStudiesListQuery = paginationQuery.extend({
 /** Where the list stopped: the last case study's sort key (its Mappings order, client, id) */
 export type CaseStudyCursor = { order: number; client: string; id: string };
 
+/** A page of the public list when the website sends no ?limit= */
+export const CASE_STUDY_PAGE_SIZE = 12;
+
 export const publicCaseStudiesQuery = z.object({
-  /** page size, 1–100; left out: every case study, as before (no meta.nextCursor) */
-  limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** page size, 1–100; left out: 12 */
+  limit: z.coerce.number().int().min(1).max(100).default(CASE_STUDY_PAGE_SIZE),
   /** meta.nextCursor of the page before; left out: the first page */
   cursor: cursorParam<CaseStudyCursor>(([order, client, id]) =>
     Number.isInteger(order) &&

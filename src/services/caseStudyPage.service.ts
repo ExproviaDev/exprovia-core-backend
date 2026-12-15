@@ -69,25 +69,25 @@ const mappingOf = (id: AnyPgColumn, siteId: string) =>
   sql`from content_site_mappings csm where csm.entity_id = ${id} and csm.entity_type = 'CASE_STUDY' and csm.site_id = ${siteId}`;
 
 /**
- * GET /case-studies: in the site's Mappings order, then by client. With a limit, one page after the cursor
- * (if given) and nextCursor = where the next page starts (null on the last one); without, every one.
+ * GET /case-studies: in the site's Mappings order, then by client. One page after the cursor (if given),
+ * and nextCursor = where the next page starts (null on the last one).
  * The cursor is the last card's sort key, so a case study added meanwhile never shifts or repeats a page.
  */
-export async function caseStudyList(siteId: string, q: { limit?: number; cursor?: CaseStudyCursor } = {}) {
+export async function caseStudyList(siteId: string, q: { limit: number; cursor?: CaseStudyCursor }) {
   const after = q.cursor
     ? sql`(${m.displayOrder}, ${caseStudies.client}, ${caseStudies.id}) > (${q.cursor.order}, ${q.cursor.client}, ${q.cursor.id}::uuid)`
     : undefined;
-  const read = db
+  const all = await db
     .select({ cs: caseStudies, featured: m.isFeatured, order: m.displayOrder })
     .from(caseStudies)
     .innerJoin(m, onSite(siteId))
     .where(and(eq(caseStudies.status, 'published'), after))
-    .orderBy(asc(m.displayOrder), asc(caseStudies.client), asc(caseStudies.id));
-  const all = q.limit ? await read.limit(q.limit + 1) : await read;
-  const rows = q.limit ? all.slice(0, q.limit) : all;
+    .orderBy(asc(m.displayOrder), asc(caseStudies.client), asc(caseStudies.id))
+    .limit(q.limit + 1);
+  const rows = all.slice(0, q.limit);
   const last = rows.at(-1);
   const nextCursor =
-    q.limit && all.length > q.limit && last ? encodeCursor([last.order, last.cs.client, last.cs.id]) : null;
+    all.length > q.limit && last ? encodeCursor([last.order, last.cs.client, last.cs.id]) : null;
   return { items: await withMetrics(rows), nextCursor };
 }
 

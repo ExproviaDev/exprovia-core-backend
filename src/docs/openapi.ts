@@ -248,7 +248,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: website',
     summary: 'Case studies this site shows: slug, client, headline, summary, demo, cover, metrics, featured',
     description:
-      'Published case studies mapped to this site, in its Mappings order, then by client. featured comes from the mapping. data: the cards, meta: { nextCursor, hasMore }. Cursor pagination: ?limit= (1-100), then the same query plus &cursor=<meta.nextCursor> until nextCursor is null; without ?limit every case study comes, as before (nextCursor null). A case study added meanwhile never shifts or repeats the next page. A bad limit or cursor is 400 VALIDATION_ERROR on that field. Tag the fetch `case-studies`.',
+      'Published case studies mapped to this site, in its Mappings order, then by client. featured comes from the mapping. data: the cards, meta: { nextCursor, hasMore }. Cursor pagination: 12 a page unless ?limit= (1-100), then the same query plus &cursor=<meta.nextCursor> until nextCursor is null (the sitemap: follow it to the end). A case study added meanwhile never shifts or repeats the next page. A bad limit or cursor is 400 VALIDATION_ERROR on that field. Tag the fetch `case-studies`.',
     query: publicCaseStudiesQuery,
     ...site,
   },

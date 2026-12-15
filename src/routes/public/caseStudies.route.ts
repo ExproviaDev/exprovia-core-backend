@@ -13,17 +13,12 @@ const r = new Hono<AppEnv>();
 
 /**
  * GET /case-studies: this site's published case studies, in its Mappings order; featured from Mappings.
- * ?limit= gives a page at a time (the next: &cursor=<meta.nextCursor>); without it, every one as before.
+ * A page at a time: 12 unless ?limit=, the next with &cursor=<meta.nextCursor>.
  */
 r.get('/', validate('query', publicCaseStudiesQuery), async (c) => {
   const site = c.get('site');
   const q = c.req.valid('query');
-  const key = siteCacheKey(
-    site.id,
-    'case-studies',
-    q.limit ? String(q.limit) : 'all',
-    c.req.query('cursor') ?? 'first',
-  );
+  const key = siteCacheKey(site.id, 'case-studies', String(q.limit), c.req.query('cursor') ?? 'first');
   const { items, nextCursor } = await cached(key, TTL, () => caseStudyList(site.id, q));
   return c.json({ success: true, data: items, meta: { nextCursor, hasMore: nextCursor !== null } });
 });

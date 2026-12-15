@@ -7,6 +7,7 @@ import { caseStudies, contentSiteMappings as m, sites } from '../src/db/schema';
 import { CASE_STUDY_SEED_DIR } from '../src/db/seedCaseStudies';
 import { cache } from '../src/services/cache.service';
 import { Revalidation } from '../src/services/revalidation.service';
+import { publicCaseStudiesQuery } from '../src/validators/caseStudy.validator';
 import { caseStudyPageSchema } from './fixtures/caseStudyPage.schema';
 import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
 
@@ -287,10 +288,13 @@ describe('public list: cursor pagination', () => {
     return res.json();
   };
 
-  it('without ?limit every case study comes, as before, with meta.nextCursor null', async () => {
+  it('without ?limit: a page of 12 (the seed has fewer, so all of them and meta.nextCursor null)', async () => {
     const all = await get('');
     expect(all.data.length).toBeGreaterThanOrEqual(6);
+    expect(all.data.length).toBeLessThanOrEqual(12);
     expect(all.meta).toEqual({ nextCursor: null, hasMore: false });
+    expect(all).toEqual(await get('?limit=12'));
+    expect(publicCaseStudiesQuery.parse({}).limit).toBe(12);
   });
 
   it('every case study once, in the same order, at any page size', async () => {
