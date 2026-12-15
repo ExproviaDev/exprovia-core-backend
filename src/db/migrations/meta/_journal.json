@@ -183,6 +183,13 @@
       "when": 1797157952186,
       "tag": "0025_case_study_work",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797308639430,
+      "tag": "0026_insight_home",
+      "breakpoints": true
     }
   ]
 }

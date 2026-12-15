@@ -28,6 +28,8 @@ export const contentSiteMappings = pgTable(
     entityId: uuid('entity_id').notNull(),
     displayOrder: integer('display_order').notNull().default(0),
     isFeatured: boolean('is_featured').notNull().default(false),
+    // INSIGHT only: one of the (at most INSIGHT_HOME_LIMIT) articles on this site's home page, in displayOrder
+    isOnHome: boolean('is_on_home').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [

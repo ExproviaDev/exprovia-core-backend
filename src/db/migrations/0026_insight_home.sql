@@ -1,0 +1,1 @@
+ALTER TABLE "content_site_mappings" ADD COLUMN "is_on_home" boolean DEFAULT false NOT NULL;

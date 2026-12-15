@@ -24,6 +24,8 @@ export const attachSchema = z.object({
   entityId: uuid,
   displayOrder: z.number().int().min(0).optional(),
   isFeatured: z.boolean().optional(),
+  /** INSIGHT only: on this site's home page */
+  isOnHome: z.boolean().optional(),
 });
 
 export const bulkAttachSchema = z.object({
@@ -33,8 +35,13 @@ export const bulkAttachSchema = z.object({
 });
 
 export const updateMappingSchema = z
-  .object({ displayOrder: z.number().int().min(0).optional(), isFeatured: z.boolean().optional() })
-  .refine((v) => Object.keys(v).length > 0, 'Provide displayOrder or isFeatured');
+  .object({
+    displayOrder: z.number().int().min(0).optional(),
+    isFeatured: z.boolean().optional(),
+    /** INSIGHT only: on this site's home page */
+    isOnHome: z.boolean().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Provide displayOrder, isFeatured or isOnHome');
 
 export const reorderSchema = z.object({
   siteId: uuid,

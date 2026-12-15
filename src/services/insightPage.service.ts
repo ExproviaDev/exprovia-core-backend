@@ -4,6 +4,7 @@ import {
   contentSiteMappings as m,
   insightBlocks,
   insightCategories,
+  INSIGHT_HOME_LIMIT,
   insightTableRows,
   insights,
   TONE_HEX,
@@ -203,6 +204,29 @@ export async function insightList(site: { id: string; name: string }, q: Insight
     ),
     nextCursor,
   };
+}
+
+/**
+ * The home page: only the articles the admin put on it (Mappings → Insights → On the home page), published,
+ * in the Mappings order, at most INSIGHT_HOME_LIMIT. Nothing else is added when there are fewer.
+ */
+export async function insightHome(site: { id: string; name: string }) {
+  const rows = await db
+    .select({
+      a: insights,
+      c: { slug: insightCategories.slug, color: insightCategories.color },
+      featured: m.isFeatured,
+    })
+    .from(insights)
+    .innerJoin(insightCategories, eq(insights.categoryId, insightCategories.id))
+    .innerJoin(m, onSite(site.id))
+    .where(and(published, eq(m.isOnHome, true)))
+    .orderBy(asc(m.displayOrder), asc(m.id))
+    .limit(INSIGHT_HOME_LIMIT);
+  const minutes = await minutesFor(rows.filter((r) => r.a.readMinutes === null).map((r) => r.a.id));
+  return rows.map(({ a, c, featured }) =>
+    card(a, c, { siteName: site.name, featured, minutes: minutes.get(a.id) ?? 1 }),
+  );
 }
 
 /** The categories this site has a published article in, in the admin's order (the filter on /insights) */

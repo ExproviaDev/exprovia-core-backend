@@ -50,6 +50,7 @@ export const ALL_TAGS = [
   'solution-pages',
   'insights',
   'insight-categories',
+  'home-insights',
   'work',
   'work-categories',
   'reviews',
@@ -230,12 +231,13 @@ export const Revalidation = {
     return insightTarget(inArray(insights.id, [id, ...relatedBy.map((r) => r.id)]), [
       'insights',
       'insight-categories',
+      'home-insights',
     ]);
   },
 
   /** A category's label or colour: the category list, and its articles' cards and pages */
   async collectInsightCategory(id: string): Promise<RevalTarget> {
-    return insightTarget(eq(insights.categoryId, id), ['insight-categories', 'insights']);
+    return insightTarget(eq(insights.categoryId, id), ['insight-categories', 'insights', 'home-insights']);
   },
 
   /** Categories are global, so every active site's category list must refresh */
