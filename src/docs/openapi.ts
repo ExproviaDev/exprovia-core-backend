@@ -173,7 +173,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary:
       'The main services this site shows, with their service cards (home cards, /services blocks, footer)',
-    description: `Each main service: name, tagline, texts, tags, icon (Lucide name from react-icons/lu, e.g. LuShoppingCart), color (#RRGGBB), imageUrl, isFeatured, serviceCount, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings, at most 6). Order: this site's order (Mappings → Main services). data is the list, meta: { nextCursor, hasMore }. Cursor pagination: ?limit= (1-100), then the same query plus &cursor=<meta.nextCursor> until nextCursor is null; a paged category carries only its first 4 services (serviceCount says how many it has). Without ?limit every main service comes with every service, as before (nextCursor null). A bad limit or cursor is 400 VALIDATION_ERROR on that field. A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
+    description: `Each main service: name, tagline, texts, tags, icon (Lucide name from react-icons/lu, e.g. LuShoppingCart), color (#RRGGBB), imageUrl, isFeatured, serviceCount, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings, at most 6). Order: this site's order (Mappings → Main services). data is the list, meta: { nextCursor, hasMore }. Cursor pagination: 12 a page unless ?limit= (1-100), then the same query plus &cursor=<meta.nextCursor> until nextCursor is null. Each category carries only its first 4 services (serviceCount says how many it has; the rest: /service-categories/:slug/services). For every name and slug at once use /service-categories/menu. A bad limit or cursor is 400 VALIDATION_ERROR on that field. A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
     query: categoryListQuery,
     ...site,
   },
@@ -191,7 +191,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary: 'One main service (its category page): fields, Overview (details) and its services',
     description:
-      "The same fields as one item of /service-categories, with serviceCount, and details: the page's Overview { title, accent, intro: string[], fit: string[], benefits: [{ title, text }], approach: [{ title, text }] }, or null when it has none. services may be []. With ?limit= only the first page of services comes, and meta.nextCursor is where /service-categories/:slug/services goes on; without it, every service (nextCursor null). 404 NOT_FOUND: no such published main service. 403 NOT_ON_THIS_SITE: this website does not show it.",
+      "The same fields as one item of /service-categories, with serviceCount, and details: the page's Overview { title, accent, intro: string[], fit: string[], benefits: [{ title, text }], approach: [{ title, text }] }, or null when it has none. services may be []. Only the first page of its services comes, 12 unless ?limit=, and meta.nextCursor is where /service-categories/:slug/services goes on. 404 NOT_FOUND: no such published main service. 403 NOT_ON_THIS_SITE: this website does not show it.",
     query: categoryPageQuery,
     ...site,
   },

@@ -389,7 +389,9 @@ export const extraSectionsSchema = items(extraSectionSchema, 12).refine(
 
 const PG_INT = 2_147_483_647;
 const isInt = (v: unknown): v is number => Number.isInteger(v) && Math.abs(v as number) <= PG_INT;
-const pageLimit = z.coerce.number().int().min(1).max(100);
+/** A page of a public list when the website sends no ?limit= */
+export const PAGE_SIZE = 12;
+const pageLimit = z.coerce.number().int().min(1).max(100).default(PAGE_SIZE);
 
 /** Where the category list stopped: the last category's sort key (its Mappings order, position, slug) */
 export type CategoryCursor = { order: number; position: number; slug: string };
@@ -415,19 +417,19 @@ const serviceCursor = cursorParam<ServiceCursor>(([position, title, id]) =>
     : null,
 );
 
-/** GET /public/service-categories: ?featured=, and ?limit= for a page at a time (left out: every one) */
+/** GET /public/service-categories: ?featured=, a page at a time (12 unless ?limit=) */
 export const categoryListQuery = z.object({
   /** true: only the featured main services (the home page) */
   featured: z.enum(['true', 'false']).optional(),
-  limit: pageLimit.optional(),
+  limit: pageLimit,
   cursor: categoryCursor.optional(),
 });
 
-/** GET /public/service-categories/:slug: ?limit= gives the first page of its services (left out: every one) */
-export const categoryPageQuery = z.object({ limit: pageLimit.optional() });
+/** GET /public/service-categories/:slug: the first page of its services (12 unless ?limit=) */
+export const categoryPageQuery = z.object({ limit: pageLimit });
 
 /** GET /public/service-categories/:slug/services: one page of its services, 12 unless ?limit= */
 export const categoryServicesQuery = z.object({
-  limit: pageLimit.default(12),
+  limit: pageLimit,
   cursor: serviceCursor.optional(),
 });

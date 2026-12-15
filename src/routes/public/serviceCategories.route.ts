@@ -60,32 +60,10 @@ const cardCols = {
 };
 const serviceOrder = [asc(services.categoryPosition), asc(services.title), asc(services.id)];
 
-/** Every published main service on this site with its live services, each with all of them (no paging) */
-async function everyCategory(siteId: string, featured: boolean) {
-  const rows = await db
-    .select({ category: categoryCols, service: cardCols })
-    .from(services)
-    .innerJoin(cat, eq(cat.id, services.categoryId))
-    .innerJoin(cm, onSite(siteId))
-    .innerJoin(m, svcOnSite(siteId))
-    .where(featured ? and(live, eq(cm.isFeatured, true)) : live)
-    .orderBy(asc(cm.displayOrder), asc(cat.position), asc(cat.slug), ...serviceOrder);
-
-  // rows come sorted by category, so a category's services follow each other
-  type Row = (typeof rows)[number];
-  const out: (Row['category'] & { serviceCount: number; services: Row['service'][] })[] = [];
-  for (const row of rows) {
-    const last = out.at(-1);
-    if (last?.slug === row.category.slug) last.services.push(row.service);
-    else out.push({ ...row.category, serviceCount: 0, services: [row.service] });
-  }
-  for (const c of out) c.serviceCount = c.services.length;
-  return { items: out, nextCursor: null as string | null };
-}
-
 /**
  * One page of the category list, after the cursor: each main service with how many live services it has
- * and the first SERVICE_PREVIEW of them. Same rules and order as everyCategory.
+ * and the first SERVICE_PREVIEW of them. Only published main services with at least one live service here,
+ * in the site's order (Mappings → order, then position, then slug).
  */
 async function categoryPage(siteId: string, featured: boolean, limit: number, cursor?: CategoryCursor) {
   const hasLiveService = exists(
@@ -141,8 +119,8 @@ const r = new Hono<AppEnv>();
  * site's order (Mappings → Main services). ?featured=true → only the featured ones, for the home page.
  * Only published main services and services that this site shows; a main service with none is left out.
  * The website decides the card link: pagePublished → /services/<slug>, otherwise its contact form.
- * Each has serviceCount. ?limit= gives a page at a time (the next: &cursor=<meta.nextCursor>), each with
- * only its first SERVICE_PREVIEW services; without it, every main service with every service, as before.
+ * A page at a time: 12 unless ?limit=, the next with &cursor=<meta.nextCursor>. Each has serviceCount and
+ * only its first SERVICE_PREVIEW services (the rest: GET /:slug/services).
  */
 r.get('/', validate('query', categoryListQuery), async (c) => {
   const site = c.get('site');
@@ -151,12 +129,10 @@ r.get('/', validate('query', categoryListQuery), async (c) => {
   const key = siteCacheKey(
     site.id,
     only ? 'service-categories-featured' : 'service-categories',
-    limit ? String(limit) : 'all',
+    String(limit),
     c.req.query('cursor') ?? 'first',
   );
-  const { items, nextCursor } = await cached(key, TTL, () =>
-    limit ? categoryPage(site.id, only, limit, cursor) : everyCategory(site.id, only),
-  );
+  const { items, nextCursor } = await cached(key, TTL, () => categoryPage(site.id, only, limit, cursor));
   return c.json({ success: true, data: items, meta: { nextCursor, hasMore: nextCursor !== null } });
 });
 
@@ -222,24 +198,24 @@ async function findCategory(siteId: string, slug: string) {
 }
 
 /**
- * The live services of one main service on this site, in its order. With a limit, one page after the cursor
- * and nextCursor = where the next one starts (null on the last); without, all of them.
+ * One page of the live services of one main service on this site, in its order, after the cursor;
+ * nextCursor = where the next one starts (null on the last).
  */
-async function servicesOf(siteId: string, categoryId: string, limit?: number, cursor?: ServiceCursor) {
+async function servicesOf(siteId: string, categoryId: string, limit: number, cursor?: ServiceCursor) {
   const after = cursor
     ? sql`(${services.categoryPosition}, ${services.title}, ${services.id}) > (${cursor.position}, ${cursor.title}, ${cursor.id}::uuid)`
     : undefined;
-  const read = db
+  const all = await db
     .select({ id: services.id, position: services.categoryPosition, card: cardCols })
     .from(services)
     .innerJoin(m, svcOnSite(siteId))
     .where(and(eq(services.categoryId, categoryId), eq(services.status, 'published'), after))
-    .orderBy(...serviceOrder);
-  const all = limit ? await read.limit(limit + 1) : await read;
-  const rows = limit ? all.slice(0, limit) : all;
+    .orderBy(...serviceOrder)
+    .limit(limit + 1);
+  const rows = all.slice(0, limit);
   const last = rows.at(-1);
   const nextCursor =
-    limit && all.length > limit && last ? encodeCursor([last.position, last.card.title, last.id]) : null;
+    all.length > limit && last ? encodeCursor([last.position, last.card.title, last.id]) : null;
   return { cards: rows.map((x) => x.card), nextCursor };
 }
 
@@ -255,15 +231,15 @@ async function countServices(siteId: string, categoryId: string) {
 
 /**
  * GET /public/service-categories/:slug — one main service with its services that this site shows (may be []),
- * serviceCount, and details: its page's Overview (null when it has none). ?limit= gives only the first page of its services (meta.nextCursor: the next one, from
- * /:slug/services); without it, all of them, as before.
+ * serviceCount, and details: its page's Overview (null when it has none). Only the first page of its
+ * services: 12 unless ?limit= (meta.nextCursor: the next one, from /:slug/services).
  * 404: no such published main service. 403: it exists but this website does not show it.
  */
 r.get('/:slug', validate('param', slugParam), validate('query', categoryPageQuery), async (c) => {
   const site = c.get('site');
   const { slug } = c.req.valid('param');
   const { limit } = c.req.valid('query');
-  const key = siteCacheKey(site.id, 'service-category', slug, limit ? String(limit) : 'all');
+  const key = siteCacheKey(site.id, 'service-category', slug, String(limit));
   const { data, nextCursor } = await cached(key, TTL, async () => {
     const { id, category } = await findCategory(site.id, slug);
     const [{ cards, nextCursor }, serviceCount, overview] = await Promise.all([

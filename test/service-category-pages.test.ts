@@ -135,18 +135,21 @@ afterAll(async () => {
 });
 
 describe('GET /service-categories: cursor pagination', () => {
-  it('without ?limit: every live category with every service, as before, plus serviceCount', async () => {
+  it('without ?limit: a page of 12, each live category with serviceCount and its first 4 services', async () => {
     const all = await get<Category[]>('/service-categories');
     expect(all.meta).toEqual({ nextCursor: null, hasMore: false });
+    expect(all).toEqual(await get<Category[]>('/service-categories?limit=12'));
     // 5 is empty and 6 is a draft: left out. 3 and 4 share an order: position decides
     expect(all.data.map((c) => c.slug)).toEqual([1, 2, 3, 4].map((n) => `${PREFIX}cat-${n}`));
-    const first = all.data[0]!;
-    expectServiceOrder(first.services.map((s) => s.slug));
-    for (const c of all.data) expect(c.serviceCount).toBe(c.services.length);
+    expect(all.data.map((c) => c.serviceCount)).toEqual([7, 1, 2, 1]);
+    expect(all.data[0]!.services).toHaveLength(4);
   });
 
   it('every category once, in the same order, at any page size; each with its first 4 services', async () => {
     const all = (await get<Category[]>('/service-categories')).data;
+    // the first 4 of category 1, in its order: the rest come from /:slug/services
+    const first4 = (await get<Category>(`/service-categories/${PREFIX}cat-1`)).data.services.slice(0, 4);
+    expect(all[0]!.services).toEqual(first4);
     for (const size of [1, 2, 3]) {
       const { items, pages } = await walk<Category>('/service-categories', size);
       expect(
@@ -156,7 +159,7 @@ describe('GET /service-categories: cursor pagination', () => {
       expect(pages).toBe(Math.ceil(all.length / size));
       for (const [i, c] of items.entries()) {
         expect(c.serviceCount).toBe(all[i]!.serviceCount);
-        expect(c.services).toEqual(all[i]!.services.slice(0, 4));
+        expect(c.services).toEqual(all[i]!.services);
       }
     }
     const [first] = (await get<Category[]>('/service-categories?limit=1')).data;
@@ -191,11 +194,12 @@ describe('GET /service-categories: cursor pagination', () => {
 describe('one category: its services a page at a time', () => {
   const path = `/service-categories/${PREFIX}cat-1`;
 
-  it('without ?limit: every service, as before, with serviceCount and meta.nextCursor null', async () => {
+  it('without ?limit: the first 12 services (here all 7), with serviceCount and meta.nextCursor null', async () => {
     const page = await get<Category>(path);
     expect(page.data.serviceCount).toBe(7);
     expect(page.data.services).toHaveLength(7);
     expect(page.meta).toEqual({ nextCursor: null, hasMore: false });
+    expect(page).toEqual(await get<Category>(`${path}?limit=12`));
   });
 
   it('?limit= gives the first page and a cursor that /services goes on from', async () => {
@@ -251,5 +255,63 @@ describe('one category: its services a page at a time', () => {
       expect((await res.json()).error.details[0].path, query).toBe(field);
     }
     expect((await publicGet(`${path}?limit=0`, KEY)).status).toBe(400);
+  });
+});
+
+describe('a page is 12 when the website sends no limit', () => {
+  const slug = `${PREFIX}many`;
+
+  beforeAll(async () => {
+    const [c] = await db
+      .insert(serviceCategories)
+      .values({
+        slug,
+        name: 'QA many',
+        tagline: 'Many',
+        description: 'Many services',
+        cardDescription: 'Many services',
+        icon: 'LuSparkles',
+        color: '#5B3DF5',
+        position: 200,
+        status: 'published',
+      })
+      .returning({ id: serviceCategories.id });
+    const rows = await db
+      .insert(services)
+      .values(
+        await Promise.all(
+          Array.from({ length: 13 }, async (_, i) => ({
+            ...(await serviceValues({
+              slug: `${PREFIX}many-${String(i).padStart(2, '0')}`,
+              title: `Many ${String(i).padStart(2, '0')}`,
+            })),
+            categoryId: c!.id,
+            categoryPosition: i,
+          })),
+        ),
+      )
+      .returning({ id: services.id });
+    await db
+      .insert(m)
+      .values([
+        { siteId, entityType: 'SERVICE_CATEGORY' as const, entityId: c!.id, displayOrder: 7 },
+        ...rows.map((x) => ({ siteId, entityType: 'SERVICE' as const, entityId: x.id })),
+      ]);
+  });
+
+  it('a category page: its first 12 services, then the 13th from /services', async () => {
+    const page = await get<Category>(`/service-categories/${slug}`);
+    expect(page.data.serviceCount).toBe(13);
+    expect(page.data.services).toHaveLength(12);
+    expect(page.meta.hasMore).toBe(true);
+    const next = await get<Card[]>(`/service-categories/${slug}/services?cursor=${page.meta.nextCursor}`);
+    expect(next.data.map((x) => x.slug)).toEqual([`${PREFIX}many-12`]);
+    expect(next.meta.hasMore).toBe(false);
+  });
+
+  it('its services: 12 a page', async () => {
+    const page = await get<Card[]>(`/service-categories/${slug}/services`);
+    expect(page.data).toHaveLength(12);
+    expect(page.meta.hasMore).toBe(true);
   });
 });
