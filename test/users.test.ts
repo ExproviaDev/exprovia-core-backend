@@ -65,10 +65,25 @@ describe('users admin', () => {
     expect((await dup.json()).error.code).toBe('CONFLICT');
   });
 
-  it('password change works, disabling kills the old session', async () => {
+  it('password change works and ends the sessions opened with the old password', async () => {
     const id = created[0];
+    const before = await login('new.writer@example.test', 'longpassword1');
+    const oldCookie = before.headers.get('set-cookie')!.split(';')[0]!;
+    expect((await adminReq(oldCookie, 'GET', '/auth/me')).status).toBe(200);
+
     expect((await adminReq(admin, 'PATCH', `/users/${id}`, { password: 'changedpass12' })).status).toBe(200);
     expect((await login('new.writer@example.test', 'longpassword1')).status).toBe(401);
+    expect((await adminReq(oldCookie, 'GET', '/auth/me')).status).toBe(401);
+
+    // a name or role change leaves the session alone
+    const res = await login('new.writer@example.test', 'changedpass12');
+    const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+    expect((await adminReq(admin, 'PATCH', `/users/${id}`, { name: 'Renamed Writer' })).status).toBe(200);
+    expect((await adminReq(cookie, 'GET', '/auth/me')).status).toBe(200);
+  });
+
+  it('disabling kills the old session, and enabling again does not bring it back', async () => {
+    const id = created[0];
     const res = await login('new.writer@example.test', 'changedpass12');
     expect(res.status).toBe(200);
     const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
@@ -76,6 +91,10 @@ describe('users admin', () => {
     expect((await adminReq(admin, 'PATCH', `/users/${id}`, { isActive: false })).status).toBe(200);
     expect((await adminReq(cookie, 'GET', '/auth/me')).status).toBe(401);
     expect((await login('new.writer@example.test', 'changedpass12')).status).toBe(401);
+
+    expect((await adminReq(admin, 'PATCH', `/users/${id}`, { isActive: true })).status).toBe(200);
+    expect((await adminReq(cookie, 'GET', '/auth/me')).status).toBe(401);
+    expect((await login('new.writer@example.test', 'changedpass12')).status).toBe(200);
   });
 
   it('cannot disable, demote or delete yourself', async () => {

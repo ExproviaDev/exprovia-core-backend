@@ -2,7 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { app } from '../src/app';
 import { db } from '../src/config/db';
-import { sites } from '../src/db/schema';
+import { sign } from 'hono/jwt';
+import { env } from '../src/config/env';
+import { sites, users } from '../src/db/schema';
 import { sha256 } from '../src/lib/crypto';
 import { DEV_PASSWORD } from '../src/db/seed';
 import { SiteRegistry } from '../src/services/siteRegistry.service';
@@ -47,6 +49,71 @@ describe('admin auth', () => {
     const res = await adminReq(admin, 'POST', '/auth/logout');
     expect(res.status).toBe(200);
     expect(res.headers.get('set-cookie')).toMatch(/exp_admin=;.*Max-Age=0/);
+  });
+});
+
+describe('logout ends the token, not just the cookie', () => {
+  const me = (headers: Record<string, string>) => app.request('/api/v1/admin/auth/me', { headers });
+  const asCookie = (cookie: string) => ({ cookie });
+  const asBearer = (cookie: string) => ({ authorization: `Bearer ${cookie.slice('exp_admin='.length)}` });
+
+  it.each(['admin@exprovia.test', 'writer@exprovia.test', 'leads@exprovia.test'])(
+    '%s: the logged-out token gets 401 as a cookie and as a Bearer header',
+    async (email) => {
+      const token = await loginAs(email);
+      expect((await me(asCookie(token))).status).toBe(200);
+      expect((await me(asBearer(token))).status).toBe(200);
+
+      expect((await adminReq(token, 'POST', '/auth/logout')).status).toBe(200);
+
+      for (const res of [await me(asCookie(token)), await me(asBearer(token))]) {
+        expect(res.status).toBe(401);
+        expect((await res.json()).error.code).toBe('UNAUTHORIZED');
+      }
+      // and logging in again works
+      expect((await me(asCookie(await loginAs(email)))).status).toBe(200);
+    },
+  );
+
+  it('logout with a Bearer header ends that token too', async () => {
+    const token = await loginAs('writer@exprovia.test');
+    const out = await app.request('/api/v1/admin/auth/logout', { method: 'POST', headers: asBearer(token) });
+    expect(out.status).toBe(200);
+    expect((await me(asCookie(token))).status).toBe(401);
+  });
+
+  it('logout ends every session of that user (all devices), and no one else', async () => {
+    const laptop = await loginAs('leads@exprovia.test');
+    const phone = await loginAs('leads@exprovia.test');
+    const other = await loginAs('writer@exprovia.test');
+
+    expect((await adminReq(laptop, 'POST', '/auth/logout')).status).toBe(200);
+    expect((await me(asCookie(phone))).status).toBe(401);
+    expect((await me(asCookie(other))).status).toBe(200);
+  });
+
+  it('an already ended token cannot end the session opened after it', async () => {
+    const old = await loginAs('leads@exprovia.test');
+    expect((await adminReq(old, 'POST', '/auth/logout')).status).toBe(200);
+    const fresh = await loginAs('leads@exprovia.test');
+
+    expect((await adminReq(old, 'POST', '/auth/logout')).status).toBe(200);
+    expect((await me(asCookie(fresh))).status).toBe(200);
+  });
+
+  it('logout without a token, or with a broken one, still answers 200 and clears the cookie', async () => {
+    for (const headers of [{}, { cookie: 'exp_admin=not-a-jwt' }] as Record<string, string>[]) {
+      const res = await app.request('/api/v1/admin/auth/logout', { method: 'POST', headers });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('set-cookie')).toMatch(/exp_admin=;.*Max-Age=0/);
+    }
+  });
+
+  it('a token without a version (made before this change) is refused', async () => {
+    const [user] = await db.select().from(users).where(eq(users.email, 'admin@exprovia.test'));
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const token = await sign({ sub: user!.id, role: user!.role, exp }, env.JWT_SECRET, 'HS256');
+    expect((await me({ authorization: `Bearer ${token}` })).status).toBe(401);
   });
 });
 

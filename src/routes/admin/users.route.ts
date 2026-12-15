@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq, ilike, or, count } from 'drizzle-orm';
+import { eq, ilike, or, count, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { users } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
@@ -62,7 +62,12 @@ r.patch('/:id', validate('param', idParam), validate('json', updateUserSchema), 
   if (id === c.get('user').id && (rest.isActive === false || (rest.role && rest.role !== 'SUPER_ADMIN'))) {
     throw new AppError(400, 'BAD_REQUEST', 'You cannot disable or demote your own account');
   }
-  const patch = { ...rest, ...(password ? { passwordHash: await hashPassword(password) } : {}) };
+  const patch = {
+    ...rest,
+    ...(password ? { passwordHash: await hashPassword(password) } : {}),
+    // A new password or a disabled account ends every session the user has open (see adminAuth)
+    ...(password || rest.isActive === false ? { tokenVersion: sql`${users.tokenVersion} + 1` } : {}),
+  };
   const [row] = await db.update(users).set(patch).where(eq(users.id, id)).returning(publicCols);
   if (!row) throw notFound('User');
   return c.json({ success: true, data: row });

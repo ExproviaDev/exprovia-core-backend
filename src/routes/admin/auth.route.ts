@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { sign } from 'hono/jwt';
 import { setCookie, deleteCookie } from 'hono/cookie';
 import { db } from '../../config/db';
@@ -8,7 +8,7 @@ import { users } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { loginSchema } from '../../validators/admin.validator';
-import { adminAuth, ADMIN_COOKIE } from '../../middlewares/adminAuth';
+import { adminAuth, ADMIN_COOKIE, readClaims, readToken } from '../../middlewares/adminAuth';
 import { rateLimit } from '../../middlewares/rateLimiter';
 import { hashPassword, verifyPassword } from '../../lib/password';
 import type { AppEnv } from '../../types';
@@ -50,7 +50,8 @@ r.post(
 
     const maxAge = env.JWT_EXPIRES_HOURS * 3600;
     const token = await sign(
-      { sub: user.id, role: user.role, exp: Math.floor(Date.now() / 1000) + maxAge },
+      // ver: adminAuth refuses the token once the user's token_version moves past it (logout)
+      { sub: user.id, role: user.role, ver: user.tokenVersion, exp: Math.floor(Date.now() / 1000) + maxAge },
       env.JWT_SECRET,
       'HS256',
     );
@@ -64,8 +65,19 @@ r.post(
   },
 );
 
-// POST /admin/auth/logout — cookie মুছে দেয়। (JWT stateless: পুরোনো token কেউ কপি করে রাখলে মেয়াদ পর্যন্ত চলবে)
-r.post('/logout', (c) => {
+// POST /admin/auth/logout — cookie মোছে, আর user-এর token_version এক বাড়ায়: এই token আর ওই user-এর
+// অন্য সব device-এর token সাথে সাথে 401 পায়। Login ছাড়াও ডাকা যায় (মেয়াদ শেষ token হলেও cookie মোছে)।
+r.post('/logout', async (c) => {
+  const token = readToken(c);
+  const claims = token ? await readClaims(token) : null;
+  if (claims) {
+    // Only a token that is still live moves the number: an old, already ended token must not end the
+    // session the user has opened since.
+    await db
+      .update(users)
+      .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
+      .where(and(eq(users.id, claims.sub), eq(users.tokenVersion, claims.ver)));
+  }
   deleteCookie(c, ADMIN_COOKIE, cookieOptions);
   return c.json({ success: true, data: { loggedOut: true } });
 });
