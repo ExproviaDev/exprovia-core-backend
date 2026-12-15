@@ -267,9 +267,12 @@ function decodeInsightCursor(v: string): InsightCursor | null {
   }
 }
 
+/** A page of the public list when the website sends no ?limit= */
+export const INSIGHT_PAGE_SIZE = 12;
+
 export const publicInsightsQuery = z.object({
-  /** page size; the home page asks for the newest 6. Left out: every article (the sitemap) */
-  limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** page size, 1–100; left out: 12 */
+  limit: z.coerce.number().int().min(1).max(100).default(INSIGHT_PAGE_SIZE),
   /** meta.nextCursor of the page before; left out: the first page */
   cursor: z
     .string()
