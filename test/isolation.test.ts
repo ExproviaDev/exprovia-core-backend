@@ -28,9 +28,6 @@ const serviceDetail = serviceItem
     pagePublished: z.boolean(),
     metaTitle: z.string(),
     metaDescription: z.string(),
-    locations: z.array(
-      z.object({ fullSlug: z.string(), cityName: z.string(), countryCode: z.string() }).strict(),
-    ),
   })
   .strict();
 
@@ -140,14 +137,10 @@ describe('contracts', () => {
     expect(orders).toEqual([...orders].sort((a, b) => a - b));
   });
 
-  it('service detail with the city pages this site shows', async () => {
+  it('service detail', async () => {
     const res = await body('/services/cloud-architecture', KEY_MAIN);
     const parsed = serviceDetail.safeParse(res.data);
     expect(parsed.error?.issues ?? []).toEqual([]);
-    expect(res.data.locations.map((l: { fullSlug: string }) => l.fullSlug).sort()).toEqual([
-      'cloud-architecture-london',
-      'cloud-architecture-new-york',
-    ]);
   });
 
   it('unknown or badly formed slug → 404 / 400', async () => {
@@ -164,11 +157,6 @@ describe('tenant isolation', () => {
 
   it('portfolio-1 cannot open a service mapped only to main', async () => {
     expect((await publicGet('/services/cloud-architecture', KEY_P1)).status).toBe(403);
-  });
-
-  it('a shared service lists only the city pages mapped to that site', async () => {
-    const res = await body('/services/custom-software', KEY_P1);
-    expect(res.data.locations).toEqual([]);
   });
 
   it('portfolio-1 bootstrap has its own name', async () => {
@@ -192,46 +180,9 @@ describe('cache', () => {
   });
 });
 
-const locationItem = z
-  .object({
-    fullSlug: z.string(),
-    cityName: z.string(),
-    countryCode: z.string(),
-    serviceSlug: z.string(),
-    updatedAt: z.string().datetime(),
-  })
-  .strict();
-
-const locationDetail = z
-  .object({
-    fullSlug: z.string(),
-    cityName: z.string(),
-    countryCode: z.string(),
-    localizedTitle: z.string(),
-    localizedContentHtml: z.string(),
-    seoMetadata: z.object({ metaTitle: z.string(), metaDescription: z.string() }).passthrough(),
-    schemaJson: z.record(z.string(), z.unknown()),
-  })
-  .strict();
-
 const issues = (schema: z.ZodType, data: unknown) => schema.safeParse(data).error?.issues ?? [];
 
-describe('contracts: locations and case studies', () => {
-  it('locations list (slugs for static params and the sitemap)', async () => {
-    const res = await body('/locations', KEY_MAIN);
-    expect(issues(z.array(locationItem), res.data)).toEqual([]);
-    expect(res.data).toHaveLength(6);
-  });
-
-  it('location detail, with SEO built from the service when it has none', async () => {
-    const res = await body('/locations/cloud-architecture-new-york', KEY_MAIN);
-    expect(issues(locationDetail, res.data)).toEqual([]);
-    expect(res.data.seoMetadata.metaTitle).toBe(
-      'Cloud Architecture & DevOps Services in New York | Exprovia',
-    );
-    expect(res.data.schemaJson).toMatchObject({ '@type': 'Service', areaServed: 'New York' });
-  });
-
+describe('contracts: case studies', () => {
   it('case studies list and detail: the website schema, strict', async () => {
     const list = await body('/case-studies', KEY_MAIN);
     expect(
@@ -244,23 +195,23 @@ describe('contracts: locations and case studies', () => {
   });
 
   it('unknown slug → 404', async () => {
-    expect((await publicGet('/locations/nowhere-city', KEY_MAIN)).status).toBe(404);
     expect((await publicGet('/case-studies/no-such-case', KEY_MAIN)).status).toBe(404);
   });
 });
 
-describe('tenant isolation: locations and case studies', () => {
-  it('portfolio-1 cannot open a location mapped only to main', async () => {
-    expect((await publicGet('/locations/cloud-architecture-new-york', KEY_P1)).status).toBe(404);
+describe('city pages: taken out for now', () => {
+  it('neither the website nor the dashboard has a city page route', async () => {
+    expect((await publicGet('/locations', KEY_MAIN)).status).toBe(404);
+    const admin = await loginAs('admin@exprovia.test');
+    expect((await adminReq(admin, 'GET', '/locations')).status).toBe(404);
+    expect((await adminReq(admin, 'GET', '/mappings?entityType=LOCATION')).status).toBe(400);
   });
+});
 
-  it('portfolio-1 lists no city pages', async () => {
-    expect((await body('/locations', KEY_P1)).data).toEqual([]);
-  });
-
+describe('tenant isolation: an empty site', () => {
   it('a site with no mappings gets empty lists, not someone else’s', async () => {
     const KEY_P2 = 'exp_dev_portfolio-2';
-    for (const path of ['/services', '/locations']) expect((await body(path, KEY_P2)).data).toEqual([]);
+    expect((await body('/services', KEY_P2)).data).toEqual([]);
   });
 });
 

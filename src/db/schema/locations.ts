@@ -2,6 +2,10 @@ import { pgTable, uuid, varchar, text, jsonb, index } from 'drizzle-orm/pg-core'
 import { createdAt, updatedAt, type SeoMetadata } from './_shared';
 import { services } from './services';
 
+/**
+ * City pages: not used for now. Their routes, admin page and seed were taken out; the table stays,
+ * with its rows, so the work can start again later without losing them. Nothing reads or writes it.
+ */
 export const locationPages = pgTable(
   'location_pages',
   {
