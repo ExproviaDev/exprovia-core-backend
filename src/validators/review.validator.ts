@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SERVICE_STATUSES } from '../db/schema';
-import { cursorParam, UUID_RE } from '../lib/cursor';
+import { cursorParam, isRealTimestamp, UUID_RE } from '../lib/cursor';
 import { paginationQuery } from '../lib/pagination';
 
 /*
@@ -51,9 +51,6 @@ export const reviewListQuery = paginationQuery.extend({
 /** How many reviews one page of GET /public/reviews has when the website does not say */
 export const REVIEW_PAGE_SIZE = 12;
 
-/** created_at as Postgres prints it: 2026-12-15 10:00:00.123456+06 */
-const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)?$/;
-
 /** Where the list stopped: the last review's sort key (its Mappings order, created time, id) */
 export type ReviewCursor = { order: number; createdAt: string; id: string };
 
@@ -63,8 +60,9 @@ export const publicReviewsQuery = z.object({
   /** meta.nextCursor of the page before; left out: the first page */
   cursor: cursorParam<ReviewCursor>(([order, createdAt, id]) =>
     Number.isInteger(order) &&
+    Math.abs(order as number) <= 2_147_483_647 && // a Postgres integer
     typeof createdAt === 'string' &&
-    TIMESTAMP_RE.test(createdAt) &&
+    isRealTimestamp(createdAt) &&
     typeof id === 'string' &&
     UUID_RE.test(id)
       ? { order: order as number, createdAt, id }

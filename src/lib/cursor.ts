@@ -32,3 +32,20 @@ export const cursorParam = <T>(read: (parts: unknown[]) => T | null) =>
     });
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(?:([+-])(\d{2})(?::?(\d{2}))?|Z)?$/;
+
+/**
+ * A timestamp as Postgres prints it (2026-12-15 10:00:00.123456+06) that really exists. 2031-13-45 or
+ * 25:00 has the right shape but Postgres would refuse it, a 500 instead of a 400.
+ */
+export function isRealTimestamp(v: string) {
+  const p = TIMESTAMP_RE.exec(v);
+  if (!p) return false;
+  const [, y, mo, d, h, mi, s, , oh, om] = p.map(Number);
+  const day = new Date(Date.UTC(y!, mo! - 1, d!));
+  const dayOk = day.getUTCFullYear() === y && day.getUTCMonth() === mo! - 1 && day.getUTCDate() === d;
+  const offsetOk = (Number.isNaN(oh) || oh! <= 15) && (Number.isNaN(om) || om! < 60);
+  return dayOk && h! < 24 && mi! < 60 && s! < 60 && offsetOk;
+}

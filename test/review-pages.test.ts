@@ -105,13 +105,21 @@ describe('public reviews: cursor pagination', () => {
   });
 
   it('a bad limit or cursor is 400 on that field', async () => {
-    const bad = Buffer.from('[1,"not a time","00000000-0000-4000-8000-000000000000"]').toString('base64url');
+    const ID = '00000000-0000-4000-8000-000000000000';
+    const cur = (key: unknown[]) => Buffer.from(JSON.stringify(key)).toString('base64url');
+    const bad = cur([1, 'not a time', ID]);
     for (const [query, path] of [
       ['limit=0', 'limit'],
       ['limit=101', 'limit'],
       ['limit=abc', 'limit'],
       ['cursor=nope', 'cursor'],
       [`cursor=${bad}`, 'cursor'],
+      // the right shape but no such time, or an order too big for the database: 400, never a 500
+      ...['2031-13-45 10:00:00+00', '2031-02-30 10:00:00+00', '2026-12-15 25:00:00+00'].map((t) => [
+        `cursor=${cur([1, t, ID])}`,
+        'cursor',
+      ]),
+      [`cursor=${cur([1e20, '2026-12-15 10:00:00+00', ID])}`, 'cursor'],
     ]) {
       const res = await publicGet(`/reviews?${query}`, KEY_P1);
       expect(res.status, query).toBe(400);
