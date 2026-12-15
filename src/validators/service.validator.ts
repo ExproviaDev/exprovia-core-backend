@@ -10,6 +10,7 @@ import {
   SERVICE_STATUSES,
   services,
 } from '../db/schema';
+import { cursorParam, UUID_RE } from '../lib/cursor';
 import { paginationQuery, searchQuery, sortable } from '../lib/pagination';
 
 /*
@@ -358,3 +359,50 @@ export const extraSectionsSchema = items(extraSectionSchema, 12).refine(
   (v) => new Set(v.items.map((s) => s.id)).size === v.items.length,
   { message: 'Each extra section needs its own id', path: ['items'] },
 );
+
+// ───────── Public lists: cursor pagination ─────────
+
+const PG_INT = 2_147_483_647;
+const isInt = (v: unknown): v is number => Number.isInteger(v) && Math.abs(v as number) <= PG_INT;
+const pageLimit = z.coerce.number().int().min(1).max(100);
+
+/** Where the category list stopped: the last category's sort key (its Mappings order, position, slug) */
+export type CategoryCursor = { order: number; position: number; slug: string };
+const categoryCursor = cursorParam<CategoryCursor>(([order, position, slug]) =>
+  isInt(order) &&
+  isInt(position) &&
+  typeof slug === 'string' &&
+  slug.length <= 100 &&
+  slugSchema.safeParse(slug).success
+    ? { order, position, slug }
+    : null,
+);
+
+/** Where a category's service list stopped: the last service's sort key (its position, title, id) */
+export type ServiceCursor = { position: number; title: string; id: string };
+const serviceCursor = cursorParam<ServiceCursor>(([position, title, id]) =>
+  isInt(position) &&
+  typeof title === 'string' &&
+  title.length <= 255 &&
+  typeof id === 'string' &&
+  UUID_RE.test(id)
+    ? { position, title, id }
+    : null,
+);
+
+/** GET /public/service-categories: ?featured=, and ?limit= for a page at a time (left out: every one) */
+export const categoryListQuery = z.object({
+  /** true: only the featured main services (the home page) */
+  featured: z.enum(['true', 'false']).optional(),
+  limit: pageLimit.optional(),
+  cursor: categoryCursor.optional(),
+});
+
+/** GET /public/service-categories/:slug: ?limit= gives the first page of its services (left out: every one) */
+export const categoryPageQuery = z.object({ limit: pageLimit.optional() });
+
+/** GET /public/service-categories/:slug/services: one page of its services, 12 unless ?limit= */
+export const categoryServicesQuery = z.object({
+  limit: pageLimit.default(12),
+  cursor: serviceCursor.optional(),
+});

@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { z } from 'zod';
 import { db } from '../../config/db';
 import { contentSiteMappings as m, serviceCategories as cat, services } from '../../db/schema';
+import { encodeCursor } from '../../lib/cursor';
 import { notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { slugParam } from '../../validators/common.validator';
+import { categoryListQuery, type CategoryCursor } from '../../validators/service.validator';
 import { cached, siteCacheKey } from '../../services/cache.service';
 import { notOnThisSite } from '../../services/siteAccess.service';
 import type { AppEnv } from '../../types';
@@ -22,10 +23,109 @@ const svcOnSite = (siteId: string) =>
   and(eq(m.entityId, services.id), eq(m.entityType, 'SERVICE'), eq(m.siteId, siteId));
 const live = and(eq(cat.status, 'published'), eq(services.status, 'published'));
 
-export const categoryListQuery = z.object({
-  /** true: only the featured main services (the home page) */
-  featured: z.enum(['true', 'false']).optional(),
-});
+export { categoryListQuery };
+
+/** A page of the category list shows the first few services of each, as on /services */
+export const SERVICE_PREVIEW = 4;
+
+/** A main service's fields on the website (its featured flag is this site's) */
+const categoryCols = {
+  slug: cat.slug,
+  name: cat.name,
+  tagline: cat.tagline,
+  description: cat.description,
+  cardDescription: cat.cardDescription,
+  tags: cat.tags,
+  icon: cat.icon,
+  color: cat.color,
+  imageUrl: cat.imageUrl,
+  isFeatured: cm.isFeatured,
+};
+/** A service card's fields on the website */
+const cardCols = {
+  slug: services.slug,
+  title: services.title,
+  shortDescription: services.shortDescription,
+  icon: services.iconName,
+  cardPoints: services.cardPoints,
+  pagePublished: services.pagePublished,
+  isFeatured: m.isFeatured,
+};
+const serviceOrder = [asc(services.categoryPosition), asc(services.title), asc(services.id)];
+
+/** Every published main service on this site with its live services, each with all of them (no paging) */
+async function everyCategory(siteId: string, featured: boolean) {
+  const rows = await db
+    .select({ category: categoryCols, service: cardCols })
+    .from(services)
+    .innerJoin(cat, eq(cat.id, services.categoryId))
+    .innerJoin(cm, onSite(siteId))
+    .innerJoin(m, svcOnSite(siteId))
+    .where(featured ? and(live, eq(cm.isFeatured, true)) : live)
+    .orderBy(asc(cm.displayOrder), asc(cat.position), asc(cat.slug), ...serviceOrder);
+
+  // rows come sorted by category, so a category's services follow each other
+  type Row = (typeof rows)[number];
+  const out: (Row['category'] & { serviceCount: number; services: Row['service'][] })[] = [];
+  for (const row of rows) {
+    const last = out.at(-1);
+    if (last?.slug === row.category.slug) last.services.push(row.service);
+    else out.push({ ...row.category, serviceCount: 0, services: [row.service] });
+  }
+  for (const c of out) c.serviceCount = c.services.length;
+  return { items: out, nextCursor: null as string | null };
+}
+
+/**
+ * One page of the category list, after the cursor: each main service with how many live services it has
+ * and the first SERVICE_PREVIEW of them. Same rules and order as everyCategory.
+ */
+async function categoryPage(siteId: string, featured: boolean, limit: number, cursor?: CategoryCursor) {
+  const hasLiveService = exists(
+    db
+      .select({ one: sql`1` })
+      .from(services)
+      .innerJoin(m, svcOnSite(siteId))
+      .where(and(eq(services.categoryId, cat.id), eq(services.status, 'published'))),
+  );
+  const after = cursor
+    ? sql`(${cm.displayOrder}, ${cat.position}, ${cat.slug}) > (${cursor.order}, ${cursor.position}, ${cursor.slug})`
+    : undefined;
+  const all = await db
+    .select({ id: cat.id, order: cm.displayOrder, position: cat.position, category: categoryCols })
+    .from(cat)
+    .innerJoin(cm, onSite(siteId))
+    .where(
+      and(eq(cat.status, 'published'), featured ? eq(cm.isFeatured, true) : undefined, hasLiveService, after),
+    )
+    .orderBy(asc(cm.displayOrder), asc(cat.position), asc(cat.slug))
+    .limit(limit + 1);
+  const rows = all.slice(0, limit);
+  const last = rows.at(-1);
+  const nextCursor =
+    all.length > limit && last ? encodeCursor([last.order, last.position, last.category.slug]) : null;
+  if (!rows.length) return { items: [], nextCursor };
+
+  const cards = await db
+    .select({ categoryId: services.categoryId, card: cardCols })
+    .from(services)
+    .innerJoin(m, svcOnSite(siteId))
+    .where(
+      and(
+        inArray(
+          services.categoryId,
+          rows.map((x) => x.id),
+        ),
+        eq(services.status, 'published'),
+      ),
+    )
+    .orderBy(...serviceOrder);
+  const items = rows.map(({ id, category }) => {
+    const mine = cards.filter((x) => x.categoryId === id).map((x) => x.card);
+    return { ...category, serviceCount: mine.length, services: mine.slice(0, SERVICE_PREVIEW) };
+  });
+  return { items, nextCursor };
+}
 
 const r = new Hono<AppEnv>();
 
@@ -34,60 +134,23 @@ const r = new Hono<AppEnv>();
  * site's order (Mappings → Main services). ?featured=true → only the featured ones, for the home page.
  * Only published main services and services that this site shows; a main service with none is left out.
  * The website decides the card link: pagePublished → /services/<slug>, otherwise its contact form.
+ * Each has serviceCount. ?limit= gives a page at a time (the next: &cursor=<meta.nextCursor>), each with
+ * only its first SERVICE_PREVIEW services; without it, every main service with every service, as before.
  */
 r.get('/', validate('query', categoryListQuery), async (c) => {
   const site = c.get('site');
-  const featured = c.req.valid('query').featured === 'true';
-  const key = siteCacheKey(site.id, featured ? 'service-categories-featured' : 'service-categories');
-  const data = await cached(key, TTL, async () => {
-    const rows = await db
-      .select({
-        category: {
-          slug: cat.slug,
-          name: cat.name,
-          tagline: cat.tagline,
-          description: cat.description,
-          cardDescription: cat.cardDescription,
-          tags: cat.tags,
-          icon: cat.icon,
-          color: cat.color,
-          imageUrl: cat.imageUrl,
-          isFeatured: cm.isFeatured,
-        },
-        service: {
-          slug: services.slug,
-          title: services.title,
-          shortDescription: services.shortDescription,
-          icon: services.iconName,
-          cardPoints: services.cardPoints,
-          pagePublished: services.pagePublished,
-          isFeatured: m.isFeatured,
-        },
-      })
-      .from(services)
-      .innerJoin(cat, eq(cat.id, services.categoryId))
-      .innerJoin(cm, onSite(site.id))
-      .innerJoin(m, svcOnSite(site.id))
-      .where(featured ? and(live, eq(cm.isFeatured, true)) : live)
-      .orderBy(
-        asc(cm.displayOrder),
-        asc(cat.position),
-        asc(cat.slug),
-        asc(services.categoryPosition),
-        asc(services.title),
-      );
-
-    // rows come sorted by category, so a category's services follow each other
-    type Row = (typeof rows)[number];
-    const out: (Row['category'] & { services: Row['service'][] })[] = [];
-    for (const row of rows) {
-      const last = out.at(-1);
-      if (last?.slug === row.category.slug) last.services.push(row.service);
-      else out.push({ ...row.category, services: [row.service] });
-    }
-    return out;
-  });
-  return c.json({ success: true, data });
+  const { featured, limit, cursor } = c.req.valid('query');
+  const only = featured === 'true';
+  const key = siteCacheKey(
+    site.id,
+    only ? 'service-categories-featured' : 'service-categories',
+    limit ? String(limit) : 'all',
+    c.req.query('cursor') ?? 'first',
+  );
+  const { items, nextCursor } = await cached(key, TTL, () =>
+    limit ? categoryPage(site.id, only, limit, cursor) : everyCategory(site.id, only),
+  );
+  return c.json({ success: true, data: items, meta: { nextCursor, hasMore: nextCursor !== null } });
 });
 
 /**
