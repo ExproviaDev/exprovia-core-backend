@@ -133,6 +133,23 @@ describe('services of a category: in the order of Mappings', () => {
     expect(menu.find((c) => c.slug === slug)!.services[0]!.slug).toBe(last.slug);
   });
 
+  it('a page at a time: the cursor follows the same order, nothing lost or twice', async () => {
+    await cache.delByPrefix('site:');
+    const slugs: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await publicGet(
+        `/service-categories/${slug}/services?limit=1${cursor ? `&cursor=${cursor}` : ''}`,
+        KEY,
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as { data: Card[]; meta: { nextCursor: string | null } };
+      slugs.push(...json.data.map((x) => x.slug));
+      cursor = json.meta.nextCursor;
+    } while (cursor);
+    expect(slugs).toEqual(['c', 'a', 'b'].map((x) => `${PREFIX}${x}`));
+  });
+
   it('its place in the category does not decide it', async () => {
     const [cat] = await db
       .select({ id: serviceCategories.id })

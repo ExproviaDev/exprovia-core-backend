@@ -432,7 +432,7 @@ describe('public service categories', () => {
     expect((await body('/service-categories', 'exp_dev_portfolio-2')).data).toEqual([]);
   });
 
-  it('the mega menu gets only names, slugs and hasPage, in the same order as the full list', async () => {
+  it('the menu index gets short fields, names, slugs and hasPage, in the same order as the full list', async () => {
     const full = await body('/service-categories', KEY_MAIN);
     const menu = await body('/service-categories/menu', KEY_MAIN);
     expect(menu.success).toBe(true);
@@ -440,21 +440,43 @@ describe('public service categories', () => {
     type Full = {
       slug: string;
       name: string;
+      tagline: string;
+      description: string;
+      tags: string[];
+      icon: string;
+      color: string;
+      imageUrl: string | null;
       services: { slug: string; title: string; pagePublished: boolean }[];
     };
     expect(menu.data).toEqual(
       full.data.map((c: Full) => ({
         name: c.name,
         slug: c.slug,
+        tagline: c.tagline,
+        description: c.description,
+        tags: c.tags,
+        icon: c.icon,
+        color: c.color,
+        imageUrl: c.imageUrl,
         services: c.services.map((s) => ({ name: s.title, slug: s.slug, hasPage: s.pagePublished })),
       })),
     );
-    // nothing else: no texts, colors or pictures
+    // nothing else: no card texts, and only the names of the services
     for (const c of menu.data) {
-      expect(Object.keys(c).sort()).toEqual(['name', 'services', 'slug']);
+      expect(Object.keys(c).sort()).toEqual([
+        'color',
+        'description',
+        'icon',
+        'imageUrl',
+        'name',
+        'services',
+        'slug',
+        'tagline',
+        'tags',
+      ]);
       for (const s of c.services) expect(Object.keys(s).sort()).toEqual(['hasPage', 'name', 'slug']);
     }
-    expect(menu.data[1]).toEqual({
+    expect(menu.data[1]).toMatchObject({
       name: 'AI Web & Product',
       slug: 'ai-web-product',
       services: [expect.objectContaining({ slug: 'custom-software', hasPage: false })],

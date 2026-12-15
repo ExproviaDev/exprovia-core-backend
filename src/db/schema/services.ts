@@ -83,6 +83,9 @@ const serviceRef = () =>
 
 // ───────── Categories (the 6 main services) ─────────
 
+/** At most this many main services can be featured on one website (the home page's service cards) */
+export const SERVICE_CATEGORY_FEATURED_LIMIT = 6;
+
 export const serviceCategories = pgTable(
   'service_categories',
   {
@@ -96,12 +99,63 @@ export const serviceCategories = pgTable(
     icon: serviceIcon('icon').notNull(),
     color: varchar('color', { length: 7 }).notNull(), // card and chip color, #rrggbb
     imageUrl: text('image_url'), // home card and block picture (https); null only for rows made before it
+    // The category page's Overview: shown only with a title. Its lists are the tables below.
+    overviewTitle: varchar('overview_title', { length: 255 }),
+    overviewAccent: varchar('overview_accent', { length: 255 }), // words after the title, in the accent color
     position: position(),
     status: serviceStatus('status').notNull().default('draft'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index('idx_service_categories_position').on(t.position)],
+);
+
+// ───────── A category page's Overview: one table per list, in position order ─────────
+
+const categoryListCols = () => ({
+  id: uuid('id').primaryKey().defaultRandom(),
+  categoryId: uuid('category_id')
+    .notNull()
+    .references(() => serviceCategories.id, { onDelete: 'cascade' }),
+  position: position(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Paragraphs under the title; the first is shown larger */
+export const serviceCategoryIntro = pgTable(
+  'service_category_intro',
+  { ...categoryListCols(), text: text('text').notNull() },
+  (t) => [index('idx_service_category_intro_order').on(t.categoryId, t.position)],
+);
+
+/** "Right for you if" points */
+export const serviceCategoryFit = pgTable(
+  'service_category_fit',
+  { ...categoryListCols(), text: varchar('text', { length: 255 }).notNull() },
+  (t) => [index('idx_service_category_fit_order').on(t.categoryId, t.position)],
+);
+
+/** Benefits: a title and a sentence each */
+export const serviceCategoryBenefits = pgTable(
+  'service_category_benefits',
+  {
+    ...categoryListCols(),
+    title: varchar('title', { length: 150 }).notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [index('idx_service_category_benefits_order').on(t.categoryId, t.position)],
+);
+
+/** "How a project runs": the steps, in order (the website calls them approach) */
+export const serviceCategorySteps = pgTable(
+  'service_category_steps',
+  {
+    ...categoryListCols(),
+    title: varchar('title', { length: 150 }).notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [index('idx_service_category_steps_order').on(t.categoryId, t.position)],
 );
 
 // ───────── Services (sub-services) ─────────
@@ -428,6 +482,34 @@ export const serviceExtraItems = pgTable(
 
 export const serviceCategoriesRelations = relations(serviceCategories, ({ many }) => ({
   services: many(services),
+  intro: many(serviceCategoryIntro),
+  fit: many(serviceCategoryFit),
+  benefits: many(serviceCategoryBenefits),
+  steps: many(serviceCategorySteps),
+}));
+export const serviceCategoryIntroRelations = relations(serviceCategoryIntro, ({ one }) => ({
+  category: one(serviceCategories, {
+    fields: [serviceCategoryIntro.categoryId],
+    references: [serviceCategories.id],
+  }),
+}));
+export const serviceCategoryFitRelations = relations(serviceCategoryFit, ({ one }) => ({
+  category: one(serviceCategories, {
+    fields: [serviceCategoryFit.categoryId],
+    references: [serviceCategories.id],
+  }),
+}));
+export const serviceCategoryBenefitsRelations = relations(serviceCategoryBenefits, ({ one }) => ({
+  category: one(serviceCategories, {
+    fields: [serviceCategoryBenefits.categoryId],
+    references: [serviceCategories.id],
+  }),
+}));
+export const serviceCategoryStepsRelations = relations(serviceCategorySteps, ({ one }) => ({
+  category: one(serviceCategories, {
+    fields: [serviceCategorySteps.categoryId],
+    references: [serviceCategories.id],
+  }),
 }));
 
 export const servicesRelations = relations(services, ({ one, many }) => ({

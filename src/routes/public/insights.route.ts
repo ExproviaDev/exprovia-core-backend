@@ -14,7 +14,7 @@ import type { AppEnv } from '../../types';
 
 /**
  * GET /insights: this site's published articles, newest first, one page at a time
- * (?limit=12, then ?limit=12&cursor=<meta.nextCursor>; ?category=, ?featured=true). No limit: every article.
+ * (12 unless ?limit=, the next with &cursor=<meta.nextCursor>; ?category=, ?featured=true).
  */
 const r = new Hono<AppEnv>();
 r.get('/', validate('query', publicInsightsQuery), async (c) => {
@@ -23,7 +23,7 @@ r.get('/', validate('query', publicInsightsQuery), async (c) => {
   const key = siteCacheKey(
     site.id,
     'insights',
-    q.limit ? String(q.limit) : 'all',
+    String(q.limit),
     q.category ?? '*',
     q.featured ?? '*',
     c.req.query('cursor') ?? 'first',

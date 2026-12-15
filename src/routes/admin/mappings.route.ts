@@ -13,6 +13,7 @@ import {
   workItems,
   reviews,
   REVIEW_FEATURED_LIMIT,
+  SERVICE_CATEGORY_FEATURED_LIMIT,
   INSIGHT_HOME_LIMIT,
   INSIGHT_PICK_LIMIT,
   type EntityType,
@@ -75,6 +76,11 @@ const LIMITS: Record<
     REVIEW: {
       max: REVIEW_FEATURED_LIMIT,
       message: `At most ${REVIEW_FEATURED_LIMIT} reviews can be featured on one website (its home page). Turn one off first.`,
+    },
+    // main services: the featured ones are the home page's service cards
+    SERVICE_CATEGORY: {
+      max: SERVICE_CATEGORY_FEATURED_LIMIT,
+      message: `At most ${SERVICE_CATEGORY_FEATURED_LIMIT} service categories can be featured on one website (its home page). Turn one off first.`,
     },
     // insights: featured is the Editor's pick, the big card at the top of /insights
     INSIGHT: {
