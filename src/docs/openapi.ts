@@ -64,6 +64,9 @@ import {
   createServiceSchema,
   extraSectionsSchema,
   factsSchema,
+  categoryOverviewSchema,
+  categoryPageQuery,
+  categoryServicesQuery,
   faqsSchema,
   integrationsSchema,
   plansSchema,
@@ -165,7 +168,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: services',
     summary:
       'The main services this site shows, with their service cards (home cards, /services blocks, footer)',
-    description: `Each main service: name, tagline, texts, tags, icon (Lucide name from react-icons/lu, e.g. LuShoppingCart), color (#RRGGBB), imageUrl, isFeatured, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings). Order: this site's order (Mappings → Main services); the services of each, in Mappings → Services order. A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
+    description: `Each main service: name, tagline, texts, tags, icon (Lucide name from react-icons/lu, e.g. LuShoppingCart), color (#RRGGBB), imageUrl, isFeatured, serviceCount, and its services. **Home page: call it with ?featured=true** (only the main services featured for this site in Mappings, at most 6). Order: this site's order (Mappings → Main services); the services of each, in Mappings → Services order. data is the list, meta: { nextCursor, hasMore }. Cursor pagination: 12 a page unless ?limit= (1-100), then the same query plus &cursor=<meta.nextCursor> until nextCursor is null. Each category carries only its first 4 services (serviceCount says how many it has; the rest: /service-categories/:slug/services). For every name and slug at once use /service-categories/menu. A bad limit or cursor is 400 VALIDATION_ERROR on that field. A card links to /services/<slug> when pagePublished is true, otherwise to the contact form. ${SITE_CONTENT}`,
     query: categoryListQuery,
     ...site,
   },
@@ -173,17 +176,28 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/service-categories/menu`,
     tag: 'Public: services',
-    summary: 'Mega menu: every main service of this site (featured or not) with its sub-service names',
-    description: `Small on purpose: \`[{ name, slug, services: [{ name, slug, hasPage }] }]\`. Link a sub-service to /services/<slug> when hasPage is true, otherwise to /services#<main service slug>. Tag the fetch \`service-categories\` so it refreshes when services change. ${SITE_CONTENT}`,
+    summary: 'Small index: every main service of this site (featured or not) with its sub-service names',
+    description: `Small on purpose, for the mega menu, the service finder, the other categories and breadcrumbs: \`[{ name, slug, tagline, description, tags, icon, color, imageUrl, services: [{ name, slug, hasPage }] }]\` (no card texts). Link a sub-service to /services/<slug> when hasPage is true, otherwise to /services#<main service slug>. Tag the fetch \`service-categories\` so it refreshes when services change. ${SITE_CONTENT}`,
     ...site,
   },
   {
     method: 'get',
     path: `${P}/service-categories/:slug`,
     tag: 'Public: services',
-    summary: 'One main service with the services this site shows',
+    summary: 'One main service (its category page): fields, Overview (details) and its services',
     description:
-      'The same fields as one item of /service-categories; services may be []. 404 NOT_FOUND: no such published main service. 403 NOT_ON_THIS_SITE: this website does not show it.',
+      "The same fields as one item of /service-categories, with serviceCount, and details: the page's Overview { title, accent, intro: string[], fit: string[], benefits: [{ title, text }], approach: [{ title, text }] }, or null when it has none. services may be []. Only the first page of its services comes, 12 unless ?limit=, and meta.nextCursor is where /service-categories/:slug/services goes on. 404 NOT_FOUND: no such published main service. 403 NOT_ON_THIS_SITE: this website does not show it.",
+    query: categoryPageQuery,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/service-categories/:slug/services`,
+    tag: 'Public: services',
+    summary: "One page of a main service's services (12 unless ?limit=)",
+    description:
+      'The same cards and order as /service-categories/:slug. data: the cards, meta: { nextCursor, hasMore }; send meta.nextCursor back as ?cursor= with the same limit until it is null. A service added meanwhile never shifts or repeats a page. 400 on a bad limit or cursor; 404 / 403 as /service-categories/:slug.',
+    query: categoryServicesQuery,
     ...site,
   },
   {
@@ -523,6 +537,16 @@ export const DOC_ROUTES: DocRoute[] = [
     description:
       'The whole list ([] = no website). Other websites hide it and its services, and get 403 NOT_ON_THIS_SITE for them. A new website gets it at the end of its list, not featured (feature it in Mappings). Its services keep their own site mappings.',
     body: siteIdsSchema,
+    ...writer,
+  },
+  {
+    method: 'put',
+    path: `${A}/service-categories/:id/overview`,
+    tag: 'Admin: main services',
+    summary: "Save the category page's Overview",
+    description:
+      'The whole Overview: title, accent, intro (paragraphs), fit (points), benefits and steps ([{ title, text }]). The lists replace the stored ones in the order sent; an empty Overview turns it off on the website. Anything without a title is 400 on title. GET /admin/service-categories/:id gives it back as overview.',
+    body: categoryOverviewSchema,
     ...writer,
   },
   {

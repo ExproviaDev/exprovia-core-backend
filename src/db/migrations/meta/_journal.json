@@ -204,6 +204,20 @@
       "when": 1797313705224,
       "tag": "0028_insight_pick_live_only",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797318207987,
+      "tag": "0029_service_category_overview",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797318223505,
+      "tag": "0030_service_category_overview_text",
+      "breakpoints": true
     }
   ]
 }
