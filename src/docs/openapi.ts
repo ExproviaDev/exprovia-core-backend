@@ -406,7 +406,9 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'post',
     path: `${A}/auth/logout`,
     tag: 'Admin: login',
-    summary: 'Log out (clears the cookie)',
+    summary: 'Log out this device: clears the cookie and ends the token',
+    description:
+      'Ends only the session of the token sent here (this device): from then on that token gets 401, as the cookie or a Bearer header. The same user stays logged in on other devices. A new password or a disabled account (PATCH /admin/users/:id) ends all of that user’s sessions, except the one of an admin who changes their own password. Needs no valid token: without one it only clears the cookie. Always 200.',
     auth: 'none',
   },
   {

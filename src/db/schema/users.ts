@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, varchar, text, boolean, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, pgEnum, uuid, varchar, text, boolean, timestamp, index } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
 
 export const userRoleEnum = pgEnum('user_role', ['SUPER_ADMIN', 'CONTENT_WRITER', 'LEAD_MANAGER']);
@@ -17,3 +17,22 @@ export const users = pgTable('users', {
 });
 
 export type User = typeof users.$inferSelect;
+
+/**
+ * One row per login (one browser or device). The login token carries the row id (`sid`), and
+ * adminAuth accepts the token only while its row is here. Logout deletes that one row, so only
+ * that device is logged out. A new password or a disabled account deletes all the user's rows.
+ * Expired rows are cleared at the next login.
+ */
+export const adminSessions = pgTable(
+  'admin_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('idx_admin_sessions_user').on(t.userId), index('idx_admin_sessions_expires').on(t.expiresAt)],
+);

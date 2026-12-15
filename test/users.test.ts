@@ -3,6 +3,7 @@ import { inArray } from 'drizzle-orm';
 import { app } from '../src/app';
 import { db } from '../src/config/db';
 import { users } from '../src/db/schema';
+import { DEV_PASSWORD } from '../src/db/seed';
 import { adminReq, loginAs } from './helpers';
 
 const login = (email: string, password: string) =>
@@ -65,10 +66,25 @@ describe('users admin', () => {
     expect((await dup.json()).error.code).toBe('CONFLICT');
   });
 
-  it('password change works, disabling kills the old session', async () => {
+  it('password change works and ends the sessions opened with the old password', async () => {
     const id = created[0];
+    const before = await login('new.writer@example.test', 'longpassword1');
+    const oldCookie = before.headers.get('set-cookie')!.split(';')[0]!;
+    expect((await adminReq(oldCookie, 'GET', '/auth/me')).status).toBe(200);
+
     expect((await adminReq(admin, 'PATCH', `/users/${id}`, { password: 'changedpass12' })).status).toBe(200);
     expect((await login('new.writer@example.test', 'longpassword1')).status).toBe(401);
+    expect((await adminReq(oldCookie, 'GET', '/auth/me')).status).toBe(401);
+
+    // a name or role change leaves the session alone
+    const res = await login('new.writer@example.test', 'changedpass12');
+    const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+    expect((await adminReq(admin, 'PATCH', `/users/${id}`, { name: 'Renamed Writer' })).status).toBe(200);
+    expect((await adminReq(cookie, 'GET', '/auth/me')).status).toBe(200);
+  });
+
+  it('disabling kills the old session, and enabling again does not bring it back', async () => {
+    const id = created[0];
     const res = await login('new.writer@example.test', 'changedpass12');
     expect(res.status).toBe(200);
     const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
@@ -76,6 +92,10 @@ describe('users admin', () => {
     expect((await adminReq(admin, 'PATCH', `/users/${id}`, { isActive: false })).status).toBe(200);
     expect((await adminReq(cookie, 'GET', '/auth/me')).status).toBe(401);
     expect((await login('new.writer@example.test', 'changedpass12')).status).toBe(401);
+
+    expect((await adminReq(admin, 'PATCH', `/users/${id}`, { isActive: true })).status).toBe(200);
+    expect((await adminReq(cookie, 'GET', '/auth/me')).status).toBe(401);
+    expect((await login('new.writer@example.test', 'changedpass12')).status).toBe(200);
   });
 
   it('cannot disable, demote or delete yourself', async () => {
@@ -83,6 +103,17 @@ describe('users admin', () => {
     expect((await adminReq(admin, 'PATCH', `/users/${me}`, { role: 'CONTENT_WRITER' })).status).toBe(400);
     expect((await adminReq(admin, 'DELETE', `/users/${me}`)).status).toBe(400);
     expect((await adminReq(admin, 'PATCH', `/users/${me}`, { name: 'Super Admin' })).status).toBe(200);
+  });
+
+  it('changing your own password keeps you logged in here and ends your other devices', async () => {
+    const otherDevice = await loginAs('admin@exprovia.test');
+    expect((await adminReq(admin, 'PATCH', `/users/${me}`, { password: 'temporarypass12' })).status).toBe(
+      200,
+    );
+    expect((await adminReq(admin, 'GET', '/auth/me')).status).toBe(200);
+    expect((await adminReq(otherDevice, 'GET', '/auth/me')).status).toBe(401);
+    // put the seed password back for the tests that follow
+    expect((await adminReq(admin, 'PATCH', `/users/${me}`, { password: DEV_PASSWORD })).status).toBe(200);
   });
 
   it('rejects an empty patch, a bad id and an unknown id', async () => {

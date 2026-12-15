@@ -1,14 +1,14 @@
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 import { sign } from 'hono/jwt';
 import { setCookie, deleteCookie } from 'hono/cookie';
 import { db } from '../../config/db';
 import { env } from '../../config/env';
-import { users } from '../../db/schema';
+import { adminSessions, users } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { loginSchema } from '../../validators/admin.validator';
-import { adminAuth, ADMIN_COOKIE } from '../../middlewares/adminAuth';
+import { adminAuth, ADMIN_COOKIE, readClaims, readToken } from '../../middlewares/adminAuth';
 import { rateLimit } from '../../middlewares/rateLimiter';
 import { hashPassword, verifyPassword } from '../../lib/password';
 import type { AppEnv } from '../../types';
@@ -49,8 +49,16 @@ r.post(
     }
 
     const maxAge = env.JWT_EXPIRES_HOURS * 3600;
+    const exp = Math.floor(Date.now() / 1000) + maxAge;
+    // One session row per login (this device). Old, expired rows of every user go at the same time.
+    await db.delete(adminSessions).where(lt(adminSessions.expiresAt, new Date()));
+    const [session] = await db
+      .insert(adminSessions)
+      .values({ userId: user.id, expiresAt: new Date(exp * 1000) })
+      .returning({ id: adminSessions.id });
+    // sid: adminAuth accepts the token only while this session row exists (logout deletes it)
     const token = await sign(
-      { sub: user.id, role: user.role, exp: Math.floor(Date.now() / 1000) + maxAge },
+      { sub: user.id, sid: session!.id, role: user.role, exp },
       env.JWT_SECRET,
       'HS256',
     );
@@ -64,8 +72,17 @@ r.post(
   },
 );
 
-// POST /admin/auth/logout — cookie মুছে দেয়। (JWT stateless: পুরোনো token কেউ কপি করে রাখলে মেয়াদ পর্যন্ত চলবে)
-r.post('/logout', (c) => {
+// POST /admin/auth/logout — cookie মোছে, আর এই token-এর session row মুছে দেয়: এই token সাথে সাথে
+// 401 পায় (cookie বা Bearer)। একই user-এর অন্য device-এর session থাকে। Login ছাড়াও ডাকা যায়
+// (মেয়াদ শেষ token হলেও cookie মোছে)।
+r.post('/logout', async (c) => {
+  const token = readToken(c);
+  const claims = token ? await readClaims(token) : null;
+  if (claims) {
+    await db
+      .delete(adminSessions)
+      .where(and(eq(adminSessions.id, claims.sid), eq(adminSessions.userId, claims.sub)));
+  }
   deleteCookie(c, ADMIN_COOKIE, cookieOptions);
   return c.json({ success: true, data: { loggedOut: true } });
 });
