@@ -2,6 +2,8 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../config/db';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { caseStudies, caseStudyMetrics, contentSiteMappings as m, workItems } from '../db/schema';
+import { encodeCursor } from '../lib/cursor';
+import type { CaseStudyCursor } from '../validators/caseStudy.validator';
 import { blockOut } from './caseStudyRows.service';
 
 /*
@@ -66,14 +68,31 @@ const onSite = (siteId: string) =>
 const mappingOf = (id: AnyPgColumn, siteId: string) =>
   sql`from content_site_mappings csm where csm.entity_id = ${id} and csm.entity_type = 'CASE_STUDY' and csm.site_id = ${siteId}`;
 
-/** GET /case-studies: in the site's Mappings order, then by client */
-export async function caseStudyList(siteId: string) {
-  const rows = await db
-    .select({ cs: caseStudies, featured: m.isFeatured })
+/**
+ * GET /case-studies: in the site's Mappings order, then by client. With a limit, one page after the cursor
+ * (if given) and nextCursor = where the next page starts (null on the last one); without, every one.
+ * The cursor is the last card's sort key, so a case study added meanwhile never shifts or repeats a page.
+ */
+export async function caseStudyList(siteId: string, q: { limit?: number; cursor?: CaseStudyCursor } = {}) {
+  const after = q.cursor
+    ? sql`(${m.displayOrder}, ${caseStudies.client}, ${caseStudies.id}) > (${q.cursor.order}, ${q.cursor.client}, ${q.cursor.id}::uuid)`
+    : undefined;
+  const read = db
+    .select({ cs: caseStudies, featured: m.isFeatured, order: m.displayOrder })
     .from(caseStudies)
     .innerJoin(m, onSite(siteId))
-    .where(eq(caseStudies.status, 'published'))
+    .where(and(eq(caseStudies.status, 'published'), after))
     .orderBy(asc(m.displayOrder), asc(caseStudies.client), asc(caseStudies.id));
+  const all = q.limit ? await read.limit(q.limit + 1) : await read;
+  const rows = q.limit ? all.slice(0, q.limit) : all;
+  const last = rows.at(-1);
+  const nextCursor =
+    q.limit && all.length > q.limit && last ? encodeCursor([last.order, last.cs.client, last.cs.id]) : null;
+  return { items: await withMetrics(rows), nextCursor };
+}
+
+/** The cards of these rows, each with its metrics (one query for all of them) */
+async function withMetrics(rows: { cs: typeof caseStudies.$inferSelect; featured: boolean }[]) {
   if (!rows.length) return [];
   const metrics = await db
     .select()

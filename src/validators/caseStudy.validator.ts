@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SERVICE_STATUSES } from '../db/schema';
+import { cursorParam, UUID_RE } from '../lib/cursor';
 import { paginationQuery } from '../lib/pagination';
 
 /*
@@ -355,4 +356,25 @@ export const slidesSchema = listOf(
 export const caseStudiesListQuery = paginationQuery.extend({
   q: z.string().trim().max(255).optional(),
   status: z.enum(SERVICE_STATUSES).optional(),
+});
+
+// ───────── Public list: cursor pagination ─────────
+
+/** Where the list stopped: the last case study's sort key (its Mappings order, client, id) */
+export type CaseStudyCursor = { order: number; client: string; id: string };
+
+export const publicCaseStudiesQuery = z.object({
+  /** page size, 1–100; left out: every case study, as before (no meta.nextCursor) */
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** meta.nextCursor of the page before; left out: the first page */
+  cursor: cursorParam<CaseStudyCursor>(([order, client, id]) =>
+    Number.isInteger(order) &&
+    Math.abs(order as number) <= 2_147_483_647 && // a Postgres integer
+    typeof client === 'string' &&
+    client.length <= 255 &&
+    typeof id === 'string' &&
+    UUID_RE.test(id)
+      ? { order: order as number, client, id }
+      : null,
+  ).optional(),
 });
