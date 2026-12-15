@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
   contentSiteMappings as m,
@@ -168,11 +168,17 @@ export async function insightList(site: { id: string; name: string }, limit?: nu
   );
 }
 
-/** Every category, in the admin's order; the website hides the empty ones itself */
-export async function insightCategoriesPublic() {
+/** The categories this site has a published article in, in the admin's order (the filter on /insights) */
+export async function insightCategoriesPublic(site: { id: string }) {
+  const used = db
+    .select({ one: sql`1` })
+    .from(insights)
+    .innerJoin(m, onSite(site.id))
+    .where(and(published, eq(insights.categoryId, insightCategories.id)));
   const rows = await db
     .select()
     .from(insightCategories)
+    .where(exists(used))
     .orderBy(asc(insightCategories.position), asc(insightCategories.label));
   return rows.map((c) => ({
     id: c.slug,

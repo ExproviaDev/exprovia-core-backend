@@ -223,10 +223,49 @@ describe('public list', () => {
     expect(data.find((x: { slug: string }) => x.slug === `${PREFIX}long`).readMinutes).toBe(3);
   });
 
-  it('categories: every one in order, with tone and colour', async () => {
+  it('categories: in order, with tone and colour', async () => {
     const { data } = await json(publicGet('/insight-categories', KEY_MAIN));
     expect(data[0]).toMatchObject({ id: 'ai-agents', label: 'AI & Agents', tone: 'p', order: 0 });
     expect(data[0].color).toMatch(/^#[0-9A-F]{6}$/);
+  });
+
+  it('categories: only the ones with a published article on this site', async () => {
+    const cat = async (slug: string) =>
+      (
+        await expectOk(
+          adminReq(writer, 'POST', '/insight-categories', {
+            slug: `${PREFIX}${slug}`,
+            label: slug,
+            tag: slug,
+          }),
+        )
+      ).data.id as string;
+    await cat('cat-empty');
+    const drafts = await cat('cat-drafts');
+    const p1Only = await cat('cat-p1');
+    const draft = await makeArticle('cat-draft', { draft: true });
+    const onP1 = await makeArticle('cat-on-p1', { siteIds: [p1Id] });
+    await expectOk(adminReq(writer, 'PATCH', `/insights/${draft}`, { categoryId: drafts }));
+    await expectOk(adminReq(writer, 'PATCH', `/insights/${onP1}`, { categoryId: p1Only }));
+    await cache.delByPrefix('site:');
+
+    const ids = async (key: string) =>
+      (await json(publicGet('/insight-categories', key))).data.map((c: { id: string }) => c.id);
+    const main = await ids(KEY_MAIN);
+    const p1 = await ids(KEY_P1);
+    expect(main).toContain('ai-agents');
+    expect(main).not.toContain(`${PREFIX}cat-empty`);
+    expect(main).not.toContain(`${PREFIX}cat-drafts`);
+    expect(main).not.toContain(`${PREFIX}cat-p1`);
+    expect(p1).toContain(`${PREFIX}cat-p1`);
+
+    // unpublishing its only article takes the category off the filter, and refreshes it
+    const spy = vi.spyOn(Revalidation, 'dispatch');
+    await expectOk(adminReq(writer, 'POST', `/insights/${onP1}/unpublish`));
+    expect(spy.mock.calls.at(-1)![0].tags).toContain('insight-categories');
+    spy.mockRestore();
+    await cache.delByPrefix('site:');
+    expect(await ids(KEY_P1)).not.toContain(`${PREFIX}cat-p1`);
   });
 });
 

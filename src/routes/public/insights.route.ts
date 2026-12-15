@@ -28,10 +28,12 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
 });
 export default r;
 
-/** GET /insight-categories: every category, in the admin's order */
+/** GET /insight-categories: the categories this site has a published article in, in the admin's order */
 export const insightCategoriesRoute = new Hono<AppEnv>();
 insightCategoriesRoute.get('/', async (c) => {
   const site = c.get('site');
-  const data = await cached(siteCacheKey(site.id, 'insight-categories'), 300, insightCategoriesPublic);
+  const data = await cached(siteCacheKey(site.id, 'insight-categories'), 300, () =>
+    insightCategoriesPublic(site),
+  );
   return c.json({ success: true, data });
 });

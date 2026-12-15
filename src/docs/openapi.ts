@@ -327,8 +327,10 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/insight-categories`,
     tag: 'Public: insights',
-    summary: 'Every insight category, in order: [{ id, label, tag, tone, color, order }]',
-    description: 'The website hides a category with no article itself. Tag the fetch `insight-categories`.',
+    summary:
+      'The insight categories this site has a published article in, in order: [{ id, label, tag, tone, color, order }]',
+    description:
+      'For the filter on /insights: a category with no published article on this site is left out. Tag the fetch `insight-categories` (publishing, unpublishing or moving an article refreshes it).',
     ...site,
   },
   {
