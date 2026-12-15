@@ -309,8 +309,9 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/insights`,
     tag: 'Public: insights',
-    summary: 'The articles this site shows, newest first (home: ?limit=6)',
-    description: `[{ slug, title, excerpt, category, tone, color, cover: { src, alt }, publishedAt, updatedAt, readMinutes, author: { name, role, avatarUrl }, featured, published }]. Dates are YYYY-MM-DD. author is this website (its name): there is no author table. featured is "Editor's pick" for this site (Mappings → Insights). readMinutes is worked out from the body when the admin leaves it empty. Tag the fetch \`insights\`. ${SITE_CONTENT}`,
+    summary:
+      'The articles this site shows, newest first, a page at a time (cursor pagination; home: ?limit=6)',
+    description: `data: [{ slug, title, excerpt, category, tone, color, cover: { src, alt }, publishedAt, updatedAt, readMinutes, author: { name, role, avatarUrl }, featured, published }], meta: { nextCursor, hasMore }. Pages: ?limit=12, then the same query plus &cursor=<meta.nextCursor> until nextCursor is null. A new article never shifts or repeats the next page's cards. No limit: every article (the sitemap). ?category=<id of /insight-categories> and ?featured=true filter the list. A bad cursor, category or featured is 400 VALIDATION_ERROR on that field. Dates are YYYY-MM-DD. author is this website (its name): there is no author table. featured is "Editor's pick" for this site (Mappings → Insights). readMinutes is worked out from the body when the admin leaves it empty. Tag the fetch \`insights\`. ${SITE_CONTENT}`,
     query: publicInsightsQuery,
     ...site,
   },
