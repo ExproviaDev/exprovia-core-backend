@@ -29,6 +29,16 @@ const onSite = (siteId: string) =>
 const svcOnSite = (siteId: string) =>
   and(eq(m.entityId, services.id), eq(m.entityType, 'SERVICE'), eq(m.siteId, siteId));
 const live = and(eq(cat.status, 'published'), eq(services.status, 'published'));
+/**
+ * The services of a main service, in this site's order (Mappings → Services, the m join);
+ * its place in the category and the title only break a tie.
+ */
+const serviceOrder = [
+  asc(m.displayOrder),
+  asc(services.categoryPosition),
+  asc(services.title),
+  asc(services.id),
+];
 
 export { categoryListQuery };
 
@@ -58,7 +68,6 @@ const cardCols = {
   pagePublished: services.pagePublished,
   isFeatured: m.isFeatured,
 };
-const serviceOrder = [asc(services.categoryPosition), asc(services.title), asc(services.id)];
 
 /**
  * One page of the category list, after the cursor: each main service with how many live services it has
@@ -164,13 +173,7 @@ r.get('/menu', async (c) => {
       .innerJoin(cm, onSite(site.id))
       .innerJoin(m, svcOnSite(site.id))
       .where(live)
-      .orderBy(
-        asc(cm.displayOrder),
-        asc(cat.position),
-        asc(cat.slug),
-        asc(services.categoryPosition),
-        asc(services.title),
-      );
+      .orderBy(asc(cm.displayOrder), asc(cat.position), asc(cat.slug), ...serviceOrder);
 
     type Row = (typeof rows)[number];
     const out: (Row['category'] & { services: Row['service'][] })[] = [];
@@ -203,10 +206,10 @@ async function findCategory(siteId: string, slug: string) {
  */
 async function servicesOf(siteId: string, categoryId: string, limit: number, cursor?: ServiceCursor) {
   const after = cursor
-    ? sql`(${services.categoryPosition}, ${services.title}, ${services.id}) > (${cursor.position}, ${cursor.title}, ${cursor.id}::uuid)`
+    ? sql`(${m.displayOrder}, ${services.categoryPosition}, ${services.title}, ${services.id}) > (${cursor.order}, ${cursor.position}, ${cursor.title}, ${cursor.id}::uuid)`
     : undefined;
   const all = await db
-    .select({ id: services.id, position: services.categoryPosition, card: cardCols })
+    .select({ id: services.id, order: m.displayOrder, position: services.categoryPosition, card: cardCols })
     .from(services)
     .innerJoin(m, svcOnSite(siteId))
     .where(and(eq(services.categoryId, categoryId), eq(services.status, 'published'), after))
@@ -215,7 +218,7 @@ async function servicesOf(siteId: string, categoryId: string, limit: number, cur
   const rows = all.slice(0, limit);
   const last = rows.at(-1);
   const nextCursor =
-    all.length > limit && last ? encodeCursor([last.position, last.card.title, last.id]) : null;
+    all.length > limit && last ? encodeCursor([last.order, last.position, last.card.title, last.id]) : null;
   return { cards: rows.map((x) => x.card), nextCursor };
 }
 

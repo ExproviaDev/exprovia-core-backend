@@ -3,7 +3,6 @@ import { db } from '../config/db';
 import {
   caseStudies,
   contentSiteMappings,
-  locationPages,
   serviceCategories,
   services,
   solutionGroups,
@@ -21,16 +20,6 @@ export async function entityExists(type: EntityType, id: string): Promise<boolea
     case 'SERVICE':
       return (
         (await db.select({ id: services.id }).from(services).where(eq(services.id, id)).limit(1)).length > 0
-      );
-    case 'LOCATION':
-      return (
-        (
-          await db
-            .select({ id: locationPages.id })
-            .from(locationPages)
-            .where(eq(locationPages.id, id))
-            .limit(1)
-        ).length > 0
       );
     case 'SERVICE_CATEGORY':
       return (

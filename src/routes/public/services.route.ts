@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { contentSiteMappings as m, locationPages, services } from '../../db/schema';
+import { contentSiteMappings as m, services } from '../../db/schema';
 import { notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { slugParam } from '../../validators/common.validator';
@@ -42,7 +42,7 @@ r.get('/', async (c) => {
   return c.json({ success: true, data });
 });
 
-// GET /public/services/:slug — the card + the city pages this site shows.
+// GET /public/services/:slug — the card and its SEO.
 // 404: no such published service. 403: it exists, but this site does not show it (not mapped, or its main service is limited to other sites).
 r.get('/:slug', validate('param', slugParam), async (c) => {
   const site = c.get('site');
@@ -82,21 +82,8 @@ r.get('/:slug', validate('param', slugParam), async (c) => {
         .limit(1);
       throw elsewhere ? notOnThisSite('This service') : notFound('Service');
     }
-    const locations = await db
-      .select({
-        fullSlug: locationPages.fullSlug,
-        cityName: locationPages.cityName,
-        countryCode: locationPages.countryCode,
-      })
-      .from(locationPages)
-      .innerJoin(
-        m,
-        and(eq(m.entityId, locationPages.id), eq(m.entityType, 'LOCATION'), eq(m.siteId, site.id)),
-      )
-      .where(eq(locationPages.serviceId, row.svc.id))
-      .orderBy(asc(m.displayOrder), asc(locationPages.fullSlug));
     // the card and its SEO; the full page is /public/service-pages/:slug
-    return { ...row.svc, isFeatured: row.isFeatured, displayOrder: row.displayOrder, locations };
+    return { ...row.svc, isFeatured: row.isFeatured, displayOrder: row.displayOrder };
   });
   return c.json({ success: true, data });
 });

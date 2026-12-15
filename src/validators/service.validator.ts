@@ -405,15 +405,19 @@ const categoryCursor = cursorParam<CategoryCursor>(([order, position, slug]) =>
     : null,
 );
 
-/** Where a category's service list stopped: the last service's sort key (its position, title, id) */
-export type ServiceCursor = { position: number; title: string; id: string };
-const serviceCursor = cursorParam<ServiceCursor>(([position, title, id]) =>
+/**
+ * Where a category's service list stopped: the last service's sort key on this site (its Mappings order,
+ * then its position in the category, title, id)
+ */
+export type ServiceCursor = { order: number; position: number; title: string; id: string };
+const serviceCursor = cursorParam<ServiceCursor>(([order, position, title, id]) =>
+  isInt(order) &&
   isInt(position) &&
   typeof title === 'string' &&
   title.length <= 255 &&
   typeof id === 'string' &&
   UUID_RE.test(id)
-    ? { position, title, id }
+    ? { order, position, title, id }
     : null,
 );
 

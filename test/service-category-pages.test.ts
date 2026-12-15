@@ -246,9 +246,11 @@ describe('one category: its services a page at a time', () => {
       ['limit=0', 'limit'],
       ['limit=101', 'limit'],
       ['cursor=nope', 'cursor'],
-      [`cursor=${cur([1, 'x', 'not-an-id'])}`, 'cursor'],
-      [`cursor=${cur([1e20, 'x', '00000000-0000-4000-8000-000000000000'])}`, 'cursor'],
-      [`cursor=${cur([1, 'x'.repeat(300), '00000000-0000-4000-8000-000000000000'])}`, 'cursor'],
+      [`cursor=${cur([1, 1, 'x', 'not-an-id'])}`, 'cursor'],
+      // the old cursor, before the Mappings order was in it
+      [`cursor=${cur([1, 'x', '00000000-0000-4000-8000-000000000000'])}`, 'cursor'],
+      [`cursor=${cur([1e20, 1, 'x', '00000000-0000-4000-8000-000000000000'])}`, 'cursor'],
+      [`cursor=${cur([1, 1, 'x'.repeat(300), '00000000-0000-4000-8000-000000000000'])}`, 'cursor'],
     ]) {
       const res = await publicGet(`${path}/services?${query}`, KEY);
       expect(res.status, query).toBe(400);

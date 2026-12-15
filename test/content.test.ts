@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { db } from '../src/config/db';
-import { contentSiteMappings, locationPages, services, sites } from '../src/db/schema';
+import { contentSiteMappings, services, sites } from '../src/db/schema';
 import { adminReq, categoryId, loginAs } from './helpers';
 
 // the card and the category are all a new service needs; categoryId is filled in beforeAll
@@ -108,33 +108,14 @@ describe('services admin CRUD', () => {
     expect((await adminReq(leadsMgr, 'POST', '/services', { ...svc, slug: 'x-y' })).status).toBe(403);
   });
 
-  it('delete removes its location pages and every mapping', async () => {
+  it('delete removes every mapping', async () => {
     const [site] = await db.select({ id: sites.id }).from(sites).limit(1);
-    const [loc] = await db
-      .insert(locationPages)
-      .values({
-        serviceId: id,
-        citySlug: 'test-city',
-        cityName: 'Test City',
-        countryCode: 'BD',
-        fullSlug: 'test-service-test-city',
-        localizedTitle: 'Test in Test City',
-        localizedContentHtml: '<p>x</p>',
-        schemaJson: {},
-      })
-      .returning({ id: locationPages.id });
-    await db.insert(contentSiteMappings).values([
-      { siteId: site!.id, entityType: 'SERVICE', entityId: id },
-      { siteId: site!.id, entityType: 'LOCATION', entityId: loc!.id },
-    ]);
+    await db.insert(contentSiteMappings).values({ siteId: site!.id, entityType: 'SERVICE', entityId: id });
 
     const res = await adminReq(writer, 'DELETE', `/services/${id}`);
     expect(res.status).toBe(200);
-    expect(await db.select().from(locationPages).where(eq(locationPages.id, loc!.id))).toHaveLength(0);
-    const left = await db
-      .select()
-      .from(contentSiteMappings)
-      .where(and(inArray(contentSiteMappings.entityId, [id, loc!.id])));
+    expect(await db.select().from(services).where(eq(services.id, id))).toHaveLength(0);
+    const left = await db.select().from(contentSiteMappings).where(eq(contentSiteMappings.entityId, id));
     expect(left).toHaveLength(0);
   });
 });

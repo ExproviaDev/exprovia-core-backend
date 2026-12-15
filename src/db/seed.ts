@@ -3,7 +3,7 @@ import { db, queryClient } from '../config/db';
 import { sha256 } from '../lib/crypto';
 import { isMain } from '../lib/isMain';
 import { hashPassword } from '../lib/password';
-import { sites, users, services, serviceCategories, locationPages, contentSiteMappings } from './schema';
+import { sites, users, services, serviceCategories, contentSiteMappings } from './schema';
 import { seedWorkCategories } from './seedWorkCategories';
 import { seedSolutions } from './seedSolutions';
 import { seedInsights } from './seedInsights';
@@ -104,24 +104,6 @@ export async function seed() {
     );
   const svc = new Map(svcRows.map((s) => [s.slug, s]));
 
-  // 4. Location pages (service × city)
-  const cities = [
-    { citySlug: 'new-york', cityName: 'New York', countryCode: 'US' },
-    { citySlug: 'london', cityName: 'London', countryCode: 'GB' },
-  ];
-  const locValues = svcRows.flatMap((s) =>
-    cities.map((c) => ({
-      serviceId: s.id,
-      ...c,
-      fullSlug: `${s.slug}-${c.citySlug}`,
-      localizedTitle: `${s.title} Services in ${c.cityName}`,
-      localizedContentHtml: `<p>Serving ${c.cityName} teams with ${s.title}.</p>`,
-      schemaJson: { '@context': 'https://schema.org', '@type': 'Service', areaServed: c.cityName },
-    })),
-  );
-  await db.insert(locationPages).values(locValues).onConflictDoNothing();
-  const locRows = await db.select().from(locationPages);
-
   // 5. Case studies: see seedCaseStudies (after the solutions)
 
   // 6. Mappings — main site সব পায়, portfolio-1 শুধু custom-software
@@ -132,12 +114,6 @@ export async function seed() {
       entityId: s.id,
       displayOrder: i + 1,
       isFeatured: i === 0,
-    })),
-    ...locRows.map((l, i) => ({
-      siteId: main.id,
-      entityType: 'LOCATION' as const,
-      entityId: l.id,
-      displayOrder: i + 1,
     })),
     {
       siteId: p1.id,
@@ -178,7 +154,6 @@ export async function seed() {
     sites: allSites.length,
     services: svcRows.length,
     workCategories: seededWorkCategories.length,
-    locations: locRows.length,
     solutions,
     insights,
     caseStudies,

@@ -6,7 +6,6 @@ import { sites } from './sites';
 // A row = shown there (see siteAccess.service.ts). varchar column: a new type needs no migration.
 export const ENTITY_TYPES = [
   'SERVICE',
-  'LOCATION',
   'CASE_STUDY',
   'SERVICE_CATEGORY',
   'SOLUTION_GROUP',
