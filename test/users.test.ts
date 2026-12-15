@@ -3,6 +3,7 @@ import { inArray } from 'drizzle-orm';
 import { app } from '../src/app';
 import { db } from '../src/config/db';
 import { users } from '../src/db/schema';
+import { DEV_PASSWORD } from '../src/db/seed';
 import { adminReq, loginAs } from './helpers';
 
 const login = (email: string, password: string) =>
@@ -102,6 +103,17 @@ describe('users admin', () => {
     expect((await adminReq(admin, 'PATCH', `/users/${me}`, { role: 'CONTENT_WRITER' })).status).toBe(400);
     expect((await adminReq(admin, 'DELETE', `/users/${me}`)).status).toBe(400);
     expect((await adminReq(admin, 'PATCH', `/users/${me}`, { name: 'Super Admin' })).status).toBe(200);
+  });
+
+  it('changing your own password keeps you logged in here and ends your other devices', async () => {
+    const otherDevice = await loginAs('admin@exprovia.test');
+    expect((await adminReq(admin, 'PATCH', `/users/${me}`, { password: 'temporarypass12' })).status).toBe(
+      200,
+    );
+    expect((await adminReq(admin, 'GET', '/auth/me')).status).toBe(200);
+    expect((await adminReq(otherDevice, 'GET', '/auth/me')).status).toBe(401);
+    // put the seed password back for the tests that follow
+    expect((await adminReq(admin, 'PATCH', `/users/${me}`, { password: DEV_PASSWORD })).status).toBe(200);
   });
 
   it('rejects an empty patch, a bad id and an unknown id', async () => {

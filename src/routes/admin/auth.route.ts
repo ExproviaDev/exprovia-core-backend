@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 import { sign } from 'hono/jwt';
 import { setCookie, deleteCookie } from 'hono/cookie';
 import { db } from '../../config/db';
 import { env } from '../../config/env';
-import { users } from '../../db/schema';
+import { adminSessions, users } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { loginSchema } from '../../validators/admin.validator';
@@ -49,9 +49,16 @@ r.post(
     }
 
     const maxAge = env.JWT_EXPIRES_HOURS * 3600;
+    const exp = Math.floor(Date.now() / 1000) + maxAge;
+    // One session row per login (this device). Old, expired rows of every user go at the same time.
+    await db.delete(adminSessions).where(lt(adminSessions.expiresAt, new Date()));
+    const [session] = await db
+      .insert(adminSessions)
+      .values({ userId: user.id, expiresAt: new Date(exp * 1000) })
+      .returning({ id: adminSessions.id });
+    // sid: adminAuth accepts the token only while this session row exists (logout deletes it)
     const token = await sign(
-      // ver: adminAuth refuses the token once the user's token_version moves past it (logout)
-      { sub: user.id, role: user.role, ver: user.tokenVersion, exp: Math.floor(Date.now() / 1000) + maxAge },
+      { sub: user.id, sid: session!.id, role: user.role, exp },
       env.JWT_SECRET,
       'HS256',
     );
@@ -65,18 +72,16 @@ r.post(
   },
 );
 
-// POST /admin/auth/logout — cookie মোছে, আর user-এর token_version এক বাড়ায়: এই token আর ওই user-এর
-// অন্য সব device-এর token সাথে সাথে 401 পায়। Login ছাড়াও ডাকা যায় (মেয়াদ শেষ token হলেও cookie মোছে)।
+// POST /admin/auth/logout — cookie মোছে, আর এই token-এর session row মুছে দেয়: এই token সাথে সাথে
+// 401 পায় (cookie বা Bearer)। একই user-এর অন্য device-এর session থাকে। Login ছাড়াও ডাকা যায়
+// (মেয়াদ শেষ token হলেও cookie মোছে)।
 r.post('/logout', async (c) => {
   const token = readToken(c);
   const claims = token ? await readClaims(token) : null;
   if (claims) {
-    // Only a token that is still live moves the number: an old, already ended token must not end the
-    // session the user has opened since.
     await db
-      .update(users)
-      .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
-      .where(and(eq(users.id, claims.sub), eq(users.tokenVersion, claims.ver)));
+      .delete(adminSessions)
+      .where(and(eq(adminSessions.id, claims.sid), eq(adminSessions.userId, claims.sub)));
   }
   deleteCookie(c, ADMIN_COOKIE, cookieOptions);
   return c.json({ success: true, data: { loggedOut: true } });

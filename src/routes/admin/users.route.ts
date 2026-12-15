@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { eq, ilike, or, count, sql } from 'drizzle-orm';
+import { and, eq, ilike, ne, or, count } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { users } from '../../db/schema';
+import { adminSessions, users } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { likePattern, offsetOf, pageMeta, sortable } from '../../lib/pagination';
@@ -62,13 +62,21 @@ r.patch('/:id', validate('param', idParam), validate('json', updateUserSchema), 
   if (id === c.get('user').id && (rest.isActive === false || (rest.role && rest.role !== 'SUPER_ADMIN'))) {
     throw new AppError(400, 'BAD_REQUEST', 'You cannot disable or demote your own account');
   }
-  const patch = {
-    ...rest,
-    ...(password ? { passwordHash: await hashPassword(password) } : {}),
-    // A new password or a disabled account ends every session the user has open (see adminAuth)
-    ...(password || rest.isActive === false ? { tokenVersion: sql`${users.tokenVersion} + 1` } : {}),
-  };
-  const [row] = await db.update(users).set(patch).where(eq(users.id, id)).returning(publicCols);
+  const patch = { ...rest, ...(password ? { passwordHash: await hashPassword(password) } : {}) };
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx.update(users).set(patch).where(eq(users.id, id)).returning(publicCols);
+    // A new password or a disabled account ends the user's sessions on every device (see adminAuth).
+    // An admin who changes their own password stays logged in here.
+    if (updated && (password || rest.isActive === false)) {
+      const me = c.get('user');
+      await tx
+        .delete(adminSessions)
+        .where(
+          and(eq(adminSessions.userId, id), id === me.id ? ne(adminSessions.id, me.sessionId) : undefined),
+        );
+    }
+    return updated;
+  });
   if (!row) throw notFound('User');
   return c.json({ success: true, data: row });
 });

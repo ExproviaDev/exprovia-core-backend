@@ -4,7 +4,7 @@ import { app } from '../src/app';
 import { db } from '../src/config/db';
 import { sign } from 'hono/jwt';
 import { env } from '../src/config/env';
-import { sites, users } from '../src/db/schema';
+import { adminSessions, sites, users } from '../src/db/schema';
 import { sha256 } from '../src/lib/crypto';
 import { DEV_PASSWORD } from '../src/db/seed';
 import { SiteRegistry } from '../src/services/siteRegistry.service';
@@ -82,23 +82,33 @@ describe('logout ends the token, not just the cookie', () => {
     expect((await me(asCookie(token))).status).toBe(401);
   });
 
-  it('logout ends every session of that user (all devices), and no one else', async () => {
+  it('logout ends only this device: the same user on another device stays logged in', async () => {
     const laptop = await loginAs('leads@exprovia.test');
     const phone = await loginAs('leads@exprovia.test');
-    const other = await loginAs('writer@exprovia.test');
 
     expect((await adminReq(laptop, 'POST', '/auth/logout')).status).toBe(200);
-    expect((await me(asCookie(phone))).status).toBe(401);
-    expect((await me(asCookie(other))).status).toBe(200);
+    expect((await me(asCookie(laptop))).status).toBe(401);
+    expect((await me(asCookie(phone))).status).toBe(200);
+    expect((await me(asBearer(phone))).status).toBe(200);
   });
 
-  it('an already ended token cannot end the session opened after it', async () => {
+  it('logging out again with an ended token does not touch the newer session', async () => {
     const old = await loginAs('leads@exprovia.test');
     expect((await adminReq(old, 'POST', '/auth/logout')).status).toBe(200);
     const fresh = await loginAs('leads@exprovia.test');
 
     expect((await adminReq(old, 'POST', '/auth/logout')).status).toBe(200);
     expect((await me(asCookie(fresh))).status).toBe(200);
+  });
+
+  it('login clears expired sessions', async () => {
+    const [user] = await db.select().from(users).where(eq(users.email, 'leads@exprovia.test'));
+    const [stale] = await db
+      .insert(adminSessions)
+      .values({ userId: user!.id, expiresAt: new Date(Date.now() - 60_000) })
+      .returning();
+    await loginAs('leads@exprovia.test');
+    expect(await db.select().from(adminSessions).where(eq(adminSessions.id, stale!.id))).toHaveLength(0);
   });
 
   it('logout without a token, or with a broken one, still answers 200 and clears the cookie', async () => {
@@ -109,7 +119,7 @@ describe('logout ends the token, not just the cookie', () => {
     }
   });
 
-  it('a token without a version (made before this change) is refused', async () => {
+  it('a token without a session (made before this change) is refused', async () => {
     const [user] = await db.select().from(users).where(eq(users.email, 'admin@exprovia.test'));
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const token = await sign({ sub: user!.id, role: user!.role, exp }, env.JWT_SECRET, 'HS256');

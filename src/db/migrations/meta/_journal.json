@@ -208,8 +208,8 @@
     {
       "idx": 29,
       "version": "7",
-      "when": 1797334357898,
-      "tag": "0029_logout_revokes_token",
+      "when": 1797336032991,
+      "tag": "0029_admin_sessions",
       "breakpoints": true
     }
   ]
