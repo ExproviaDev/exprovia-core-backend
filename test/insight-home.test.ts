@@ -262,4 +262,32 @@ describe("Editor's pick", () => {
     const picks = (await (await publicGet('/insights?featured=true', KEY_MAIN)).json()).data;
     expect(picks.map((x: { slug: string }) => x.slug)).toEqual([`${PREFIX}a2`]);
   });
+
+  it('a draft cannot be the Editor’s pick; unpublishing the pick frees its place', async () => {
+    // a2 is the pick on main: unpublishing it turns the pick off everywhere
+    expect((await adminReq(writer, 'POST', `/insights/${ids[1]}/unpublish`)).status).toBe(200);
+    const [row] = await db
+      .select({ v: m.isFeatured })
+      .from(m)
+      .where(eq(m.id, await rowId(mainId, ids[1]!)));
+    expect(row!.v).toBe(false);
+    // the draft cannot be made the pick again
+    const res = await put(mainId, ids[1]!, { isFeatured: true });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.details[0].path).toBe('isFeatured');
+    // and the place is free for a live one without switching anything off by hand
+    expect((await put(mainId, ids[2]!, { isFeatured: true })).status).toBe(201);
+
+    // an old draft pick (set in the database) never blocks a live one
+    await db
+      .update(m)
+      .set({ isFeatured: false })
+      .where(and(eq(m.siteId, mainId), eq(m.entityType, 'INSIGHT')));
+    await db
+      .update(m)
+      .set({ isFeatured: true })
+      .where(eq(m.id, await rowId(mainId, ids[1]!)));
+    expect((await put(mainId, ids[3]!, { isFeatured: true })).status).toBe(201);
+    expect((await adminReq(writer, 'POST', `/insights/${ids[1]}/publish`)).status).toBe(200);
+  });
 });

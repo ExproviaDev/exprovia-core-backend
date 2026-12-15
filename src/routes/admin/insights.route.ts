@@ -315,8 +315,8 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
   return c.json({ success: true, data: row });
 });
 
-// Unpublishing also takes the article off every website's home page (Mappings → On the home page), so it
-// no longer holds one of the 6 places there; the admin does not have to switch it off by hand.
+// Unpublishing also takes the article off every website's home page and Editor's pick (Mappings), so it
+// no longer holds one of those places; the admin does not have to switch it off by hand.
 r.post('/:id/unpublish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   await current(id);
@@ -328,7 +328,7 @@ r.post('/:id/unpublish', validate('param', idParam), async (c) => {
       .returning();
     await tx
       .update(contentSiteMappings)
-      .set({ isOnHome: false })
+      .set({ isOnHome: false, isFeatured: false })
       .where(and(eq(contentSiteMappings.entityType, 'INSIGHT'), eq(contentSiteMappings.entityId, id)));
     return updated;
   });
