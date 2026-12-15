@@ -48,6 +48,28 @@ const u = <T>(v: T | null | undefined) => v ?? undefined;
 const list = <T>(v: T[]) => (v.length ? v : undefined);
 const link = (label: string | null, href: string | null) => (label && href ? { label, href } : undefined);
 
+/**
+ * The picture or video beside the hero copy. Both kinds always have their keys: the one not chosen is null.
+ * The alt falls back to the hero heading. A picture is also sent as image { src, alt }, the shape the website
+ * reads today.
+ */
+export function heroMedia(
+  s: Pick<FullService, 'heroMediaType' | 'heroMediaUrl' | 'heroMediaAlt' | 'heroMediaPoster' | 'heroHeading'>,
+) {
+  const url = s.heroMediaUrl;
+  const alt = s.heroMediaAlt?.trim() || s.heroHeading;
+  const picture = s.heroMediaType === 'image' && url ? url : null;
+  const video = s.heroMediaType === 'video' && url ? url : null;
+  return {
+    imageUrl: picture,
+    imageAlt: picture ? alt : null,
+    videoUrl: video,
+    videoAlt: video ? alt : null,
+    videoPoster: video ? s.heroMediaPoster : null,
+    image: picture ? { src: picture, alt } : undefined,
+  };
+}
+
 /** One extra section as the website gets it (the fields depend on its type) */
 type ExtraOut = { id: string; type: string; heading: string; [field: string]: unknown };
 
@@ -147,6 +169,7 @@ export function buildServicePage(s: FullService, opts: { caseStudyShown?: boolea
       primary: link(s.heroPrimaryLabel, s.heroPrimaryHref),
       secondary: link(s.heroSecondaryLabel, s.heroSecondaryHref),
       highlights: list(s.heroHighlights),
+      ...heroMedia(s),
     },
     facts: list(s.facts.map((f) => ({ value: f.value, label: f.label }))),
 

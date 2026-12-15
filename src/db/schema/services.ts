@@ -198,9 +198,10 @@ export const services = pgTable(
     heroSecondaryLabel: varchar('hero_secondary_label', { length: 100 }),
     heroSecondaryHref: varchar('hero_secondary_href', { length: 500 }),
     heroHighlights: textList('hero_highlights'),
-    // not in the frontend schema yet: stored, not sent
+    // the picture or video beside the hero copy; alt: what it shows, for screen readers and Google
     heroMediaType: serviceMediaType('hero_media_type'),
     heroMediaUrl: text('hero_media_url'),
+    heroMediaAlt: varchar('hero_media_alt', { length: 255 }),
     heroMediaPoster: text('hero_media_poster'),
 
     // proof panel

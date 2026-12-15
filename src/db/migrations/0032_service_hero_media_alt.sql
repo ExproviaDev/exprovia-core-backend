@@ -1,0 +1,1 @@
+ALTER TABLE "services" ADD COLUMN "hero_media_alt" varchar(255);

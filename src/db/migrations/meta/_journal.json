@@ -225,6 +225,13 @@
       "when": 1797336315958,
       "tag": "0031_admin_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797351695774,
+      "tag": "0032_service_hero_media_alt",
+      "breakpoints": true
     }
   ]
 }
