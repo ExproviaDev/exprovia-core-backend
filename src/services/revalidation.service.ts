@@ -218,15 +218,19 @@ export const Revalidation = {
   },
 
   /**
-   * An article: the list and its page, and the pages of articles that list it as related; on the sites
-   * that show any of them. Collect before and after a change (a new slug or site refreshes both).
+   * An article: the list and its page, the pages of articles that list it as related, and the category
+   * filter (it only lists categories with an article on the site); on the sites that show any of them.
+   * Collect before and after a change (a new slug, site, status or category refreshes both).
    */
   async collectInsight(id: string): Promise<RevalTarget> {
     const relatedBy = await db
       .select({ id: insightRelated.insightId })
       .from(insightRelated)
       .where(eq(insightRelated.relatedId, id));
-    return insightTarget(inArray(insights.id, [id, ...relatedBy.map((r) => r.id)]), ['insights']);
+    return insightTarget(inArray(insights.id, [id, ...relatedBy.map((r) => r.id)]), [
+      'insights',
+      'insight-categories',
+    ]);
   },
 
   /** A category's label or colour: the category list, and its articles' cards and pages */

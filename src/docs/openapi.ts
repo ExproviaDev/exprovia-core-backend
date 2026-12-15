@@ -309,8 +309,9 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/insights`,
     tag: 'Public: insights',
-    summary: 'The articles this site shows, newest first (home: ?limit=6)',
-    description: `[{ slug, title, excerpt, category, tone, color, cover: { src, alt }, publishedAt, updatedAt, readMinutes, author: { name, role, avatarUrl }, featured, published }]. Dates are YYYY-MM-DD. author is this website (its name): there is no author table. featured is "Editor's pick" for this site (Mappings → Insights). readMinutes is worked out from the body when the admin leaves it empty. Tag the fetch \`insights\`. ${SITE_CONTENT}`,
+    summary:
+      'The articles this site shows, newest first, a page at a time (cursor pagination; home: ?limit=6)',
+    description: `data: [{ slug, title, excerpt, category, tone, color, cover: { src, alt }, publishedAt, updatedAt, readMinutes, author: { name, role, avatarUrl }, featured, published }], meta: { nextCursor, hasMore }. Pages: ?limit=12, then the same query plus &cursor=<meta.nextCursor> until nextCursor is null. A new article never shifts or repeats the next page's cards. No limit: every article (the sitemap). ?category=<id of /insight-categories> and ?featured=true filter the list. A bad cursor, category or featured is 400 VALIDATION_ERROR on that field. Dates are YYYY-MM-DD. author is this website (its name): there is no author table. featured is "Editor's pick" for this site (Mappings → Insights). readMinutes is worked out from the body when the admin leaves it empty. Tag the fetch \`insights\`. ${SITE_CONTENT}`,
     query: publicInsightsQuery,
     ...site,
   },
@@ -327,8 +328,10 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/insight-categories`,
     tag: 'Public: insights',
-    summary: 'Every insight category, in order: [{ id, label, tag, tone, color, order }]',
-    description: 'The website hides a category with no article itself. Tag the fetch `insight-categories`.',
+    summary:
+      'The insight categories this site has a published article in, in order: [{ id, label, tag, tone, color, order }]',
+    description:
+      'For the filter on /insights: a category with no published article on this site is left out. Tag the fetch `insight-categories` (publishing, unpublishing or moving an article refreshes it).',
     ...site,
   },
   {
