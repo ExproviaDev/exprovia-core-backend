@@ -243,6 +243,13 @@ export type InsightCursor = { date: string; title: string; id: string };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A day that exists: 2031-02-28 yes, 2031-02-30 or 2031-13-45 no (Postgres would refuse it: a 500) */
+export function isRealDate(v: string) {
+  if (!DATE_RE.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
 /** The cursor the website gets in meta.nextCursor: opaque base64url, it only sends it back */
 export const encodeInsightCursor = (c: InsightCursor) =>
   Buffer.from(JSON.stringify([c.date, c.title, c.id]), 'utf8').toString('base64url');
@@ -252,7 +259,7 @@ function decodeInsightCursor(v: string): InsightCursor | null {
     const parsed: unknown = JSON.parse(Buffer.from(v, 'base64url').toString('utf8'));
     if (!Array.isArray(parsed) || parsed.length !== 3) return null;
     const [date, title, id] = parsed as unknown[];
-    if (typeof date !== 'string' || !DATE_RE.test(date)) return null;
+    if (typeof date !== 'string' || !isRealDate(date)) return null;
     if (typeof title !== 'string' || typeof id !== 'string' || !UUID_RE.test(id)) return null;
     return { date, title, id };
   } catch {

@@ -151,6 +151,33 @@ describe('home page insights', () => {
     expect((await adminReq(writer, 'POST', `/insights/${ids[6]}/publish`)).status).toBe(200);
   });
 
+  it('unpublishing takes the article off every home page, so its place is free again', async () => {
+    // a7 back on both home pages (the test before unpublished it); main is full again (6)
+    expect((await put(mainId, ids[6]!, { isOnHome: true })).status).toBe(201);
+    expect((await put(p1Id, ids[6]!, { isOnHome: true })).status).toBe(201);
+    expect(slugs(await home(KEY_MAIN))).toHaveLength(INSIGHT_HOME_LIMIT);
+    expect(slugs(await home(KEY_P1))).toContain('a7');
+    const isOnHome = async (siteId: string) =>
+      (
+        await db
+          .select({ v: m.isOnHome })
+          .from(m)
+          .where(eq(m.id, await rowId(siteId, ids[6]!)))
+      )[0]!.v;
+
+    expect((await adminReq(writer, 'POST', `/insights/${ids[6]}/unpublish`)).status).toBe(200);
+    expect(await isOnHome(mainId)).toBe(false);
+    expect(await isOnHome(p1Id)).toBe(false);
+    expect(slugs(await home(KEY_P1))).not.toContain('a7');
+    // the free place takes another article without the admin switching a7 off by hand
+    expect((await put(mainId, ids[0]!, { isOnHome: true })).status).toBe(201);
+
+    // publishing again does not put it back: the admin chooses the home page
+    expect((await adminReq(writer, 'POST', `/insights/${ids[6]}/publish`)).status).toBe(200);
+    expect(slugs(await home(KEY_MAIN))).not.toContain('a7');
+    expect(await isOnHome(mainId)).toBe(false);
+  });
+
   it('a change refreshes the home-insights tag (switch, reorder, article)', async () => {
     const spy = vi.spyOn(Revalidation, 'dispatch');
     await adminReq(writer, 'PATCH', `/mappings/${await rowId(mainId, ids[1]!)}`, { isOnHome: true });
@@ -164,6 +191,37 @@ describe('home page insights', () => {
     await adminReq(writer, 'PATCH', `/insights/${ids[1]}`, { title: 'Home 2 renamed' });
     expect(spy.mock.calls.at(-1)![0].tags).toContain('home-insights');
     spy.mockRestore();
+  });
+
+  it('a draft cannot go on the home page, and an old draft row never holds a place', async () => {
+    const draft = ids[7]!;
+    expect((await adminReq(writer, 'POST', `/insights/${draft}/unpublish`)).status).toBe(200);
+    const res = await put(p1Id, draft, { isOnHome: true });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.details[0].path).toBe('isOnHome');
+    const patch = await adminReq(writer, 'PATCH', `/mappings/${await rowId(p1Id, draft)}`, {
+      isOnHome: true,
+    });
+    expect(patch.status).toBe(400);
+
+    // a draft left on the home page from before (set in the database) does not count towards the 6
+    await db
+      .update(m)
+      .set({ isOnHome: false })
+      .where(and(eq(m.siteId, p1Id), eq(m.entityType, 'INSIGHT')));
+    await db
+      .update(m)
+      .set({ isOnHome: true })
+      .where(eq(m.id, await rowId(p1Id, draft)));
+    for (const id of ids.slice(0, INSIGHT_HOME_LIMIT))
+      expect((await put(p1Id, id, { isOnHome: true })).status).toBe(201);
+    expect(slugs(await home(KEY_P1))).toHaveLength(INSIGHT_HOME_LIMIT);
+
+    await db
+      .update(m)
+      .set({ isOnHome: false })
+      .where(and(eq(m.siteId, p1Id), eq(m.entityType, 'INSIGHT')));
+    expect((await adminReq(writer, 'POST', `/insights/${draft}/publish`)).status).toBe(200);
   });
 
   it('only insights have the home page switch', async () => {
@@ -203,5 +261,33 @@ describe("Editor's pick", () => {
     await cache.delByPrefix('site:');
     const picks = (await (await publicGet('/insights?featured=true', KEY_MAIN)).json()).data;
     expect(picks.map((x: { slug: string }) => x.slug)).toEqual([`${PREFIX}a2`]);
+  });
+
+  it('a draft cannot be the Editor’s pick; unpublishing the pick frees its place', async () => {
+    // a2 is the pick on main: unpublishing it turns the pick off everywhere
+    expect((await adminReq(writer, 'POST', `/insights/${ids[1]}/unpublish`)).status).toBe(200);
+    const [row] = await db
+      .select({ v: m.isFeatured })
+      .from(m)
+      .where(eq(m.id, await rowId(mainId, ids[1]!)));
+    expect(row!.v).toBe(false);
+    // the draft cannot be made the pick again
+    const res = await put(mainId, ids[1]!, { isFeatured: true });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.details[0].path).toBe('isFeatured');
+    // and the place is free for a live one without switching anything off by hand
+    expect((await put(mainId, ids[2]!, { isFeatured: true })).status).toBe(201);
+
+    // an old draft pick (set in the database) never blocks a live one
+    await db
+      .update(m)
+      .set({ isFeatured: false })
+      .where(and(eq(m.siteId, mainId), eq(m.entityType, 'INSIGHT')));
+    await db
+      .update(m)
+      .set({ isFeatured: true })
+      .where(eq(m.id, await rowId(mainId, ids[1]!)));
+    expect((await put(mainId, ids[3]!, { isFeatured: true })).status).toBe(201);
+    expect((await adminReq(writer, 'POST', `/insights/${ids[1]}/publish`)).status).toBe(200);
   });
 });

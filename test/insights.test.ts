@@ -274,6 +274,11 @@ describe('public list', () => {
     for (const [query, path] of [
       ['cursor=not-a-cursor', 'cursor'],
       [`cursor=${Buffer.from('["2031-01-01","x","nope"]').toString('base64url')}`, 'cursor'],
+      // the right shape, but no such day: 400, never a database error (500)
+      ...['2031-13-45', '2031-02-30', '2031-00-10'].map((day) => [
+        `cursor=${Buffer.from(JSON.stringify([day, 'x', '00000000-0000-4000-8000-000000000000'])).toString('base64url')}`,
+        'cursor',
+      ]),
       ['category=Bad_Slug', 'category'],
       ['featured=yes', 'featured'],
     ]) {
