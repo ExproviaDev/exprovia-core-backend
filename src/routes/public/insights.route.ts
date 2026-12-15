@@ -2,7 +2,12 @@ import { Hono } from 'hono';
 import { notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { cached, siteCacheKey } from '../../services/cache.service';
-import { insightCategoriesPublic, insightDetail, insightList } from '../../services/insightPage.service';
+import {
+  insightCategoriesPublic,
+  insightDetail,
+  insightHome,
+  insightList,
+} from '../../services/insightPage.service';
 import { slugParam } from '../../validators/common.validator';
 import { publicInsightsQuery } from '../../validators/insight.validator';
 import type { AppEnv } from '../../types';
@@ -44,5 +49,13 @@ insightCategoriesRoute.get('/', async (c) => {
   const data = await cached(siteCacheKey(site.id, 'insight-categories'), 300, () =>
     insightCategoriesPublic(site),
   );
+  return c.json({ success: true, data });
+});
+
+/** GET /home-insights: only the articles the admin put on the home page (at most 6), in the Mappings order */
+export const homeInsightsRoute = new Hono<AppEnv>();
+homeInsightsRoute.get('/', async (c) => {
+  const site = c.get('site');
+  const data = await cached(siteCacheKey(site.id, 'home-insights'), 300, () => insightHome(site));
   return c.json({ success: true, data });
 });

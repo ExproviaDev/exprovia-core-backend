@@ -12,7 +12,7 @@ import serviceCategoriesRoute from './serviceCategories.route';
 import locationsRoute from './locations.route';
 import caseStudiesRoute from './caseStudies.route';
 import leadsRoute from './leads.route';
-import insightsRoute, { insightCategoriesRoute } from './insights.route';
+import insightsRoute, { homeInsightsRoute, insightCategoriesRoute } from './insights.route';
 import solutionGroupsRoute from './solutionGroups.route';
 import solutionPagesRoute from './solutionPages.route';
 import solutionsRoute from './solutions.route';
@@ -63,6 +63,7 @@ pub.route('/solutions', solutionsRoute);
 pub.route('/leads', leadsRoute);
 pub.route('/insights', insightsRoute);
 pub.route('/insight-categories', insightCategoriesRoute);
+pub.route('/home-insights', homeInsightsRoute);
 pub.route('/work', workRoute);
 pub.route('/reviews', reviewsRoute);
 

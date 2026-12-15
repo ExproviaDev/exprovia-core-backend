@@ -336,6 +336,15 @@ export const DOC_ROUTES: DocRoute[] = [
   },
   {
     method: 'get',
+    path: `${P}/home-insights`,
+    tag: 'Public: insights',
+    summary: 'The home page articles: only the ones the admin chose, in order, at most 6',
+    description:
+      'The same cards as /insights, but only the articles switched "On the home page" in Mappings → Insights for this site, published, in the Mappings order. Fewer than 6 chosen → fewer cards (nothing is added); none → []. No query. Tag the fetch `home-insights`.',
+    ...site,
+  },
+  {
+    method: 'get',
     path: `${P}/leads/form-options`,
     tag: 'Public: contact form',
     summary: 'Service and budget choices for this website’s lead form',
@@ -1272,7 +1281,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/mappings`,
     tag: 'Admin: mappings',
     summary: 'Show one item on a website',
-    description: 'Reviews: one website may feature at most 6 (its home page). One more → 400 FEATURED_LIMIT.',
+    description:
+      "Limits per website: reviews featured (home page) at most 6; insights featured (Editor's pick) at most 1; insights isOnHome (home page) at most 6. One more → 400 FEATURED_LIMIT or HOME_LIMIT. isOnHome is only for insights (400 on other types).",
     body: attachSchema,
     ok: 201,
     ...writer,
@@ -1298,7 +1308,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/mappings/:id`,
     tag: 'Admin: mappings',
     summary: 'Change one item on a website (e.g. featured)',
-    description: 'Reviews: one website may feature at most 6 (its home page). One more → 400 FEATURED_LIMIT.',
+    description:
+      "Limits per website: reviews featured (home page) at most 6; insights featured (Editor's pick) at most 1; insights isOnHome (home page) at most 6. One more → 400 FEATURED_LIMIT or HOME_LIMIT. isOnHome is only for insights (400 on other types).",
     body: updateMappingSchema,
     ...writer,
   },

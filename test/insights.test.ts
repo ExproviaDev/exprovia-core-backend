@@ -529,7 +529,7 @@ describe('revalidation', () => {
     await expectOk(adminReq(writer, 'PATCH', `/insights/${id}`, { categoryId: data.id }));
     const t = await Revalidation.collectInsightCategory(data.id);
     expect(t.siteIds).toEqual([p1Id]);
-    expect(t.tags).toEqual(['insight-categories', 'insights', `insight:${PREFIX}in-cat`]);
+    expect(t.tags).toEqual(['insight-categories', 'insights', 'home-insights', `insight:${PREFIX}in-cat`]);
   });
 });
 
