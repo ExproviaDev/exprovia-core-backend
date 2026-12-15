@@ -14,6 +14,8 @@ import {
   workItems,
   reviews,
   REVIEW_FEATURED_LIMIT,
+  INSIGHT_HOME_LIMIT,
+  INSIGHT_PICK_LIMIT,
   type EntityType,
 } from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
@@ -50,7 +52,7 @@ const LIST_TAGS: Record<EntityType, string[]> = {
   SERVICE_CATEGORY: SERVICE_LIST_TAGS,
   SOLUTION_GROUP: ['solution-groups', 'solution-pages', 'bootstrap'],
   SOLUTION: SOLUTION_LIST_TAGS,
-  INSIGHT: ['insights'],
+  INSIGHT: ['insights', 'home-insights'],
   WORK: ['work', 'work-categories'],
   REVIEW: ['reviews'],
 };
@@ -65,29 +67,67 @@ async function assertSite(siteId: string) {
   if (!s) throw notFound('Site');
 }
 
+/** How many items one website may switch on, per switch and type; a type not listed has no limit */
+const LIMITS: Record<
+  'isFeatured' | 'isOnHome',
+  Partial<Record<EntityType, { max: number; message: string }>>
+> = {
+  isFeatured: {
+    // reviews: the featured ones are the home page reviews
+    REVIEW: {
+      max: REVIEW_FEATURED_LIMIT,
+      message: `At most ${REVIEW_FEATURED_LIMIT} reviews can be featured on one website (its home page). Turn one off first.`,
+    },
+    // insights: featured is the Editor's pick, the big card at the top of /insights
+    INSIGHT: {
+      max: INSIGHT_PICK_LIMIT,
+      message: `Only ${INSIGHT_PICK_LIMIT} article can be the Editor's pick on one website. Turn the other one off first.`,
+    },
+  },
+  isOnHome: {
+    INSIGHT: {
+      max: INSIGHT_HOME_LIMIT,
+      message: `At most ${INSIGHT_HOME_LIMIT} articles can be on the home page of one website. Turn one off first.`,
+    },
+  },
+};
+const LIMIT_CODE = { isFeatured: 'FEATURED_LIMIT', isOnHome: 'HOME_LIMIT' } as const;
+
 /**
- * Reviews: one website features at most REVIEW_FEATURED_LIMIT (its home page shows only those).
- * Featuring one more → 400 FEATURED_LIMIT; this entity itself does not count.
+ * Before switching one on: room left on this website? One more past the limit → 400 FEATURED_LIMIT
+ * (Featured / Editor's pick) or HOME_LIMIT (insights on the home page); this entity itself does not count.
+ * Only insights have the home page switch: on any other type it is 400.
  */
-async function assertFeaturedRoom(siteId: string, type: EntityType, entityId: string) {
-  if (type !== 'REVIEW') return;
+async function assertRoom(
+  siteId: string,
+  type: EntityType,
+  entityId: string,
+  flag: 'isFeatured' | 'isOnHome',
+) {
+  if (flag === 'isOnHome' && type !== 'INSIGHT')
+    throw badRequest('Only insights can be put on the home page here', [
+      { path: 'isOnHome', message: 'Only for insights' },
+    ]);
+  const limit = LIMITS[flag][type];
+  if (!limit) return;
   const [row] = await db
     .select({ n: count() })
     .from(m)
     .where(
-      and(
-        eq(m.siteId, siteId),
-        eq(m.entityType, 'REVIEW'),
-        eq(m.isFeatured, true),
-        sql`${m.entityId} <> ${entityId}`,
-      ),
+      and(eq(m.siteId, siteId), eq(m.entityType, type), eq(m[flag], true), sql`${m.entityId} <> ${entityId}`),
     );
-  if (Number(row?.n ?? 0) >= REVIEW_FEATURED_LIMIT)
-    throw new AppError(
-      400,
-      'FEATURED_LIMIT',
-      `At most ${REVIEW_FEATURED_LIMIT} reviews can be featured on one website (its home page). Turn one off first.`,
-    );
+  if (Number(row?.n ?? 0) >= limit.max) throw new AppError(400, LIMIT_CODE[flag], limit.message);
+}
+
+/** The switches this request turns on, each checked for room */
+async function assertRooms(
+  siteId: string,
+  type: EntityType,
+  entityId: string,
+  body: { isFeatured?: boolean; isOnHome?: boolean },
+) {
+  if (body.isFeatured) await assertRoom(siteId, type, entityId, 'isFeatured');
+  if (body.isOnHome) await assertRoom(siteId, type, entityId, 'isOnHome');
 }
 
 /** Which of these ids exist as content of this type */
@@ -216,15 +256,21 @@ r.post('/', validate('json', attachSchema), async (c) => {
   await assertSite(body.siteId);
   if (!(await entityExists(body.entityType, body.entityId)))
     throw badRequest(`${body.entityType} ${body.entityId} does not exist`);
-  if (body.isFeatured) await assertFeaturedRoom(body.siteId, body.entityType, body.entityId);
+  await assertRooms(body.siteId, body.entityType, body.entityId, body);
   const [row] = await db
     .insert(m)
-    .values({ ...body, displayOrder: body.displayOrder ?? 0, isFeatured: body.isFeatured ?? false })
+    .values({
+      ...body,
+      displayOrder: body.displayOrder ?? 0,
+      isFeatured: body.isFeatured ?? false,
+      isOnHome: body.isOnHome ?? false,
+    })
     .onConflictDoUpdate({
       target: [m.siteId, m.entityType, m.entityId],
       set: {
         ...(body.displayOrder !== undefined ? { displayOrder: body.displayOrder } : {}),
         ...(body.isFeatured !== undefined ? { isFeatured: body.isFeatured } : {}),
+        ...(body.isOnHome !== undefined ? { isOnHome: body.isOnHome } : {}),
         siteId: body.siteId, // Drizzle refuses an empty set, so one no-op field
       },
     })
@@ -308,14 +354,14 @@ r.put('/reorder', validate('json', reorderSchema), async (c) => {
   return c.json({ success: true, data: { reordered: entityIds.length } });
 });
 
-// PATCH /admin/mappings/:id — displayOrder / isFeatured
+// PATCH /admin/mappings/:id — displayOrder / isFeatured / isOnHome (insights)
 r.patch('/:id', validate('param', idParam), validate('json', updateMappingSchema), async (c) => {
   const body = c.req.valid('json');
   const { id } = c.req.valid('param');
-  if (body.isFeatured) {
+  if (body.isFeatured || body.isOnHome) {
     const [cur] = await db.select().from(m).where(eq(m.id, id));
     if (!cur) throw notFound('Mapping');
-    await assertFeaturedRoom(cur.siteId, cur.entityType, cur.entityId);
+    await assertRooms(cur.siteId, cur.entityType, cur.entityId, body);
   }
   const [row] = await db.update(m).set(body).where(eq(m.id, id)).returning();
   if (!row) throw notFound('Mapping');
