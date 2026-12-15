@@ -5,7 +5,7 @@ import { contentSiteMappings as m, insightCategories, insights, sites } from '..
 import { cache } from '../src/services/cache.service';
 import { Revalidation } from '../src/services/revalidation.service';
 import { headingId, plainText, readMinutes, SITE_AUTHOR_ROLE } from '../src/services/insightPage.service';
-import { inlineIssue } from '../src/validators/insight.validator';
+import { inlineIssue, publicInsightsQuery } from '../src/validators/insight.validator';
 import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
 
 /** Every test article's slug starts with this, so afterAll can remove them all */
@@ -258,10 +258,12 @@ describe('public list', () => {
     expect(slugs(three)).toEqual(['pg-e']);
     expect(three.meta).toEqual({ nextCursor: null, hasMore: false });
 
-    // no limit: the whole list, the same shape
+    // no limit: a page of 12 (here all 6), the same shape
     const all = await json(publicGet(`/insights?category=${PREFIX}cat-pages`, KEY_MAIN));
     expect(slugs(all)).toEqual(['pg-new', 'pg-a', 'pg-b', 'pg-c', 'pg-d', 'pg-e']);
     expect(all.meta).toEqual({ nextCursor: null, hasMore: false });
+    expect(all).toEqual(await json(publicGet(`/insights?category=${PREFIX}cat-pages&limit=12`, KEY_MAIN)));
+    expect(publicInsightsQuery.parse({}).limit).toBe(12);
 
     // featured: only this site's Editor's pick; another site has none in it
     const featured = await json(publicGet(`${base}&featured=true`, KEY_MAIN));

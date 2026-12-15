@@ -149,14 +149,12 @@ async function minutesFor(ids: string[]) {
   return new Map(ids.map((id) => [id, readMinutes(byArticle.get(id) ?? [])]));
 }
 
-/** No limit asked: the whole list (the sitemap), up to this many */
-const LIST_MAX = 1000;
 /** A published article with no date sorts first, as Postgres puts NULL first in a descending order */
 const NO_DATE = '9999-12-31';
 const sortDate = sql`coalesce(${insights.publishedAt}, ${NO_DATE}::date)`;
 
 export type InsightListQuery = {
-  limit?: number;
+  limit: number;
   cursor?: InsightCursor;
   category?: string;
   featured?: 'true' | 'false';
@@ -167,8 +165,8 @@ export type InsightListQuery = {
  * last card of the page before, so a new article never shifts or repeats the cards of the next page.
  * nextCursor is null on the last page.
  */
-export async function insightList(site: { id: string; name: string }, q: InsightListQuery = {}) {
-  const limit = q.limit ?? LIST_MAX;
+export async function insightList(site: { id: string; name: string }, q: InsightListQuery) {
+  const { limit } = q;
   const after = q.cursor
     ? sql`(${sortDate} < ${q.cursor.date}::date or (${sortDate} = ${q.cursor.date}::date and (${insights.title} > ${q.cursor.title} or (${insights.title} = ${q.cursor.title} and ${insights.id} > ${q.cursor.id}::uuid))))`
     : undefined;
