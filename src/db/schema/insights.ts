@@ -16,6 +16,11 @@ import {
 import { createdAt, updatedAt } from './_shared';
 import { serviceStatus } from './_status';
 
+/** How many articles one website shows on its home page (Mappings → Insights → On the home page) */
+export const INSIGHT_HOME_LIMIT = 6;
+/** How many Editor's picks one website may have (the big card at the top of /insights) */
+export const INSIGHT_PICK_LIMIT = 1;
+
 export const INSIGHT_BLOCK_TYPES = [
   'heading',
   'paragraph',
