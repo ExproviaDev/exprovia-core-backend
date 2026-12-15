@@ -10,7 +10,6 @@ import sitesRoute from './sites.route';
 import usersRoute from './users.route';
 import servicesRoute from './services.route';
 import serviceCategoriesRoute from './serviceCategories.route';
-import locationsRoute from './locations.route';
 import caseStudiesRoute from './caseStudies.route';
 import siteOptionsRoute from './siteOptions.route';
 import revalidationRoute from './revalidation.route';
@@ -41,7 +40,7 @@ admin.use(
 admin.use(
   '*',
   bodyLimit({
-    maxSize: 10 * 1024 * 1024, // bulk location import-এর জন্য বড়
+    maxSize: 10 * 1024 * 1024,
     onError: () => {
       throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
     },
@@ -59,7 +58,6 @@ secured.route('/sites', sitesRoute);
 secured.route('/users', usersRoute);
 secured.route('/services', servicesRoute);
 secured.route('/service-categories', serviceCategoriesRoute);
-secured.route('/locations', locationsRoute);
 secured.route('/case-studies', caseStudiesRoute);
 secured.route('/site-options', siteOptionsRoute);
 secured.route('/revalidation', revalidationRoute);

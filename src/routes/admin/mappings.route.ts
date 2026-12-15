@@ -4,7 +4,6 @@ import { db } from '../../config/db';
 import {
   caseStudies,
   contentSiteMappings as m,
-  locationPages,
   serviceCategories,
   services,
   sites,
@@ -47,7 +46,6 @@ r.use('*', requireRole('CONTENT_WRITER'));
 // the frontend cache tags of each list (its order changed)
 const LIST_TAGS: Record<EntityType, string[]> = {
   SERVICE: SERVICE_LIST_TAGS,
-  LOCATION: ['locations'],
   CASE_STUDY: ['case-studies'],
   SERVICE_CATEGORY: SERVICE_LIST_TAGS,
   SOLUTION_GROUP: ['solution-groups', 'solution-pages', 'bootstrap'],
@@ -157,21 +155,19 @@ async function existingIds(type: EntityType, ids: string[]) {
   const table =
     type === 'SERVICE'
       ? services
-      : type === 'LOCATION'
-        ? locationPages
-        : type === 'SERVICE_CATEGORY'
-          ? serviceCategories
-          : type === 'SOLUTION_GROUP'
-            ? solutionGroups
-            : type === 'SOLUTION'
-              ? solutions
-              : type === 'INSIGHT'
-                ? insights
-                : type === 'WORK'
-                  ? workItems
-                  : type === 'REVIEW'
-                    ? reviews
-                    : caseStudies;
+      : type === 'SERVICE_CATEGORY'
+        ? serviceCategories
+        : type === 'SOLUTION_GROUP'
+          ? solutionGroups
+          : type === 'SOLUTION'
+            ? solutions
+            : type === 'INSIGHT'
+              ? insights
+              : type === 'WORK'
+                ? workItems
+                : type === 'REVIEW'
+                  ? reviews
+                  : caseStudies;
   const rows = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids));
   return new Set(rows.map((row) => row.id));
 }
@@ -187,8 +183,6 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         ...getTableColumns(m),
         serviceTitle: services.title,
         serviceSlug: services.slug,
-        locationTitle: locationPages.localizedTitle,
-        locationSlug: locationPages.fullSlug,
         caseStudyTitle: caseStudies.headline,
         caseStudySlug: caseStudies.slug,
         categoryName: serviceCategories.name,
@@ -206,7 +200,6 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
-      .leftJoin(locationPages, and(eq(m.entityType, 'LOCATION'), eq(locationPages.id, m.entityId)))
       .leftJoin(caseStudies, and(eq(m.entityType, 'CASE_STUDY'), eq(caseStudies.id, m.entityId)))
       .leftJoin(
         serviceCategories,
@@ -227,8 +220,6 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
     ({
       serviceTitle,
       serviceSlug,
-      locationTitle,
-      locationSlug,
       caseStudyTitle,
       caseStudySlug,
       categoryName,
@@ -248,7 +239,6 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       entity: {
         title:
           serviceTitle ??
-          locationTitle ??
           caseStudyTitle ??
           categoryName ??
           groupLabel ??
@@ -258,7 +248,6 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
           reviewName,
         slug:
           serviceSlug ??
-          locationSlug ??
           caseStudySlug ??
           categorySlug ??
           groupSlug ??

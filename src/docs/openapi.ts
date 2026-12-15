@@ -21,12 +21,6 @@ import {
   updateUserSchema,
 } from '../validators/admin.validator';
 import {
-  bulkLocationSchema,
-  createLocationSchema,
-  locationListQuery,
-  updateLocationSchema,
-} from '../validators/content.validator';
-import {
   audienceSchema,
   createCampaignSchema,
   recipientListQuery,
@@ -223,22 +217,6 @@ export const DOC_ROUTES: DocRoute[] = [
     summary: 'One full service page: hero, sections, cards, FAQs, plans, chat scenarios, SEO',
     description:
       '404 NOT_FOUND: no such published page. 403 NOT_ON_THIS_SITE: it is published, but this site does not show the service. proof (the case study panel) keeps its shape: when the service has a case study (proofCaseStudyId), the empty parts come from it ("Case study", its headline, summary, first 3 metrics, a link to /case-studies/<slug>); it is left out when that case study is not live on this site.',
-    ...site,
-  },
-  {
-    method: 'get',
-    path: `${P}/locations`,
-    tag: 'Public: website',
-    summary: 'City pages this site shows',
-    description: SITE_CONTENT,
-    ...site,
-  },
-  {
-    method: 'get',
-    path: `${P}/locations/:slug`,
-    tag: 'Public: website',
-    summary: 'One city page',
-    description: '404 when it is not published or this site does not show it.',
     ...site,
   },
   {
@@ -741,57 +719,7 @@ export const DOC_ROUTES: DocRoute[] = [
     ...writer,
   },
 
-  // ───────── Admin: city pages, case studies, sections ─────────
-  {
-    method: 'get',
-    path: `${A}/locations`,
-    tag: 'Admin: city pages',
-    summary: 'City pages list',
-    description: LIST,
-    query: locationListQuery,
-    ...writer,
-  },
-  {
-    method: 'get',
-    path: `${A}/locations/:id`,
-    tag: 'Admin: city pages',
-    summary: 'One city page',
-    ...writer,
-  },
-  {
-    method: 'post',
-    path: `${A}/locations`,
-    tag: 'Admin: city pages',
-    summary: 'Add a city page',
-    body: createLocationSchema,
-    ok: 201,
-    ...writer,
-  },
-  {
-    method: 'post',
-    path: `${A}/locations/bulk`,
-    tag: 'Admin: city pages',
-    summary: 'Add (or with mode upsert, also update) many city pages at once',
-    description: 'Returns `{ received, written, skipped, mode }`.',
-    body: bulkLocationSchema,
-    ok: 201,
-    ...writer,
-  },
-  {
-    method: 'patch',
-    path: `${A}/locations/:id`,
-    tag: 'Admin: city pages',
-    summary: 'Change a city page',
-    body: updateLocationSchema,
-    ...writer,
-  },
-  {
-    method: 'delete',
-    path: `${A}/locations/:id`,
-    tag: 'Admin: city pages',
-    summary: 'Delete a city page',
-    ...writer,
-  },
+  // ───────── Admin: case studies, sections ─────────
   {
     method: 'get',
     path: `${A}/case-studies`,
@@ -1277,7 +1205,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${A}/mappings`,
     tag: 'Admin: mappings',
-    summary: 'What one website shows (services, city pages or case studies), in order',
+    summary: 'What one website shows (services, case studies, work, …), in order',
     query: mappingListQuery,
     ...writer,
   },

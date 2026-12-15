@@ -3,7 +3,6 @@ import { db } from '../config/db';
 import {
   caseStudies,
   contentSiteMappings,
-  locationPages,
   revalidationLogs,
   services,
   sites,
@@ -44,7 +43,6 @@ export const ALL_TAGS = [
   'service-categories',
   'service-pages',
   'lead-form-options',
-  'locations',
   'case-studies',
   'solution-groups',
   'solution-pages',
@@ -105,13 +103,6 @@ export async function tagsForEntity(type: EntityType, id: string): Promise<strin
   if (type === 'SOLUTION') return (await Revalidation.collectSolution(id)).tags;
   if (type === 'SOLUTION_GROUP') return (await Revalidation.collectSolutionGroup(id)).tags;
   if (type === 'INSIGHT') return (await Revalidation.collectInsight(id)).tags;
-  if (type === 'LOCATION') {
-    const [l] = await db
-      .select({ slug: locationPages.fullSlug })
-      .from(locationPages)
-      .where(eq(locationPages.id, id));
-    return l ? ['locations', `location:${l.slug}`] : ['locations'];
-  }
   const [cs] = await db.select({ slug: caseStudies.slug }).from(caseStudies).where(eq(caseStudies.id, id));
   return cs ? ['case-studies', `case-study:${cs.slug}`] : ['case-studies'];
 }

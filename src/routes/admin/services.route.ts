@@ -1,9 +1,7 @@
 import { Hono } from 'hono';
-import { and, count, eq, ilike, inArray, max, or, sql } from 'drizzle-orm';
+import { and, count, eq, ilike, max, or, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
-  contentSiteMappings,
-  locationPages,
   serviceCards,
   serviceCategories,
   serviceChatMessages,
@@ -49,7 +47,7 @@ import {
 } from '../../validators/service.validator';
 import { deleteMappings } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
-import { Revalidation, type RevalTarget } from '../../services/revalidation.service';
+import { Revalidation } from '../../services/revalidation.service';
 import {
   buildServicePage,
   hasSectionContent,
@@ -82,31 +80,6 @@ async function saveTab(id: string, reason: string, change: (tx: Tx) => Promise<v
     await tx.update(services).set({ updatedAt: new Date() }).where(eq(services.id, id));
   });
   if (status === 'published') Revalidation.dispatch(await Revalidation.collect('SERVICE', id), reason);
-}
-
-/** The city pages of a service, as revalidation work: the sites that show them, and their tags */
-async function cityPagesTarget(serviceId: string): Promise<RevalTarget> {
-  const pages = await db
-    .select({ id: locationPages.id, fullSlug: locationPages.fullSlug })
-    .from(locationPages)
-    .where(eq(locationPages.serviceId, serviceId));
-  if (!pages.length) return { siteIds: [], tags: [] };
-  const mapped = await db
-    .selectDistinct({ siteId: contentSiteMappings.siteId })
-    .from(contentSiteMappings)
-    .where(
-      and(
-        eq(contentSiteMappings.entityType, 'LOCATION'),
-        inArray(
-          contentSiteMappings.entityId,
-          pages.map((p) => p.id),
-        ),
-      ),
-    );
-  return {
-    siteIds: mapped.map((m) => m.siteId),
-    tags: ['locations', ...pages.map((p) => `location:${p.fullSlug}`)],
-  };
 }
 
 /** The editor's view of a service: the row, and every tab in the same shape its PUT takes */
@@ -312,27 +285,10 @@ r.post('/', validate('json', createServiceSchema), async (c) => {
 r.patch('/:id', validate('param', idParam), validate('json', updateServiceSchema), async (c) => {
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');
-  const [current] = await db
-    .select({ slug: services.slug, status: services.status })
-    .from(services)
-    .where(eq(services.id, id));
+  const [current] = await db.select({ status: services.status }).from(services).where(eq(services.id, id));
   if (!current) throw notFound('Service');
-  const renamed = body.slug !== undefined && body.slug !== current.slug;
-
   const before = await Revalidation.collect('SERVICE', id);
-  const pagesBefore = renamed ? await cityPagesTarget(id) : undefined;
-  // One transaction: the city pages' fullSlug is "<service slug>-<city slug>", so a new service slug
-  // renames them too. If a new fullSlug is already taken (23505 → 409), nothing changes.
-  const row = await db.transaction(async (tx) => {
-    const [updated] = await tx.update(services).set(body).where(eq(services.id, id)).returning();
-    if (updated && renamed) {
-      await tx
-        .update(locationPages)
-        .set({ fullSlug: sql`${updated.slug} || '-' || ${locationPages.citySlug}` })
-        .where(eq(locationPages.serviceId, id));
-    }
-    return updated;
-  });
+  const [row] = await db.update(services).set(body).where(eq(services.id, id)).returning();
   if (!row) throw notFound('Service');
 
   // a draft is not on any website: only a live service needs a refresh
@@ -340,30 +296,14 @@ r.patch('/:id', validate('param', idParam), validate('json', updateServiceSchema
     const after = await Revalidation.collect('SERVICE', id);
     Revalidation.dispatch(Revalidation.merge(before, after), 'service.update');
   }
-  // the city pages are live whatever the service's status: old and new page tags
-  if (pagesBefore)
-    Revalidation.dispatch(Revalidation.merge(pagesBefore, await cityPagesTarget(id)), 'service.update');
   return c.json({ success: true, data: row });
 });
 
-// DELETE: the service, its city pages, every list (cascade) and every mapping
+// DELETE: the service, every list (cascade) and every mapping
 r.delete('/:id', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
-  // collect before deleting: its city pages go too, so the sites that showed them must refresh as well
-  const locs = await db
-    .select({ id: locationPages.id })
-    .from(locationPages)
-    .where(eq(locationPages.serviceId, id));
-  const target = Revalidation.merge(
-    await Revalidation.collect('SERVICE', id),
-    ...(await Promise.all(locs.map((l) => Revalidation.collect('LOCATION', l.id)))),
-  );
+  const target = await Revalidation.collect('SERVICE', id);
   const deleted = await db.transaction(async (tx) => {
-    await deleteMappings(
-      tx,
-      'LOCATION',
-      locs.map((l) => l.id),
-    );
     await deleteMappings(tx, 'SERVICE', [id]);
     const [row] = await tx.delete(services).where(eq(services.id, id)).returning({ id: services.id });
     return row;

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import { db } from '../src/config/db';
-import { contentSiteMappings, locationPages, revalidationLogs, services, sites } from '../src/db/schema';
+import { contentSiteMappings, revalidationLogs, services, sites } from '../src/db/schema';
 import { ALL_TAGS, Revalidation, tagsForEntity } from '../src/services/revalidation.service';
 import { adminReq, loginAs, serviceValues } from './helpers';
 
@@ -57,7 +57,6 @@ describe('revalidation', () => {
   let otherSite: string; // has a webhook, but not the test service
   let deadSite: string; // webhook points at a closed port
   let serviceId: string;
-  let locationId: string;
 
   beforeAll(async () => {
     await web.start();
@@ -83,24 +82,9 @@ describe('revalidation', () => {
       )
       .returning({ id: services.id });
     serviceId = svc!.id;
-    const [loc] = await db
-      .insert(locationPages)
-      .values({
-        serviceId,
-        citySlug: 'dhaka',
-        fullSlug: 'qa-reval-service-dhaka',
-        cityName: 'Dhaka',
-        countryCode: 'BD',
-        localizedTitle: 'QA Reval in Dhaka',
-        localizedContentHtml: '<p>x</p>',
-        schemaJson: {},
-      })
-      .returning({ id: locationPages.id });
-    locationId = loc!.id;
-    await db.insert(contentSiteMappings).values([
-      { siteId: mappedSite, entityType: 'SERVICE', entityId: serviceId },
-      { siteId: otherSite, entityType: 'LOCATION', entityId: locationId },
-    ]);
+    await db
+      .insert(contentSiteMappings)
+      .values({ siteId: mappedSite, entityType: 'SERVICE', entityId: serviceId });
   });
 
   afterAll(async () => {
@@ -117,10 +101,6 @@ describe('revalidation', () => {
       'service-pages',
       'lead-form-options',
       'service-page:qa-reval-service',
-    ]);
-    expect(await tagsForEntity('LOCATION', locationId)).toEqual([
-      'locations',
-      'location:qa-reval-service-dhaka',
     ]);
   });
 
@@ -158,23 +138,20 @@ describe('revalidation', () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
-  it('editing a service calls only the sites that show it or its city pages, with old and new tags', async () => {
+  it('editing a service calls only the sites that show it, with old and new tags', async () => {
     web.calls.length = 0;
     const res = await adminReq(writer, 'PATCH', `/services/${serviceId}`, { slug: 'qa-reval-renamed' });
     expect(res.status).toBe(200); // answered without waiting for the website
-    await waitFor(() => web.calls.length >= 2);
+    await waitFor(() => web.calls.length >= 1);
     await new Promise((r) => setTimeout(r, 150)); // room for a wrong extra call to show up
-    // one call per site: the service's site, and the site that shows its Dhaka page (the dead site: none)
-    expect(web.calls.map((c) => c.secret).sort()).toEqual(['secret-mapped', 'secret-other']);
+    // one call: the service's site (the other site and the dead site do not show it)
+    expect(web.calls.map((c) => c.secret)).toEqual(['secret-mapped']);
     const bySecret = Object.fromEntries(web.calls.map((c) => [c.secret, c.tags]));
     expect(bySecret['secret-mapped']).toEqual(
       expect.arrayContaining(['service-page:qa-reval-service', 'service-page:qa-reval-renamed']),
     );
-    expect(bySecret['secret-other']).toEqual(
-      expect.arrayContaining(['location:qa-reval-service-dhaka', 'location:qa-reval-renamed-dhaka']),
-    );
 
-    // a plain edit (no new slug) does not touch the city pages' sites
+    // a plain edit (no new slug) calls the same site
     web.calls.length = 0;
     await adminReq(writer, 'PATCH', `/services/${serviceId}`, { title: 'QA Reval edited' });
     await waitFor(() => web.calls.length > 0);
@@ -199,15 +176,16 @@ describe('revalidation', () => {
     await adminReq(writer, 'PATCH', `/services/${serviceId}`, { slug: 'qa-reval-service' });
   });
 
-  it('deleting a service also refreshes the sites that showed its city pages', async () => {
-    await waitFor(() => web.calls.length >= 2); // the slug put back above
+  it('deleting a service refreshes the sites that showed it', async () => {
+    await waitFor(() => web.calls.length >= 1); // the slug put back above
     await new Promise((r) => setTimeout(r, 100));
     web.calls.length = 0;
     expect((await adminReq(writer, 'DELETE', `/services/${serviceId}`)).status).toBe(200);
-    await waitFor(() => web.calls.length >= 2);
+    await waitFor(() => web.calls.length >= 1);
+    await new Promise((r) => setTimeout(r, 100));
     const bySecret = Object.fromEntries(web.calls.map((c) => [c.secret, c.tags]));
-    expect(Object.keys(bySecret).sort()).toEqual(['secret-mapped', 'secret-other']);
-    expect(bySecret['secret-other']).toContain('location:qa-reval-service-dhaka');
+    expect(Object.keys(bySecret)).toEqual(['secret-mapped']);
+    expect(bySecret['secret-mapped']).toContain('service-page:qa-reval-service');
   });
 
   it('is super admin only and checks its input', async () => {
