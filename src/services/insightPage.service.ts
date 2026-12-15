@@ -10,7 +10,7 @@ import {
   type InsightBlock,
 } from '../db/schema';
 import { nearestTone } from './solutionPage.service';
-import { INLINE_RE } from '../validators/insight.validator';
+import { encodeInsightCursor, INLINE_RE, type InsightCursor } from '../validators/insight.validator';
 
 /*
  * Insights on the website. Every answer is only this site's: published and mapped to it.
@@ -148,8 +148,29 @@ async function minutesFor(ids: string[]) {
   return new Map(ids.map((id) => [id, readMinutes(byArticle.get(id) ?? [])]));
 }
 
-/** The listing: newest first (date, then title); ?limit=6 for the home page */
-export async function insightList(site: { id: string; name: string }, limit?: number) {
+/** No limit asked: the whole list (the sitemap), up to this many */
+const LIST_MAX = 1000;
+/** A published article with no date sorts first, as Postgres puts NULL first in a descending order */
+const NO_DATE = '9999-12-31';
+const sortDate = sql`coalesce(${insights.publishedAt}, ${NO_DATE}::date)`;
+
+export type InsightListQuery = {
+  limit?: number;
+  cursor?: InsightCursor;
+  category?: string;
+  featured?: 'true' | 'false';
+};
+
+/**
+ * The listing, newest first (date, then title, then id): one page of it. The cursor is the sort key of the
+ * last card of the page before, so a new article never shifts or repeats the cards of the next page.
+ * nextCursor is null on the last page.
+ */
+export async function insightList(site: { id: string; name: string }, q: InsightListQuery = {}) {
+  const limit = q.limit ?? LIST_MAX;
+  const after = q.cursor
+    ? sql`(${sortDate} < ${q.cursor.date}::date or (${sortDate} = ${q.cursor.date}::date and (${insights.title} > ${q.cursor.title} or (${insights.title} = ${q.cursor.title} and ${insights.id} > ${q.cursor.id}::uuid))))`
+    : undefined;
   const rows = await db
     .select({
       a: insights,
@@ -159,13 +180,29 @@ export async function insightList(site: { id: string; name: string }, limit?: nu
     .from(insights)
     .innerJoin(insightCategories, eq(insights.categoryId, insightCategories.id))
     .innerJoin(m, onSite(site.id))
-    .where(published)
-    .orderBy(desc(insights.publishedAt), asc(insights.title), asc(insights.id))
-    .limit(limit ?? 1000);
-  const minutes = await minutesFor(rows.filter((r) => r.a.readMinutes === null).map((r) => r.a.id));
-  return rows.map(({ a, c, featured }) =>
-    card(a, c, { siteName: site.name, featured, minutes: minutes.get(a.id) ?? 1 }),
-  );
+    .where(
+      and(
+        published,
+        after,
+        q.category ? eq(insightCategories.slug, q.category) : undefined,
+        q.featured ? eq(m.isFeatured, q.featured === 'true') : undefined,
+      ),
+    )
+    .orderBy(desc(sortDate), asc(insights.title), asc(insights.id))
+    .limit(limit + 1);
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  const nextCursor =
+    rows.length > limit && last
+      ? encodeInsightCursor({ date: day(last.a.publishedAt) ?? NO_DATE, title: last.a.title, id: last.a.id })
+      : null;
+  const minutes = await minutesFor(page.filter((r) => r.a.readMinutes === null).map((r) => r.a.id));
+  return {
+    items: page.map(({ a, c, featured }) =>
+      card(a, c, { siteName: site.name, featured, minutes: minutes.get(a.id) ?? 1 }),
+    ),
+    nextCursor,
+  };
 }
 
 /** The categories this site has a published article in, in the admin's order (the filter on /insights) */

@@ -235,7 +235,51 @@ export const insightRelatedSchema = z.object({
     .refine((v) => new Set(v).size === v.length, 'Each article only once'),
 });
 
+// ───────── Public list: cursor pagination ─────────
+
+/** Where the list stopped: the last card's sort key (date, title, id), the order of the list */
+export type InsightCursor = { date: string; title: string; id: string };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The cursor the website gets in meta.nextCursor: opaque base64url, it only sends it back */
+export const encodeInsightCursor = (c: InsightCursor) =>
+  Buffer.from(JSON.stringify([c.date, c.title, c.id]), 'utf8').toString('base64url');
+
+function decodeInsightCursor(v: string): InsightCursor | null {
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(v, 'base64url').toString('utf8'));
+    if (!Array.isArray(parsed) || parsed.length !== 3) return null;
+    const [date, title, id] = parsed as unknown[];
+    if (typeof date !== 'string' || !DATE_RE.test(date)) return null;
+    if (typeof title !== 'string' || typeof id !== 'string' || !UUID_RE.test(id)) return null;
+    return { date, title, id };
+  } catch {
+    return null;
+  }
+}
+
 export const publicInsightsQuery = z.object({
-  /** the home page asks for the newest 6 */
+  /** page size; the home page asks for the newest 6. Left out: every article (the sitemap) */
   limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** meta.nextCursor of the page before; left out: the first page */
+  cursor: z
+    .string()
+    .max(2000)
+    .transform((v, ctx) => {
+      const c = decodeInsightCursor(v);
+      if (c) return c;
+      ctx.addIssue({ code: 'custom', message: 'Not a valid cursor: send meta.nextCursor of the last page' });
+      return z.NEVER;
+    })
+    .optional(),
+  /** only this category (its slug, the id of GET /insight-categories) */
+  category: z
+    .string()
+    .max(255)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use a category id from /insight-categories')
+    .optional(),
+  /** true: only this site's "Editor's pick" articles */
+  featured: z.enum(['true', 'false']).optional(),
 });

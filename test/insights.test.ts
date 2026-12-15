@@ -223,6 +223,67 @@ describe('public list', () => {
     expect(data.find((x: { slug: string }) => x.slug === `${PREFIX}long`).readMinutes).toBe(3);
   });
 
+  it('pages with a cursor: every article once, in order, even when a new one comes in between', async () => {
+    const { data: cat } = await expectOk(
+      adminReq(writer, 'POST', '/insight-categories', { slug: `${PREFIX}cat-pages`, label: 'P', tag: 'P' }),
+    );
+    const inCat = async (name: string, publishedAt: string) => {
+      const id = await makeArticle(name, { publishedAt });
+      await expectOk(adminReq(writer, 'PATCH', `/insights/${id}`, { categoryId: cat.id }));
+      return id;
+    };
+    // pg-b and pg-c share a date: the title breaks the tie
+    await inCat('pg-a', '2031-05-01');
+    await inCat('pg-c', '2031-04-01');
+    await inCat('pg-b', '2031-04-01');
+    await inCat('pg-d', '2031-03-01');
+    const pick = await inCat('pg-e', '2031-02-01');
+    await db
+      .update(m)
+      .set({ isFeatured: true })
+      .where(and(eq(m.entityType, 'INSIGHT'), eq(m.entityId, pick), eq(m.siteId, mainId)));
+    await cache.delByPrefix('site:');
+
+    const base = `/insights?category=${PREFIX}cat-pages&limit=2`;
+    const slugs = (r: { data: { slug: string }[] }) => r.data.map((x) => x.slug.replace(PREFIX, ''));
+    const one = await json(publicGet(base, KEY_MAIN));
+    expect(slugs(one)).toEqual(['pg-a', 'pg-b']);
+    expect(one.meta).toEqual({ nextCursor: expect.any(String), hasMore: true });
+
+    // a newer article after page 1 does not shift page 2
+    await inCat('pg-new', '2031-06-01');
+    const two = await json(publicGet(`${base}&cursor=${one.meta.nextCursor}`, KEY_MAIN));
+    expect(slugs(two)).toEqual(['pg-c', 'pg-d']);
+    const three = await json(publicGet(`${base}&cursor=${two.meta.nextCursor}`, KEY_MAIN));
+    expect(slugs(three)).toEqual(['pg-e']);
+    expect(three.meta).toEqual({ nextCursor: null, hasMore: false });
+
+    // no limit: the whole list, the same shape
+    const all = await json(publicGet(`/insights?category=${PREFIX}cat-pages`, KEY_MAIN));
+    expect(slugs(all)).toEqual(['pg-new', 'pg-a', 'pg-b', 'pg-c', 'pg-d', 'pg-e']);
+    expect(all.meta).toEqual({ nextCursor: null, hasMore: false });
+
+    // featured: only this site's Editor's pick; another site has none in it
+    const featured = await json(publicGet(`${base}&featured=true`, KEY_MAIN));
+    expect(slugs(featured)).toEqual(['pg-e']);
+    expect((await json(publicGet(`/insights?category=${PREFIX}cat-pages`, KEY_P1))).data).toEqual([]);
+    expect((await json(publicGet('/insights?category=no-such-category', KEY_MAIN))).data).toEqual([]);
+  });
+
+  it('a bad cursor, category or featured is 400 on that field', async () => {
+    for (const [query, path] of [
+      ['cursor=not-a-cursor', 'cursor'],
+      [`cursor=${Buffer.from('["2031-01-01","x","nope"]').toString('base64url')}`, 'cursor'],
+      ['category=Bad_Slug', 'category'],
+      ['featured=yes', 'featured'],
+    ]) {
+      const res = await publicGet(`/insights?${query}`, KEY_MAIN);
+      expect(res.status, query).toBe(400);
+      const body = await res.json();
+      expect(body.error.details[0].path, query).toBe(path);
+    }
+  });
+
   it('categories: in order, with tone and colour', async () => {
     const { data } = await json(publicGet('/insight-categories', KEY_MAIN));
     expect(data[0]).toMatchObject({ id: 'ai-agents', label: 'AI & Agents', tone: 'p', order: 0 });

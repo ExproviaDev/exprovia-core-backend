@@ -7,15 +7,24 @@ import { slugParam } from '../../validators/common.validator';
 import { publicInsightsQuery } from '../../validators/insight.validator';
 import type { AppEnv } from '../../types';
 
-/** GET /insights: this site's published articles, newest first (?limit=6 for the home page) */
+/**
+ * GET /insights: this site's published articles, newest first, one page at a time
+ * (?limit=12, then ?limit=12&cursor=<meta.nextCursor>; ?category=, ?featured=true). No limit: every article.
+ */
 const r = new Hono<AppEnv>();
 r.get('/', validate('query', publicInsightsQuery), async (c) => {
   const site = c.get('site');
-  const { limit } = c.req.valid('query');
-  const data = await cached(siteCacheKey(site.id, 'insights', limit ? String(limit) : 'all'), 300, () =>
-    insightList(site, limit),
+  const q = c.req.valid('query');
+  const key = siteCacheKey(
+    site.id,
+    'insights',
+    q.limit ? String(q.limit) : 'all',
+    q.category ?? '*',
+    q.featured ?? '*',
+    c.req.query('cursor') ?? 'first',
   );
-  return c.json({ success: true, data });
+  const { items, nextCursor } = await cached(key, 300, () => insightList(site, q));
+  return c.json({ success: true, data: items, meta: { nextCursor, hasMore: nextCursor !== null } });
 });
 
 /** GET /insights/:slug: the whole article; 404 when it is a draft, on another site or missing */
