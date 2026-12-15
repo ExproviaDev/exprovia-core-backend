@@ -94,6 +94,8 @@ describe('admin: the Overview editor', () => {
     expect((await res.json()).data).toEqual(overview);
     const editor = (await (await adminReq(writer, 'GET', `/service-categories/${web}`)).json()).data;
     expect(editor.overview).toEqual(overview);
+    const list = (await (await adminReq(writer, 'GET', '/service-categories')).json()).data;
+    expect(list.find((x: { id: string }) => x.id === web).overviewTitle).toBe('Web products');
     const { steps, ...rest } = overview;
     expect((await get('/service-categories/ai-web-product')).details).toEqual({ ...rest, approach: steps });
   });

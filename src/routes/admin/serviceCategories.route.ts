@@ -43,6 +43,7 @@ r.get('/', async (c) => {
       icon: serviceCategories.icon,
       color: serviceCategories.color,
       imageUrl: serviceCategories.imageUrl,
+      overviewTitle: serviceCategories.overviewTitle, // null: its page shows no Overview
       position: serviceCategories.position,
       status: serviceCategories.status,
       updatedAt: serviceCategories.updatedAt,
