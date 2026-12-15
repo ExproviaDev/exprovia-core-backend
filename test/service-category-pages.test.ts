@@ -41,6 +41,14 @@ async function walk<T extends { slug: string }>(path: string, size: number) {
   return { items: out, pages };
 }
 
+/** a, b, then c and d (same position and title: their id decides), then e, f, g */
+const expectServiceOrder = (slugs: string[]) => {
+  const q = (x: string) => `${PREFIX}${x}`;
+  expect(slugs.slice(0, 2)).toEqual([q('a'), q('b')]);
+  expect([...slugs.slice(2, 4)].sort()).toEqual([q('c'), q('d')]);
+  expect(slugs.slice(4)).toEqual([q('e'), q('f'), q('g')]);
+};
+
 let siteId = '';
 
 beforeAll(async () => {
@@ -133,9 +141,7 @@ describe('GET /service-categories: cursor pagination', () => {
     // 5 is empty and 6 is a draft: left out. 3 and 4 share an order: position decides
     expect(all.data.map((c) => c.slug)).toEqual([1, 2, 3, 4].map((n) => `${PREFIX}cat-${n}`));
     const first = all.data[0]!;
-    expect(first.services.map((s) => s.slug)).toEqual(
-      ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((x) => `${PREFIX}${x}`),
-    );
+    expectServiceOrder(first.services.map((s) => s.slug));
     for (const c of all.data) expect(c.serviceCount).toBe(c.services.length);
   });
 
@@ -179,5 +185,71 @@ describe('GET /service-categories: cursor pagination', () => {
       expect(res.status, query).toBe(400);
       expect((await res.json()).error.details[0].path, query).toBe(path);
     }
+  });
+});
+
+describe('one category: its services a page at a time', () => {
+  const path = `/service-categories/${PREFIX}cat-1`;
+
+  it('without ?limit: every service, as before, with serviceCount and meta.nextCursor null', async () => {
+    const page = await get<Category>(path);
+    expect(page.data.serviceCount).toBe(7);
+    expect(page.data.services).toHaveLength(7);
+    expect(page.meta).toEqual({ nextCursor: null, hasMore: false });
+  });
+
+  it('?limit= gives the first page and a cursor that /services goes on from', async () => {
+    const all = (await get<Category>(path)).data.services;
+    const first = await get<Category>(`${path}?limit=3`);
+    expect(first.data.serviceCount).toBe(7);
+    expect(first.data.services).toEqual(all.slice(0, 3));
+    const next = await get<Card[]>(`${path}/services?limit=3&cursor=${first.meta.nextCursor}`);
+    expect(next.data).toEqual(all.slice(3, 6));
+  });
+
+  it('every service once, in the same order, at any page size (ties: same position and title)', async () => {
+    const all = (await get<Category>(path)).data.services.map((s) => s.slug);
+    expectServiceOrder(all);
+    for (const size of [1, 2, 4]) {
+      const { items, pages } = await walk<Card>(`${path}/services`, size);
+      expect(
+        items.map((s) => s.slug),
+        `limit=${size}`,
+      ).toEqual(all);
+      expect(pages).toBe(Math.ceil(all.length / size));
+    }
+  });
+
+  it('/services gives 12 unless ?limit=', async () => {
+    const page = await get<Card[]>(`${path}/services`);
+    expect(page.data).toHaveLength(7);
+    expect(page.meta).toEqual({ nextCursor: null, hasMore: false });
+  });
+
+  it('a category with no service on this site: [] and serviceCount 0', async () => {
+    const page = await get<Category>(`/service-categories/${PREFIX}cat-5`);
+    expect(page.data).toMatchObject({ serviceCount: 0, services: [] });
+    expect((await get<Card[]>(`/service-categories/${PREFIX}cat-5/services`)).data).toEqual([]);
+  });
+
+  it('404 for a draft or missing one, 403 for one this site does not show, 400 for a bad page', async () => {
+    for (const p of [`/service-categories/${PREFIX}cat-6`, `/service-categories/${PREFIX}nope`]) {
+      expect((await publicGet(p, KEY)).status, p).toBe(404);
+      expect((await publicGet(`${p}/services`, KEY)).status, p).toBe(404);
+    }
+    expect((await publicGet(`${path}/services`, devKey('portfolio-2'))).status).toBe(403);
+    for (const [query, field] of [
+      ['limit=0', 'limit'],
+      ['limit=101', 'limit'],
+      ['cursor=nope', 'cursor'],
+      [`cursor=${cur([1, 'x', 'not-an-id'])}`, 'cursor'],
+      [`cursor=${cur([1e20, 'x', '00000000-0000-4000-8000-000000000000'])}`, 'cursor'],
+      [`cursor=${cur([1, 'x'.repeat(300), '00000000-0000-4000-8000-000000000000'])}`, 'cursor'],
+    ]) {
+      const res = await publicGet(`${path}/services?${query}`, KEY);
+      expect(res.status, query).toBe(400);
+      expect((await res.json()).error.details[0].path, query).toBe(field);
+    }
+    expect((await publicGet(`${path}?limit=0`, KEY)).status).toBe(400);
   });
 });

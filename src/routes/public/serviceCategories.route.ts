@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, eq, exists, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, exists, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../../config/db';
 import { contentSiteMappings as m, serviceCategories as cat, services } from '../../db/schema';
@@ -7,7 +7,13 @@ import { encodeCursor } from '../../lib/cursor';
 import { notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { slugParam } from '../../validators/common.validator';
-import { categoryListQuery, type CategoryCursor } from '../../validators/service.validator';
+import {
+  categoryListQuery,
+  categoryPageQuery,
+  categoryServicesQuery,
+  type CategoryCursor,
+  type ServiceCursor,
+} from '../../validators/service.validator';
 import { cached, siteCacheKey } from '../../services/cache.service';
 import { notOnThisSite } from '../../services/siteAccess.service';
 import type { AppEnv } from '../../types';
@@ -154,8 +160,9 @@ r.get('/', validate('query', categoryListQuery), async (c) => {
 });
 
 /**
- * GET /public/service-categories/menu — only what the mega menu needs: every main service this site shows
- * (featured or not) with its sub-services' names, plus the slugs for the links. Same rules and order as above.
+ * GET /public/service-categories/menu — the small index of every main service this site shows (featured or
+ * not): its short fields (no card texts) and its sub-services' names, plus the slugs for the links. Same rules
+ * and order as above. For the mega menu, the service finder, the other categories and the breadcrumbs.
  * Links: a sub-service with hasPage → /services/<slug>, otherwise /services#<category slug>.
  */
 r.get('/menu', async (c) => {
@@ -163,7 +170,16 @@ r.get('/menu', async (c) => {
   const data = await cached(siteCacheKey(site.id, 'service-menu'), TTL, async () => {
     const rows = await db
       .select({
-        category: { name: cat.name, slug: cat.slug },
+        category: {
+          name: cat.name,
+          slug: cat.slug,
+          tagline: cat.tagline,
+          description: cat.description,
+          tags: cat.tags,
+          icon: cat.icon,
+          color: cat.color,
+          imageUrl: cat.imageUrl,
+        },
         service: { name: services.title, slug: services.slug, hasPage: services.pagePublished },
       })
       .from(services)
@@ -191,52 +207,99 @@ r.get('/menu', async (c) => {
   return c.json({ success: true, data });
 });
 
+/** One published main service that this site shows: 404 when there is none, 403 when not on this site */
+async function findCategory(siteId: string, slug: string) {
+  const [row] = await db
+    .select({ id: cat.id, category: categoryCols })
+    .from(cat)
+    .leftJoin(cm, onSite(siteId))
+    .where(and(eq(cat.slug, slug), eq(cat.status, 'published')))
+    .limit(1);
+  if (!row) throw notFound('Main service');
+  if (row.category.isFeatured === null) throw notOnThisSite('This main service');
+  return row;
+}
+
 /**
- * GET /public/service-categories/:slug — one main service with its services that this site shows (may be []).
+ * The live services of one main service on this site, in its order. With a limit, one page after the cursor
+ * and nextCursor = where the next one starts (null on the last); without, all of them.
+ */
+async function servicesOf(siteId: string, categoryId: string, limit?: number, cursor?: ServiceCursor) {
+  const after = cursor
+    ? sql`(${services.categoryPosition}, ${services.title}, ${services.id}) > (${cursor.position}, ${cursor.title}, ${cursor.id}::uuid)`
+    : undefined;
+  const read = db
+    .select({ id: services.id, position: services.categoryPosition, card: cardCols })
+    .from(services)
+    .innerJoin(m, svcOnSite(siteId))
+    .where(and(eq(services.categoryId, categoryId), eq(services.status, 'published'), after))
+    .orderBy(...serviceOrder);
+  const all = limit ? await read.limit(limit + 1) : await read;
+  const rows = limit ? all.slice(0, limit) : all;
+  const last = rows.at(-1);
+  const nextCursor =
+    limit && all.length > limit && last ? encodeCursor([last.position, last.card.title, last.id]) : null;
+  return { cards: rows.map((x) => x.card), nextCursor };
+}
+
+/** How many live services one main service has on this site */
+async function countServices(siteId: string, categoryId: string) {
+  const [row] = await db
+    .select({ n: count() })
+    .from(services)
+    .innerJoin(m, svcOnSite(siteId))
+    .where(and(eq(services.categoryId, categoryId), eq(services.status, 'published')));
+  return Number(row?.n ?? 0);
+}
+
+/**
+ * GET /public/service-categories/:slug — one main service with its services that this site shows (may be []),
+ * and serviceCount. ?limit= gives only the first page of its services (meta.nextCursor: the next one, from
+ * /:slug/services); without it, all of them, as before.
  * 404: no such published main service. 403: it exists but this website does not show it.
  */
-r.get('/:slug', validate('param', slugParam), async (c) => {
+r.get('/:slug', validate('param', slugParam), validate('query', categoryPageQuery), async (c) => {
   const site = c.get('site');
   const { slug } = c.req.valid('param');
-  const data = await cached(siteCacheKey(site.id, 'service-category', slug), TTL, async () => {
-    const [row] = await db
-      .select({
-        id: cat.id,
-        slug: cat.slug,
-        name: cat.name,
-        tagline: cat.tagline,
-        description: cat.description,
-        cardDescription: cat.cardDescription,
-        tags: cat.tags,
-        icon: cat.icon,
-        color: cat.color,
-        imageUrl: cat.imageUrl,
-        isFeatured: cm.isFeatured,
-      })
-      .from(cat)
-      .leftJoin(cm, onSite(site.id))
-      .where(and(eq(cat.slug, slug), eq(cat.status, 'published')))
-      .limit(1);
-    if (!row) throw notFound('Main service');
-    if (row.isFeatured === null) throw notOnThisSite('This main service');
-    const list = await db
-      .select({
-        slug: services.slug,
-        title: services.title,
-        shortDescription: services.shortDescription,
-        icon: services.iconName,
-        cardPoints: services.cardPoints,
-        pagePublished: services.pagePublished,
-        isFeatured: m.isFeatured,
-      })
-      .from(services)
-      .innerJoin(m, svcOnSite(site.id))
-      .where(and(eq(services.categoryId, row.id), eq(services.status, 'published')))
-      .orderBy(asc(services.categoryPosition), asc(services.title));
-    const { id: _id, ...category } = row;
-    return { ...category, services: list };
+  const { limit } = c.req.valid('query');
+  const key = siteCacheKey(site.id, 'service-category', slug, limit ? String(limit) : 'all');
+  const { data, nextCursor } = await cached(key, TTL, async () => {
+    const { id, category } = await findCategory(site.id, slug);
+    const [{ cards, nextCursor }, serviceCount] = await Promise.all([
+      servicesOf(site.id, id, limit),
+      countServices(site.id, id),
+    ]);
+    return { data: { ...category, serviceCount, services: cards }, nextCursor };
   });
-  return c.json({ success: true, data });
+  return c.json({ success: true, data, meta: { nextCursor, hasMore: nextCursor !== null } });
 });
+
+/**
+ * GET /public/service-categories/:slug/services — one page of its services (12 unless ?limit=), the next with
+ * &cursor=<meta.nextCursor>. The same cards and order as /:slug. 404 / 403 as /:slug.
+ */
+r.get(
+  '/:slug/services',
+  validate('param', slugParam),
+  validate('query', categoryServicesQuery),
+  async (c) => {
+    const site = c.get('site');
+    const { slug } = c.req.valid('param');
+    const { limit, cursor } = c.req.valid('query');
+    const key = siteCacheKey(
+      site.id,
+      'service-category',
+      slug,
+      'services',
+      String(limit),
+      c.req.query('cursor') ?? 'first',
+    );
+    const { cards, nextCursor } = await cached(key, TTL, async () => {
+      const { id } = await findCategory(site.id, slug);
+      return servicesOf(site.id, id, limit, cursor);
+    });
+    return c.json({ success: true, data: cards, meta: { nextCursor, hasMore: nextCursor !== null } });
+  },
+);
 
 export default r;
