@@ -83,6 +83,9 @@ const serviceRef = () =>
 
 // ───────── Categories (the 6 main services) ─────────
 
+/** At most this many main services can be featured on one website (the home page's service cards) */
+export const SERVICE_CATEGORY_FEATURED_LIMIT = 6;
+
 export const serviceCategories = pgTable(
   'service_categories',
   {
