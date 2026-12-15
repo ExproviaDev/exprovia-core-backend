@@ -151,6 +151,33 @@ describe('home page insights', () => {
     expect((await adminReq(writer, 'POST', `/insights/${ids[6]}/publish`)).status).toBe(200);
   });
 
+  it('unpublishing takes the article off every home page, so its place is free again', async () => {
+    // a7 back on both home pages (the test before unpublished it); main is full again (6)
+    expect((await put(mainId, ids[6]!, { isOnHome: true })).status).toBe(201);
+    expect((await put(p1Id, ids[6]!, { isOnHome: true })).status).toBe(201);
+    expect(slugs(await home(KEY_MAIN))).toHaveLength(INSIGHT_HOME_LIMIT);
+    expect(slugs(await home(KEY_P1))).toContain('a7');
+    const isOnHome = async (siteId: string) =>
+      (
+        await db
+          .select({ v: m.isOnHome })
+          .from(m)
+          .where(eq(m.id, await rowId(siteId, ids[6]!)))
+      )[0]!.v;
+
+    expect((await adminReq(writer, 'POST', `/insights/${ids[6]}/unpublish`)).status).toBe(200);
+    expect(await isOnHome(mainId)).toBe(false);
+    expect(await isOnHome(p1Id)).toBe(false);
+    expect(slugs(await home(KEY_P1))).not.toContain('a7');
+    // the free place takes another article without the admin switching a7 off by hand
+    expect((await put(mainId, ids[0]!, { isOnHome: true })).status).toBe(201);
+
+    // publishing again does not put it back: the admin chooses the home page
+    expect((await adminReq(writer, 'POST', `/insights/${ids[6]}/publish`)).status).toBe(200);
+    expect(slugs(await home(KEY_MAIN))).not.toContain('a7');
+    expect(await isOnHome(mainId)).toBe(false);
+  });
+
   it('a change refreshes the home-insights tag (switch, reorder, article)', async () => {
     const spy = vi.spyOn(Revalidation, 'dispatch');
     await adminReq(writer, 'PATCH', `/mappings/${await rowId(mainId, ids[1]!)}`, { isOnHome: true });

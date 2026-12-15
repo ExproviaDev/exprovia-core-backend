@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { and, asc, count, desc, eq, ilike, inArray } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
+  contentSiteMappings,
   insightBlocks,
   insightCategories,
   insightFaqs,
@@ -314,14 +315,23 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
   return c.json({ success: true, data: row });
 });
 
+// Unpublishing also takes the article off every website's home page (Mappings → On the home page), so it
+// no longer holds one of the 6 places there; the admin does not have to switch it off by hand.
 r.post('/:id/unpublish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   await current(id);
-  const [row] = await db
-    .update(insights)
-    .set({ status: 'draft', updatedAt: new Date() })
-    .where(eq(insights.id, id))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(insights)
+      .set({ status: 'draft', updatedAt: new Date() })
+      .where(eq(insights.id, id))
+      .returning();
+    await tx
+      .update(contentSiteMappings)
+      .set({ isOnHome: false })
+      .where(and(eq(contentSiteMappings.entityType, 'INSIGHT'), eq(contentSiteMappings.entityId, id)));
+    return updated;
+  });
   Revalidation.dispatch(await Revalidation.collectInsight(id), 'insight.unpublish');
   return c.json({ success: true, data: row });
 });
