@@ -7,6 +7,7 @@ import { caseStudies, contentSiteMappings as m, sites } from '../src/db/schema';
 import { CASE_STUDY_SEED_DIR } from '../src/db/seedCaseStudies';
 import { cache } from '../src/services/cache.service';
 import { Revalidation } from '../src/services/revalidation.service';
+import { publicCaseStudiesQuery } from '../src/validators/caseStudy.validator';
 import { caseStudyPageSchema } from './fixtures/caseStudyPage.schema';
 import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
 
@@ -274,6 +275,68 @@ describe('seed: the website’s six samples', () => {
     for (const x of seeded) {
       const page = await json(publicGet(`/case-studies/${x.slug}`, KEY_MAIN));
       expect(caseStudyPageSchema.safeParse(page.data).error?.issues ?? [], x.slug).toEqual([]);
+    }
+  });
+});
+
+describe('public list: cursor pagination', () => {
+  type Card = { slug: string };
+  type Page = { data: Card[]; meta: { nextCursor: string | null; hasMore: boolean } };
+  const get = async (query: string): Promise<Page> => {
+    const res = await publicGet(`/case-studies${query}`, KEY_MAIN);
+    expect(res.status, query).toBe(200);
+    return res.json();
+  };
+
+  it('without ?limit: a page of 12 (the seed has fewer, so all of them and meta.nextCursor null)', async () => {
+    const all = await get('');
+    expect(all.data.length).toBeGreaterThanOrEqual(6);
+    expect(all.data.length).toBeLessThanOrEqual(12);
+    expect(all.meta).toEqual({ nextCursor: null, hasMore: false });
+    expect(all).toEqual(await get('?limit=12'));
+    expect(publicCaseStudiesQuery.parse({}).limit).toBe(12);
+  });
+
+  it('every case study once, in the same order, at any page size', async () => {
+    const all = (await get('')).data.map((x) => x.slug);
+    for (const size of [1, 2, 4]) {
+      const slugs: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const page: Page = await get(`?limit=${size}${cursor ? `&cursor=${cursor}` : ''}`);
+        expect(page.data.length).toBeLessThanOrEqual(size);
+        slugs.push(...page.data.map((x) => x.slug));
+        cursor = page.meta.nextCursor;
+        expect(page.meta.hasMore).toBe(cursor !== null);
+        pages++;
+      } while (cursor && pages < 50);
+      expect(slugs, `limit=${size}`).toEqual(all);
+      expect(pages).toBe(Math.ceil(all.length / size));
+    }
+  });
+
+  it('a page keeps the card shape (metrics and all)', async () => {
+    const [first] = (await get('?limit=1')).data;
+    const [same] = (await get('')).data;
+    expect(first).toEqual(same);
+  });
+
+  it('a bad limit or cursor is 400 on that field, never a 500', async () => {
+    const ID = '00000000-0000-4000-8000-000000000000';
+    const cur = (key: unknown[]) => Buffer.from(JSON.stringify(key)).toString('base64url');
+    for (const [query, path] of [
+      ['limit=0', 'limit'],
+      ['limit=101', 'limit'],
+      ['limit=abc', 'limit'],
+      ['cursor=nope', 'cursor'],
+      [`cursor=${cur([1, 'Client', 'not-an-id'])}`, 'cursor'],
+      [`cursor=${cur([1e20, 'Client', ID])}`, 'cursor'],
+      [`cursor=${cur([1, 'x'.repeat(300), ID])}`, 'cursor'],
+    ]) {
+      const res = await publicGet(`/case-studies?${query}`, KEY_MAIN);
+      expect(res.status, query).toBe(400);
+      expect((await res.json()).error.details[0].path, query).toBe(path);
     }
   });
 });
