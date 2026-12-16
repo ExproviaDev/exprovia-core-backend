@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, count, desc, eq, ilike, inArray } from 'drizzle-orm';
+import { and, count, eq, ilike, inArray } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
   insightBlocks,
@@ -12,7 +12,8 @@ import {
 } from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { likePattern } from '../../lib/pagination';
+import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { siteIdsSchema } from '../../validators/service.validator';
@@ -106,34 +107,44 @@ async function missingForPublish(a: Insight) {
 
 // GET /admin/insights?q=&categoryId=&status=&page=&limit= — last changed first; each row has its siteIds
 r.get('/', validate('query', insightsListQuery), async (c) => {
-  const { q, categoryId, status, page, limit } = c.req.valid('query');
+  const { q, categoryId, status, cursor, limit } = c.req.valid('query');
   const where = and(
     q ? ilike(insights.title, likePattern(q)) : undefined,
     categoryId ? eq(insights.categoryId, categoryId) : undefined,
     status ? eq(insights.status, status) : undefined,
   );
-  const [rows, [total]] = await Promise.all([
-    db
-      .select({
-        id: insights.id,
-        slug: insights.slug,
-        title: insights.title,
-        status: insights.status,
-        categoryId: insights.categoryId,
-        category: insightCategories.label,
-        publishedAt: insights.publishedAt,
-        updatedAt: insights.updatedAt,
-        siteIds: mappedSiteIds('INSIGHT', insights.id),
-      })
-      .from(insights)
-      .innerJoin(insightCategories, eq(insights.categoryId, insightCategories.id))
-      .where(where)
-      .orderBy(desc(insights.updatedAt), asc(insights.title))
-      .limit(limit)
-      .offset(offsetOf(page, limit)),
+  const spec = {
+    sig: 'insights',
+    keys: [keyOf(insights.updatedAt, 'desc'), keyOf(insights.title, 'asc'), keyOf(insights.id, 'asc')],
+  };
+  const [page, [total]] = await Promise.all([
+    keysetPage(spec, { cursor, limit }, (p) =>
+      db
+        .select({
+          __key: keysOf(spec),
+          id: insights.id,
+          slug: insights.slug,
+          title: insights.title,
+          status: insights.status,
+          categoryId: insights.categoryId,
+          category: insightCategories.label,
+          publishedAt: insights.publishedAt,
+          updatedAt: insights.updatedAt,
+          siteIds: mappedSiteIds('INSIGHT', insights.id),
+        })
+        .from(insights)
+        .innerJoin(insightCategories, eq(insights.categoryId, insightCategories.id))
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ total: count() }).from(insights).where(where),
   ]);
-  return c.json({ success: true, data: rows, meta: pageMeta(page, limit, Number(total?.total ?? 0)) });
+  return c.json({
+    success: true,
+    data: page.data,
+    meta: { limit, total: Number(total?.total ?? 0), ...page.cursors },
+  });
 });
 
 // POST /admin/insights { title, slug, excerpt, categoryId } — a draft, on no website yet

@@ -22,7 +22,8 @@ import {
 } from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { likePattern } from '../../lib/pagination';
+import { keysetPage, keysOf } from '../../lib/keyset';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import {
@@ -209,37 +210,44 @@ function toEditor(s: FullService) {
 
 // ───────── List, detail, create, update, delete ─────────
 
-// GET /admin/services?page=1&limit=20&q=cloud&categoryId=&status=published&sortBy=title&sortOrder=asc
+// GET /admin/services?limit=20&cursor=&q=cloud&categoryId=&status=published&sortBy=title&sortOrder=asc
 r.get('/', validate('query', serviceListQuery), async (c) => {
-  const { page, limit, q, categoryId, status, sortBy, sortOrder } = c.req.valid('query');
+  const { cursor, limit, q, categoryId, status, sortBy, sortOrder } = c.req.valid('query');
   const where = and(
     q ? or(ilike(services.title, likePattern(q)), ilike(services.slug, likePattern(q))) : undefined,
     categoryId ? eq(services.categoryId, categoryId) : undefined,
     status ? eq(services.status, status) : undefined,
   );
-  const [rows, totalRes] = await Promise.all([
-    db
-      .select({
-        id: services.id,
-        slug: services.slug,
-        title: services.title,
-        iconName: services.iconName,
-        shortDescription: services.shortDescription,
-        status: services.status,
-        pagePublished: services.pagePublished,
-        categoryId: services.categoryId,
-        categoryName: serviceCategories.name,
-        updatedAt: services.updatedAt,
-      })
-      .from(services)
-      .innerJoin(serviceCategories, eq(serviceCategories.id, services.categoryId))
-      .where(where)
-      .orderBy(...serviceSort.orderBy(sortBy, sortOrder, services.id))
-      .limit(limit)
-      .offset(offsetOf(page, limit)),
+  const spec = serviceSort.spec('services', sortBy, sortOrder, services.id);
+  const [page, totalRes] = await Promise.all([
+    keysetPage(spec, { cursor, limit }, (p) =>
+      db
+        .select({
+          id: services.id,
+          slug: services.slug,
+          title: services.title,
+          iconName: services.iconName,
+          shortDescription: services.shortDescription,
+          status: services.status,
+          pagePublished: services.pagePublished,
+          categoryId: services.categoryId,
+          categoryName: serviceCategories.name,
+          updatedAt: services.updatedAt,
+          __key: keysOf(spec),
+        })
+        .from(services)
+        .innerJoin(serviceCategories, eq(serviceCategories.id, services.categoryId))
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ total: count() }).from(services).where(where),
   ]);
-  return c.json({ success: true, data: rows, meta: pageMeta(page, limit, totalRes[0]?.total ?? 0) });
+  return c.json({
+    success: true,
+    data: page.data,
+    meta: { limit, total: totalRes[0]?.total ?? 0, ...page.cursors },
+  });
 });
 
 // DETAIL: the row and every tab, ready for the form

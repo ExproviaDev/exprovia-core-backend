@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, ilike, inArray, or } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { env } from '../../config/env';
 import {
@@ -11,7 +11,8 @@ import {
   type RecipientStatus,
 } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
-import { likePattern, offsetOf, pageMeta, paginationQuery } from '../../lib/pagination';
+import { likePattern, paginationQuery } from '../../lib/pagination';
+import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
 import { CampaignSender, marketingMail } from '../../services/campaignSender.service';
@@ -211,22 +212,28 @@ r.post('/campaigns', validate('json', createCampaignSchema), async (c) => {
   return c.json({ success: true, data: { ...campaign, recipients: people.length } }, 201);
 });
 
+const campaignSpec = {
+  sig: 'email-campaigns',
+  keys: [keyOf(emailCampaigns.createdAt, 'desc'), keyOf(emailCampaigns.id, 'desc')],
+};
 r.get('/campaigns', validate('query', paginationQuery), async (c) => {
   const q = c.req.valid('query');
-  const [rows, [total]] = await Promise.all([
-    db
-      .select()
-      .from(emailCampaigns)
-      .orderBy(desc(emailCampaigns.createdAt), desc(emailCampaigns.id))
-      .limit(q.limit)
-      .offset(offsetOf(q.page, q.limit)),
+  const [page, [total]] = await Promise.all([
+    keysetPage(campaignSpec, q, (p) =>
+      db
+        .select({ ...getTableColumns(emailCampaigns), __key: keysOf(campaignSpec) })
+        .from(emailCampaigns)
+        .where(p.where)
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ n: count() }).from(emailCampaigns),
   ]);
-  const counts = await countsFor(rows.map((r) => r.id));
+  const counts = await countsFor(page.data.map((r) => r.id));
   return c.json({
     success: true,
-    data: rows.map((r) => ({ ...r, counts: counts.get(r.id) ?? { total: 0 } })),
-    meta: pageMeta(q.page, q.limit, total?.n ?? 0),
+    data: page.data.map((r) => ({ ...r, counts: counts.get(r.id) ?? { total: 0 } })),
+    meta: { limit: q.limit, total: total?.n ?? 0, ...page.cursors },
   });
 });
 
@@ -261,27 +268,37 @@ r.get(
         ? or(ilike(recipients.email, likePattern(q.q)), ilike(recipients.fullName, likePattern(q.q)))
         : undefined,
     );
-    const [rows, [total]] = await Promise.all([
-      db
-        .select({
-          id: recipients.id,
-          leadId: recipients.leadId,
-          email: recipients.email,
-          fullName: recipients.fullName,
-          status: recipients.status,
-          attempts: recipients.attempts,
-          error: recipients.error,
-          sentAt: recipients.sentAt,
-          updatedAt: recipients.updatedAt,
-        })
-        .from(recipients)
-        .where(where)
-        .orderBy(recipients.email)
-        .limit(q.limit)
-        .offset(offsetOf(q.page, q.limit)),
+    const spec = {
+      sig: 'email-recipients',
+      keys: [keyOf(recipients.email, 'asc'), keyOf(recipients.id, 'asc')],
+    };
+    const [page, [total]] = await Promise.all([
+      keysetPage(spec, q, (p) =>
+        db
+          .select({
+            __key: keysOf(spec),
+            id: recipients.id,
+            leadId: recipients.leadId,
+            email: recipients.email,
+            fullName: recipients.fullName,
+            status: recipients.status,
+            attempts: recipients.attempts,
+            error: recipients.error,
+            sentAt: recipients.sentAt,
+            updatedAt: recipients.updatedAt,
+          })
+          .from(recipients)
+          .where(and(where, p.where))
+          .orderBy(...p.orderBy)
+          .limit(p.limit),
+      ),
       db.select({ n: count() }).from(recipients).where(where),
     ]);
-    return c.json({ success: true, data: rows, meta: pageMeta(q.page, q.limit, total?.n ?? 0) });
+    return c.json({
+      success: true,
+      data: page.data,
+      meta: { limit: q.limit, total: total?.n ?? 0, ...page.cursors },
+    });
   },
 );
 

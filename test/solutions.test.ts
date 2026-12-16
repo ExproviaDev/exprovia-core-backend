@@ -408,7 +408,7 @@ describe('per site (content_site_mappings)', () => {
 
   it('featured and group order differ per site (Mappings)', async () => {
     const pages = await expectOk(
-      adminReq(writer, 'GET', `/mappings?siteId=${p1Id}&entityType=SOLUTION&limit=500`),
+      adminReq(writer, 'GET', `/mappings?siteId=${p1Id}&entityType=SOLUTION&limit=100`),
     );
     const row = pages.data.find((m: { entity: { slug: string } }) => m.entity.slug === 'ecommerce-retail');
     await expectOk(adminReq(writer, 'PATCH', `/mappings/${row.id}`, { isFeatured: true }));

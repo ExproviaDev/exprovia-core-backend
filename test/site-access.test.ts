@@ -21,7 +21,7 @@ describe('which websites show a main service, its order and featured flag', () =
   /** portfolio-1's own row of ai-web-product (Mappings → Main services) */
   const p1Row = async () => {
     const list = await (
-      await adminReq(writer, 'GET', `/mappings?siteId=${p1Id}&entityType=SERVICE_CATEGORY`)
+      await adminReq(writer, 'GET', `/mappings?siteId=${p1Id}&entityType=SERVICE_CATEGORY&limit=100`)
     ).json();
     return list.data.find((r: { entityId: string }) => r.entityId === webId) as
       { id: string; isFeatured: boolean } | undefined;

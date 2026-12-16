@@ -222,7 +222,7 @@ describe('cache: detach', () => {
     const before = await body('/case-studies', KEY_P1); // now cached
     expect(before.data).toHaveLength(6);
     const list = await (
-      await adminReq(writer, 'GET', `/mappings?siteId=${site!.id}&entityType=CASE_STUDY`)
+      await adminReq(writer, 'GET', `/mappings?siteId=${site!.id}&entityType=CASE_STUDY&limit=100`)
     ).json();
     const mapping = list.data[0];
     const [cs] = await db

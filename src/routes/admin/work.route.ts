@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, asc, count, eq, getTableColumns, ilike, inArray, or } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
   workCategories,
@@ -22,7 +22,8 @@ import {
 } from '../../db/schema';
 import { badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { likePattern } from '../../lib/pagination';
+import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { createWorkSchema, updateWorkSchema, workListQuery } from '../../validators/work.validator';
@@ -223,7 +224,7 @@ function columns(
 }
 
 r.get('/', validate('query', workListQuery), async (c) => {
-  const { page, limit, q, status, categoryId, featured } = c.req.valid('query');
+  const { cursor, limit, q, status, categoryId, featured } = c.req.valid('query');
   const conds = [];
   if (status) conds.push(eq(workItems.status, status));
   if (categoryId)
@@ -246,17 +247,23 @@ r.get('/', validate('query', workListQuery), async (c) => {
       )!,
     );
   const where = conds.length ? and(...conds) : undefined;
-  const [data, [total]] = await Promise.all([
-    db
-      .select()
-      .from(workItems)
-      .where(where)
-      .orderBy(desc(workItems.updatedAt))
-      .limit(limit)
-      .offset(offsetOf(page, limit)),
+  const spec = { sig: 'work', keys: [keyOf(workItems.updatedAt, 'desc'), keyOf(workItems.id, 'desc')] };
+  const [page, [total]] = await Promise.all([
+    keysetPage(spec, { cursor, limit }, (p) =>
+      db
+        .select({ ...getTableColumns(workItems), __key: keysOf(spec) })
+        .from(workItems)
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ total: count() }).from(workItems).where(where),
   ]);
-  return c.json({ success: true, data, meta: pageMeta(page, limit, total?.total ?? 0) });
+  return c.json({
+    success: true,
+    data: page.data,
+    meta: { limit, total: Number(total?.total ?? 0), ...page.cursors },
+  });
 });
 
 r.post('/', validate('json', createWorkSchema), async (c) => {

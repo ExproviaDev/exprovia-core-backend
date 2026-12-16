@@ -17,7 +17,8 @@ import {
 } from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { likePattern } from '../../lib/pagination';
+import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { siteIdsSchema } from '../../validators/service.validator';
@@ -156,41 +157,49 @@ function toEditor(s: FullSolution, siteIds: string[]) {
 
 // ───────── List, detail, create, update, delete ─────────
 
-// GET /admin/solutions?q=&groupId=&status=&page=1&limit=100&sortBy=position
+// GET /admin/solutions?q=&groupId=&status=&cursor=&limit=20&sortBy=position
 r.get('/', validate('query', solutionListQuery), async (c) => {
-  const { page, limit, q, groupId, status, sortBy, sortOrder } = c.req.valid('query');
+  const { cursor, limit, q, groupId, status, sortBy, sortOrder } = c.req.valid('query');
   const where = and(
     q ? or(ilike(solutions.name, likePattern(q)), ilike(solutions.slug, likePattern(q))) : undefined,
     groupId ? eq(solutions.groupId, groupId) : undefined,
     status ? eq(solutions.status, status) : undefined,
   );
-  const [rows, totalRes] = await Promise.all([
-    db
-      .select({
-        id: solutions.id,
-        slug: solutions.slug,
-        name: solutions.name,
-        summary: solutions.summary,
-        icon: solutions.icon,
-        iconUrl: solutions.iconUrl,
-        color: solutions.color,
-        status: solutions.status,
-        groupId: solutions.groupId,
-        groupPosition: solutions.groupPosition,
-        groupLabel: solutionGroups.label,
-        updatedAt: solutions.updatedAt,
-        siteIds: mappedSiteIds('SOLUTION', solutions.id),
-      })
-      .from(solutions)
-      .innerJoin(solutionGroups, eq(solutionGroups.id, solutions.groupId))
-      .where(where)
-      // by group first, so a page of the list reads like the menu
-      .orderBy(solutionGroups.position, ...solutionSort.orderBy(sortBy, sortOrder, solutions.id))
-      .limit(limit)
-      .offset(offsetOf(page, limit)),
+  const chosen = solutionSort.spec('solutions', sortBy, sortOrder, solutions.id);
+  // by group first, so a page of the list reads like the menu
+  const spec = { sig: chosen.sig, keys: [keyOf(solutionGroups.position, 'asc'), ...chosen.keys] };
+  const [page, totalRes] = await Promise.all([
+    keysetPage(spec, { cursor, limit }, (p) =>
+      db
+        .select({
+          __key: keysOf(spec),
+          id: solutions.id,
+          slug: solutions.slug,
+          name: solutions.name,
+          summary: solutions.summary,
+          icon: solutions.icon,
+          iconUrl: solutions.iconUrl,
+          color: solutions.color,
+          status: solutions.status,
+          groupId: solutions.groupId,
+          groupPosition: solutions.groupPosition,
+          groupLabel: solutionGroups.label,
+          updatedAt: solutions.updatedAt,
+          siteIds: mappedSiteIds('SOLUTION', solutions.id),
+        })
+        .from(solutions)
+        .innerJoin(solutionGroups, eq(solutionGroups.id, solutions.groupId))
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ total: count() }).from(solutions).where(where),
   ]);
-  return c.json({ success: true, data: rows, meta: pageMeta(page, limit, totalRes[0]?.total ?? 0) });
+  return c.json({
+    success: true,
+    data: page.data,
+    meta: { limit, total: totalRes[0]?.total ?? 0, ...page.cursors },
+  });
 });
 
 r.get('/:id', validate('param', idParam), async (c) => {

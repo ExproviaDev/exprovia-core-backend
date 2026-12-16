@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, count, eq, ilike, or } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
   caseStudies,
@@ -14,7 +14,8 @@ import {
 } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { likePattern } from '../../lib/pagination';
+import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { siteIdsSchema } from '../../validators/service.validator';
@@ -84,7 +85,7 @@ async function missingForPublish(cs: CaseStudy) {
 
 // GET /admin/case-studies?q=&status=&page=&limit= — last changed first; each row has its siteIds
 r.get('/', validate('query', caseStudiesListQuery), async (c) => {
-  const { q, status, page, limit } = c.req.valid('query');
+  const { q, status, cursor, limit } = c.req.valid('query');
   const where = and(
     q
       ? or(
@@ -95,26 +96,40 @@ r.get('/', validate('query', caseStudiesListQuery), async (c) => {
       : undefined,
     status ? eq(caseStudies.status, status) : undefined,
   );
-  const [rows, [total]] = await Promise.all([
-    db
-      .select({
-        id: caseStudies.id,
-        slug: caseStudies.slug,
-        client: caseStudies.client,
-        headline: caseStudies.headline,
-        status: caseStudies.status,
-        demo: caseStudies.demo,
-        updatedAt: caseStudies.updatedAt,
-        siteIds: mappedSiteIds('CASE_STUDY', caseStudies.id),
-      })
-      .from(caseStudies)
-      .where(where)
-      .orderBy(desc(caseStudies.updatedAt), asc(caseStudies.client))
-      .limit(limit)
-      .offset(offsetOf(page, limit)),
+  const spec = {
+    sig: 'case-studies',
+    keys: [
+      keyOf(caseStudies.updatedAt, 'desc'),
+      keyOf(caseStudies.client, 'asc'),
+      keyOf(caseStudies.id, 'asc'),
+    ],
+  };
+  const [page, [total]] = await Promise.all([
+    keysetPage(spec, { cursor, limit }, (p) =>
+      db
+        .select({
+          __key: keysOf(spec),
+          id: caseStudies.id,
+          slug: caseStudies.slug,
+          client: caseStudies.client,
+          headline: caseStudies.headline,
+          status: caseStudies.status,
+          demo: caseStudies.demo,
+          updatedAt: caseStudies.updatedAt,
+          siteIds: mappedSiteIds('CASE_STUDY', caseStudies.id),
+        })
+        .from(caseStudies)
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ total: count() }).from(caseStudies).where(where),
   ]);
-  return c.json({ success: true, data: rows, meta: pageMeta(page, limit, Number(total?.total ?? 0)) });
+  return c.json({
+    success: true,
+    data: page.data,
+    meta: { limit, total: Number(total?.total ?? 0), ...page.cursors },
+  });
 });
 
 // POST /admin/case-studies { slug, client, headline, summary } — a draft, on no website yet
