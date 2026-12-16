@@ -29,7 +29,7 @@ import {
 } from '../../validators/caseStudy.validator';
 import { loadCaseStudy, roadmapOut } from '../../services/caseStudyPage.service';
 import { toRows } from '../../services/caseStudyRows.service';
-import { deleteMappings } from '../../services/entity.service';
+import { deleteMappings, unfeature } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { Revalidation } from '../../services/revalidation.service';
 import { uniqueOr409 } from '../../services/solutionAdmin.service';
@@ -268,11 +268,16 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
 r.post('/:id/unpublish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   await current(id);
-  const [row] = await db
-    .update(caseStudies)
-    .set({ status: 'draft', updatedAt: new Date() })
-    .where(eq(caseStudies.id, id))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(caseStudies)
+      .set({ status: 'draft', updatedAt: new Date() })
+      .where(eq(caseStudies.id, id))
+      .returning();
+    // offline: it gives up its Featured and home page places on every website
+    await unfeature(tx, 'CASE_STUDY', id);
+    return updated;
+  });
   Revalidation.dispatch(await Revalidation.collect('CASE_STUDY', id), 'case_study.unpublish');
   return c.json({ success: true, data: row });
 });

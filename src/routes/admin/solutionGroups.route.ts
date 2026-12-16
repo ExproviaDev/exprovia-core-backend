@@ -9,7 +9,7 @@ import { idParam } from '../../validators/common.validator';
 import { reorderIdsSchema, siteIdsSchema } from '../../validators/service.validator';
 import { createGroupSchema, updateGroupSchema } from '../../validators/solution.validator';
 import { Revalidation } from '../../services/revalidation.service';
-import { deleteMappings } from '../../services/entity.service';
+import { deleteMappings, unfeature } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { uniqueOr409 } from '../../services/solutionAdmin.service';
 import type { AppEnv } from '../../types';
@@ -122,7 +122,16 @@ r.put('/:id/solutions/reorder', validate('param', idParam), validate('json', reo
 });
 
 async function setStatus(id: string, status: 'draft' | 'published', reason: string) {
-  const [row] = await db.update(solutionGroups).set({ status }).where(eq(solutionGroups.id, id)).returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(solutionGroups)
+      .set({ status })
+      .where(eq(solutionGroups.id, id))
+      .returning();
+    // offline: it gives up its Featured and home page places on every website
+    if (updated && status !== 'published') await unfeature(tx, 'SOLUTION_GROUP', id);
+    return updated;
+  });
   if (!row) throw notFound('Group');
   await refresh(id, reason);
   return row;

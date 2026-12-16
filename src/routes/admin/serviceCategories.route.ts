@@ -23,7 +23,7 @@ import {
 } from '../../validators/service.validator';
 import { Revalidation } from '../../services/revalidation.service';
 import { loadOverview } from '../../services/categoryOverview.service';
-import { deleteMappings } from '../../services/entity.service';
+import { deleteMappings, unfeature } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import type { AppEnv } from '../../types';
 
@@ -124,11 +124,16 @@ r.post('/', validate('json', createCategorySchema), async (c) => {
 
 r.patch('/:id', validate('param', idParam), validate('json', updateCategorySchema), async (c) => {
   const { id } = c.req.valid('param');
-  const [row] = await db
-    .update(serviceCategories)
-    .set(c.req.valid('json'))
-    .where(eq(serviceCategories.id, id))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(serviceCategories)
+      .set(c.req.valid('json'))
+      .where(eq(serviceCategories.id, id))
+      .returning();
+    // offline: it gives up its Featured and home page places on every website
+    if (updated && updated.status !== 'published') await unfeature(tx, 'SERVICE_CATEGORY', id);
+    return updated;
+  });
   if (!row) throw notFound('Category');
   Revalidation.dispatch(await Revalidation.collectCategory(id), 'category.update');
   return c.json({ success: true, data: row });

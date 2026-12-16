@@ -45,7 +45,7 @@ import {
   updateServiceSchema,
   siteIdsSchema,
 } from '../../validators/service.validator';
-import { deleteMappings } from '../../services/entity.service';
+import { deleteMappings, unfeature } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { Revalidation } from '../../services/revalidation.service';
 import {
@@ -345,15 +345,20 @@ r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema),
 
 async function setStatus(id: string, status: 'draft' | 'published', reason: string) {
   const before = await Revalidation.collect('SERVICE', id);
-  const [row] = await db
-    .update(services)
-    .set(
-      status === 'published'
-        ? { status, publishedAt: sql`coalesce(${services.publishedAt}, now())` }
-        : { status },
-    )
-    .where(eq(services.id, id))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(services)
+      .set(
+        status === 'published'
+          ? { status, publishedAt: sql`coalesce(${services.publishedAt}, now())` }
+          : { status },
+      )
+      .where(eq(services.id, id))
+      .returning();
+    // offline: it gives up its Featured and home page places on every website
+    if (updated && status !== 'published') await unfeature(tx, 'SERVICE', id);
+    return updated;
+  });
   if (!row) throw notFound('Service');
   Revalidation.dispatch(before, reason);
   return row;

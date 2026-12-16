@@ -30,7 +30,7 @@ import {
   reorderSchema,
   updateMappingSchema,
 } from '../../validators/mapping.validator';
-import { entityExists } from '../../services/entity.service';
+import { entityExists, entityStatus, entityTable, mappingIsLive } from '../../services/entity.service';
 import {
   ALL_TAGS,
   Revalidation,
@@ -97,9 +97,34 @@ const LIMITS: Record<
 };
 const LIMIT_CODE = { isFeatured: 'FEATURED_LIMIT', isOnHome: 'HOME_LIMIT' } as const;
 
+/** What one item of each type is called in a message */
+const NOUN: Record<EntityType, string> = {
+  SERVICE: 'services',
+  SERVICE_CATEGORY: 'service categories',
+  CASE_STUDY: 'case studies',
+  SOLUTION_GROUP: 'solution categories',
+  SOLUTION: 'solutions',
+  INSIGHT: 'articles',
+  WORK: 'work items',
+  REVIEW: 'reviews',
+};
+/** What each switch is called on each list (Mappings shows the same words) */
+const switchName = (type: EntityType, flag: 'isFeatured' | 'isOnHome') =>
+  flag === 'isOnHome'
+    ? 'on the home page'
+    : type === 'INSIGHT'
+      ? "the Editor's pick"
+      : type === 'SOLUTION'
+        ? 'Most requested'
+        : type === 'SOLUTION_GROUP' || type === 'REVIEW'
+          ? 'on the home page'
+          : 'featured';
+
 /**
- * Before switching one on: room left on this website? One more past the limit → 400 FEATURED_LIMIT
- * (Featured / Editor's pick) or HOME_LIMIT (insights on the home page); this entity itself does not count.
+ * Before switching one on: is it live, and is there room left on this website? Not live (a draft or
+ * archived) → 400 on the switch's path: a draft would hold the place and show nowhere. One more past the
+ * limit → 400 FEATURED_LIMIT (Featured / Editor's pick) or HOME_LIMIT (insights on the home page); this
+ * entity itself does not count, and neither does an item that is not live.
  * Only insights have the home page switch: on any other type it is 400.
  */
 async function assertRoom(
@@ -112,34 +137,27 @@ async function assertRoom(
     throw badRequest('Only insights can be put on the home page here', [
       { path: 'isOnHome', message: 'Only for insights' },
     ]);
-  // An article's switches (Editor's pick, home page) are for live articles only: a draft would hold
-  // the place and show nowhere
-  const liveOnly = type === 'INSIGHT';
-  const where = flag === 'isOnHome' ? 'on the home page' : "the Editor's pick";
-  if (liveOnly) {
-    const [article] = await db
-      .select({ status: insights.status })
-      .from(insights)
-      .where(eq(insights.id, entityId));
-    if (article && article.status !== 'published')
-      throw badRequest(`Put the article live first: only live articles can be ${where}`, [
-        { path: flag, message: `Only live articles can be ${where}` },
-      ]);
+  const status = await entityStatus(type, entityId);
+  if (status && status !== 'published') {
+    const where = switchName(type, flag);
+    const noun = NOUN[type];
+    throw badRequest(`Put it live first: only live ${noun} can be ${where}`, [
+      { path: flag, message: `Only live ${noun} can be ${where}` },
+    ]);
   }
   const limit = LIMITS[flag][type];
   if (!limit) return;
   const [row] = await db
     .select({ n: count() })
     .from(m)
-    // the places held by live articles only (an older draft row never blocks one)
-    .leftJoin(insights, liveOnly ? eq(insights.id, m.entityId) : sql`false`)
     .where(
       and(
         eq(m.siteId, siteId),
         eq(m.entityType, type),
         eq(m[flag], true),
         sql`${m.entityId} <> ${entityId}`,
-        liveOnly ? eq(insights.status, 'published') : undefined,
+        // the places held by live items only (an older draft row never blocks one)
+        mappingIsLive(type),
       ),
     );
   if (Number(row?.n ?? 0) >= limit.max) throw new AppError(400, LIMIT_CODE[flag], limit.message);
@@ -158,24 +176,9 @@ async function assertRooms(
 
 /** Which of these ids exist as content of this type */
 async function existingIds(type: EntityType, ids: string[]) {
-  const table =
-    type === 'SERVICE'
-      ? services
-      : type === 'SERVICE_CATEGORY'
-        ? serviceCategories
-        : type === 'SOLUTION_GROUP'
-          ? solutionGroups
-          : type === 'SOLUTION'
-            ? solutions
-            : type === 'INSIGHT'
-              ? insights
-              : type === 'WORK'
-                ? workItems
-                : type === 'REVIEW'
-                  ? reviews
-                  : caseStudies;
-  const rows = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids));
-  return new Set(rows.map((row) => row.id));
+  const t = entityTable(type);
+  const rows = await db.select({ id: t.id }).from(t.table).where(inArray(t.id, ids));
+  return new Set(rows.map((row) => row.id as string));
 }
 
 // GET /admin/mappings?siteId=…&entityType=SERVICE&page=1&limit=100  (limit up to 500 for the reorder screen)
@@ -203,6 +206,10 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
         workTitle: workItems.client,
         workSlug: workItems.slug,
         reviewName: reviews.name,
+        // draft / published / archived: only live items can be switched on
+        status: sql<
+          string | null
+        >`coalesce(${services.status}, ${caseStudies.status}, ${serviceCategories.status}, ${solutionGroups.status}, ${solutions.status}, ${insights.status}, ${workItems.status}, ${reviews.status})::text`,
       })
       .from(m)
       .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
@@ -239,10 +246,12 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       workTitle,
       workSlug,
       reviewName,
+      status,
       ...row
     }) => ({
       ...row,
       entity: {
+        status,
         title:
           serviceTitle ??
           caseStudyTitle ??

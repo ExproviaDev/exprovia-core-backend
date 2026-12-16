@@ -38,7 +38,7 @@ import {
   statsSchema,
   updateSolutionSchema,
 } from '../../validators/solution.validator';
-import { deleteMappings } from '../../services/entity.service';
+import { deleteMappings, unfeature } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { Revalidation } from '../../services/revalidation.service';
 import { uniqueOr409 } from '../../services/solutionAdmin.service';
@@ -298,7 +298,16 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
 
 r.post('/:id/unpublish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
-  const [row] = await db.update(solutions).set({ status: 'draft' }).where(eq(solutions.id, id)).returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(solutions)
+      .set({ status: 'draft' })
+      .where(eq(solutions.id, id))
+      .returning();
+    // offline: it gives up its Featured and home page places on every website
+    if (updated) await unfeature(tx, 'SOLUTION', id);
+    return updated;
+  });
   if (!row) throw notFound('Solution');
   Revalidation.dispatch(await Revalidation.collectSolution(id), 'solution.unpublish');
   return c.json({ success: true, data: row });
