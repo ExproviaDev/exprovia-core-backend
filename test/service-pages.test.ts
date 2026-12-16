@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../src/config/db';
-import { serviceCategories, services, sites } from '../src/db/schema';
+import { contentSiteMappings, serviceCategories, services, sites } from '../src/db/schema';
 import { aiChatbots as page } from './fixtures/aiChatbots.page';
 import { KEY_MAIN, KEY_P1, adminReq, categoryId, loginAs, publicGet } from './helpers';
 
@@ -568,10 +568,34 @@ describe('public service categories', () => {
     const web = await categoryId('ai-web-product');
     await body('/service-categories', KEY_P1); // cached
     await body('/service-categories/menu', KEY_P1); // cached too
+    // its website rows as the seed has them: a draft gives up Featured on every website
+    const rows = await db
+      .select({ id: contentSiteMappings.id, isFeatured: contentSiteMappings.isFeatured })
+      .from(contentSiteMappings)
+      .where(
+        and(eq(contentSiteMappings.entityType, 'SERVICE_CATEGORY'), eq(contentSiteMappings.entityId, web)),
+      );
+    expect(rows.some((r) => r.isFeatured)).toBe(true);
     await adminReq(writer, 'PATCH', `/service-categories/${web}`, { status: 'draft' });
     expect((await body('/service-categories', KEY_P1)).data).toEqual([]);
     expect((await body('/service-categories/menu', KEY_P1)).data).toEqual([]);
+    const off = await db
+      .select({ isFeatured: contentSiteMappings.isFeatured })
+      .from(contentSiteMappings)
+      .where(
+        inArray(
+          contentSiteMappings.id,
+          rows.map((r) => r.id),
+        ),
+      );
+    expect(off.every((r) => !r.isFeatured)).toBe(true);
     await adminReq(writer, 'PATCH', `/service-categories/${web}`, { status: 'published' });
+    // live again, but not featured by itself: the seed's flags back for the tests after this one
+    for (const r of rows)
+      await db
+        .update(contentSiteMappings)
+        .set({ isFeatured: r.isFeatured })
+        .where(eq(contentSiteMappings.id, r.id));
 
     const [svc] = await db
       .select({ id: services.id })

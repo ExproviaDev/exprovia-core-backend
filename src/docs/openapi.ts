@@ -1234,6 +1234,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/mappings`,
     tag: 'Admin: mappings',
     summary: 'What one website shows (services, case studies, work, …), in order',
+    description:
+      'entity: { title, slug, status } of each item; status is draft, published or archived (null when the item was deleted).',
     query: mappingListQuery,
     ...writer,
   },
@@ -1243,7 +1245,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: mappings',
     summary: 'Show one item on a website',
     description:
-      "Limits per website: reviews featured (home page) at most 6; insights featured (Editor's pick) at most 1; insights isOnHome (home page) at most 6. One more → 400 FEATURED_LIMIT or HOME_LIMIT. isOnHome is only for insights (400 on other types).",
+      "Only live content can be switched on: isFeatured or isOnHome on a draft or archived item → 400 (details path isFeatured / isOnHome); taking an item offline switches both off on every website. Limits per website, counting live items only: service categories and reviews featured (home page) at most 6; insights featured (Editor's pick) at most 1; insights isOnHome (home page) at most 6. One more → 400 FEATURED_LIMIT or HOME_LIMIT. isOnHome is only for insights (400 on other types).",
     body: attachSchema,
     ok: 201,
     ...writer,
@@ -1270,7 +1272,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: mappings',
     summary: 'Change one item on a website (e.g. featured)',
     description:
-      "Limits per website: reviews featured (home page) at most 6; insights featured (Editor's pick) at most 1; insights isOnHome (home page) at most 6. One more → 400 FEATURED_LIMIT or HOME_LIMIT. isOnHome is only for insights (400 on other types).",
+      "Only live content can be switched on: isFeatured or isOnHome on a draft or archived item → 400 (details path isFeatured / isOnHome); taking an item offline switches both off on every website. Limits per website, counting live items only: service categories and reviews featured (home page) at most 6; insights featured (Editor's pick) at most 1; insights isOnHome (home page) at most 6. One more → 400 FEATURED_LIMIT or HOME_LIMIT. isOnHome is only for insights (400 on other types).",
     body: updateMappingSchema,
     ...writer,
   },

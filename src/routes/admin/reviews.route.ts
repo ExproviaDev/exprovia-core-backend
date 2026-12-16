@@ -6,7 +6,7 @@ import { notFound } from '../../lib/errors';
 import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
-import { deleteMappings } from '../../services/entity.service';
+import { deleteMappings, unfeature } from '../../services/entity.service';
 import { Revalidation } from '../../services/revalidation.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { idParam } from '../../validators/common.validator';
@@ -124,11 +124,16 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
 r.post('/:id/unpublish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   await current(id);
-  const [row] = await db
-    .update(reviews)
-    .set({ status: 'draft', updatedAt: new Date() })
-    .where(eq(reviews.id, id))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(reviews)
+      .set({ status: 'draft', updatedAt: new Date() })
+      .where(eq(reviews.id, id))
+      .returning();
+    // offline: it gives up its Featured and home page places on every website
+    await unfeature(tx, 'REVIEW', id);
+    return updated;
+  });
   Revalidation.dispatch(await Revalidation.collect('REVIEW', id), 'review.unpublish');
   return c.json({ success: true, data: row });
 });

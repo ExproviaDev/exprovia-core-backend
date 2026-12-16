@@ -27,7 +27,7 @@ import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { createWorkSchema, updateWorkSchema, workListQuery } from '../../validators/work.validator';
 import type { workInputSchema } from '../../validators/work.validator';
-import { deleteMappings } from '../../services/entity.service';
+import { deleteMappings, unfeature } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { Revalidation } from '../../services/revalidation.service';
 import type { AppEnv } from '../../types';
@@ -507,22 +507,32 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
 });
 r.post('/:id/unpublish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
-  const [row] = await db
-    .update(workItems)
-    .set({ status: 'draft', updatedAt: new Date() })
-    .where(eq(workItems.id, id))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(workItems)
+      .set({ status: 'draft', updatedAt: new Date() })
+      .where(eq(workItems.id, id))
+      .returning();
+    // offline: it gives up its Featured and home page places on every website
+    if (updated) await unfeature(tx, 'WORK', id);
+    return updated;
+  });
   if (!row) throw notFound('Work item');
   Revalidation.dispatch(await Revalidation.collect('WORK', id), 'work.unpublish');
   return c.json({ success: true, data: row });
 });
 r.post('/:id/archive', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
-  const [row] = await db
-    .update(workItems)
-    .set({ status: 'archived', updatedAt: new Date() })
-    .where(eq(workItems.id, id))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(workItems)
+      .set({ status: 'archived', updatedAt: new Date() })
+      .where(eq(workItems.id, id))
+      .returning();
+    // offline: it gives up its Featured and home page places on every website
+    if (updated) await unfeature(tx, 'WORK', id);
+    return updated;
+  });
   if (!row) throw notFound('Work item');
   Revalidation.dispatch(await Revalidation.collect('WORK', id), 'work.archive');
   return c.json({ success: true, data: row });

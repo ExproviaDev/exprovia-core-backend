@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { and, asc, count, desc, eq, ilike, inArray } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
-  contentSiteMappings,
   insightBlocks,
   insightCategories,
   insightFaqs,
@@ -26,7 +25,7 @@ import {
   patchInsightSchema,
   type InsightBlockInput,
 } from '../../validators/insight.validator';
-import { deleteMappings } from '../../services/entity.service';
+import { deleteMappings, unfeature } from '../../services/entity.service';
 import { mappedSiteIds, setSites } from '../../services/siteAccess.service';
 import { Revalidation } from '../../services/revalidation.service';
 import { uniqueOr409 } from '../../services/solutionAdmin.service';
@@ -326,10 +325,7 @@ r.post('/:id/unpublish', validate('param', idParam), async (c) => {
       .set({ status: 'draft', updatedAt: new Date() })
       .where(eq(insights.id, id))
       .returning();
-    await tx
-      .update(contentSiteMappings)
-      .set({ isOnHome: false, isFeatured: false })
-      .where(and(eq(contentSiteMappings.entityType, 'INSIGHT'), eq(contentSiteMappings.entityId, id)));
+    await unfeature(tx, 'INSIGHT', id);
     return updated;
   });
   Revalidation.dispatch(await Revalidation.collectInsight(id), 'insight.unpublish');
