@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, count, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
   caseStudies,
@@ -20,13 +20,14 @@ import {
 } from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { offsetOf, pageMeta } from '../../lib/pagination';
+import { keyOf, keysetPage, keysOf, type KeysetSpec } from '../../lib/keyset';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import {
   attachSchema,
   bulkAttachSchema,
   mappingListQuery,
+  moveSchema,
   reorderSchema,
   updateMappingSchema,
 } from '../../validators/mapping.validator';
@@ -181,55 +182,81 @@ async function existingIds(type: EntityType, ids: string[]) {
   return new Set(rows.map((row) => row.id as string));
 }
 
-// GET /admin/mappings?siteId=…&entityType=SERVICE&page=1&limit=100  (limit up to 500 for the reorder screen)
-// ORDER BY (entity_type, display_order) comes straight from the idx_site_type_order index
+// The website's order: by type, then display_order, then id (two rows may share an order number).
+// ORDER BY (entity_type, display_order) comes straight from the idx_site_type_order index.
+const mappingSpec: KeysetSpec = {
+  sig: 'mappings',
+  keys: [keyOf(m.entityType, 'asc'), keyOf(m.displayOrder, 'asc'), keyOf(m.id, 'asc')],
+};
+
+/** How many live items hold each switch on this website (the limits count the same way) */
+async function switchCounts(siteId: string, type: EntityType) {
+  const [row] = await db
+    .select({
+      featured: sql<number>`count(*) filter (where ${m.isFeatured})::int`,
+      onHome: sql<number>`count(*) filter (where ${m.isOnHome})::int`,
+    })
+    .from(m)
+    .where(and(eq(m.siteId, siteId), eq(m.entityType, type), mappingIsLive(type)));
+  return { featured: row?.featured ?? 0, onHome: row?.onHome ?? 0 };
+}
+
+// GET /admin/mappings?siteId=…&entityType=SERVICE&cursor=&limit=20&entityIds=
+// meta.counts (with entityType): how many live items are Featured / On the home page, for "2 of 6 now"
 r.get('/', validate('query', mappingListQuery), async (c) => {
-  const { siteId, entityType, page, limit } = c.req.valid('query');
-  const where = and(eq(m.siteId, siteId), entityType ? eq(m.entityType, entityType) : undefined);
-  const [rows, totalRes] = await Promise.all([
-    db
-      .select({
-        ...getTableColumns(m),
-        serviceTitle: services.title,
-        serviceSlug: services.slug,
-        caseStudyTitle: caseStudies.headline,
-        caseStudySlug: caseStudies.slug,
-        categoryName: serviceCategories.name,
-        categorySlug: serviceCategories.slug,
-        groupLabel: solutionGroups.label,
-        groupSlug: solutionGroups.slug,
-        solutionName: solutions.name,
-        solutionSlug: solutions.slug,
-        insightTitle: insights.title,
-        insightSlug: insights.slug,
-        // a Work item is named by its client (the "name" in the create form)
-        workTitle: workItems.client,
-        workSlug: workItems.slug,
-        reviewName: reviews.name,
-        // draft / published / archived: only live items can be switched on
-        status: sql<
-          string | null
-        >`coalesce(${services.status}, ${caseStudies.status}, ${serviceCategories.status}, ${solutionGroups.status}, ${solutions.status}, ${insights.status}, ${workItems.status}, ${reviews.status})::text`,
-      })
-      .from(m)
-      .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
-      .leftJoin(caseStudies, and(eq(m.entityType, 'CASE_STUDY'), eq(caseStudies.id, m.entityId)))
-      .leftJoin(
-        serviceCategories,
-        and(eq(m.entityType, 'SERVICE_CATEGORY'), eq(serviceCategories.id, m.entityId)),
-      )
-      .leftJoin(solutionGroups, and(eq(m.entityType, 'SOLUTION_GROUP'), eq(solutionGroups.id, m.entityId)))
-      .leftJoin(solutions, and(eq(m.entityType, 'SOLUTION'), eq(solutions.id, m.entityId)))
-      .leftJoin(insights, and(eq(m.entityType, 'INSIGHT'), eq(insights.id, m.entityId)))
-      .leftJoin(workItems, and(eq(m.entityType, 'WORK'), eq(workItems.id, m.entityId)))
-      .leftJoin(reviews, and(eq(m.entityType, 'REVIEW'), eq(reviews.id, m.entityId)))
-      .where(where)
-      .orderBy(asc(m.entityType), asc(m.displayOrder), asc(m.id))
-      .limit(limit)
-      .offset(offsetOf(page, limit)),
+  const { siteId, entityType, entityIds, cursor, limit } = c.req.valid('query');
+  const where = and(
+    eq(m.siteId, siteId),
+    entityType ? eq(m.entityType, entityType) : undefined,
+    entityIds ? (entityIds.length ? inArray(m.entityId, entityIds) : sql`false`) : undefined,
+  );
+  const [page, totalRes, counts] = await Promise.all([
+    keysetPage(mappingSpec, { cursor, limit }, (p) =>
+      db
+        .select({
+          __key: keysOf(mappingSpec),
+          ...getTableColumns(m),
+          serviceTitle: services.title,
+          serviceSlug: services.slug,
+          caseStudyTitle: caseStudies.headline,
+          caseStudySlug: caseStudies.slug,
+          categoryName: serviceCategories.name,
+          categorySlug: serviceCategories.slug,
+          groupLabel: solutionGroups.label,
+          groupSlug: solutionGroups.slug,
+          solutionName: solutions.name,
+          solutionSlug: solutions.slug,
+          insightTitle: insights.title,
+          insightSlug: insights.slug,
+          // a Work item is named by its client (the "name" in the create form)
+          workTitle: workItems.client,
+          workSlug: workItems.slug,
+          reviewName: reviews.name,
+          // draft / published / archived: only live items can be switched on
+          status: sql<
+            string | null
+          >`coalesce(${services.status}, ${caseStudies.status}, ${serviceCategories.status}, ${solutionGroups.status}, ${solutions.status}, ${insights.status}, ${workItems.status}, ${reviews.status})::text`,
+        })
+        .from(m)
+        .leftJoin(services, and(eq(m.entityType, 'SERVICE'), eq(services.id, m.entityId)))
+        .leftJoin(caseStudies, and(eq(m.entityType, 'CASE_STUDY'), eq(caseStudies.id, m.entityId)))
+        .leftJoin(
+          serviceCategories,
+          and(eq(m.entityType, 'SERVICE_CATEGORY'), eq(serviceCategories.id, m.entityId)),
+        )
+        .leftJoin(solutionGroups, and(eq(m.entityType, 'SOLUTION_GROUP'), eq(solutionGroups.id, m.entityId)))
+        .leftJoin(solutions, and(eq(m.entityType, 'SOLUTION'), eq(solutions.id, m.entityId)))
+        .leftJoin(insights, and(eq(m.entityType, 'INSIGHT'), eq(insights.id, m.entityId)))
+        .leftJoin(workItems, and(eq(m.entityType, 'WORK'), eq(workItems.id, m.entityId)))
+        .leftJoin(reviews, and(eq(m.entityType, 'REVIEW'), eq(reviews.id, m.entityId)))
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ total: count() }).from(m).where(where),
+    entityType ? switchCounts(siteId, entityType) : undefined,
   ]);
-  const data = rows.map(
+  const data = page.data.map(
     ({
       serviceTitle,
       serviceSlug,
@@ -273,7 +300,11 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
       },
     }),
   );
-  return c.json({ success: true, data, meta: pageMeta(page, limit, totalRes[0]?.total ?? 0) });
+  return c.json({
+    success: true,
+    data,
+    meta: { limit, total: totalRes[0]?.total ?? 0, ...page.cursors, ...(counts ? { counts } : {}) },
+  });
 });
 
 // POST /admin/mappings — attach one (already attached → update its order / featured)
@@ -378,6 +409,54 @@ r.put('/reorder', validate('json', reorderSchema), async (c) => {
 
   Revalidation.dispatch({ siteIds: [siteId], tags: LIST_TAGS[entityType] }, 'mapping.reorder');
   return c.json({ success: true, data: { reordered: entityIds.length } });
+});
+
+// POST /admin/mappings/:id/move { direction: 'up' | 'down' } — swap with the item just before or after it
+// in this website's order, on whatever page it is. At the top (up) or the bottom (down): nothing changes.
+r.post('/:id/move', validate('param', idParam), validate('json', moveSchema), async (c) => {
+  const { id } = c.req.valid('param');
+  const { direction } = c.req.valid('json');
+  const moved = await db.transaction(async (tx) => {
+    const [cur] = await tx.select().from(m).where(eq(m.id, id)).for('update');
+    if (!cur) throw notFound('Mapping');
+    const scope = and(eq(m.siteId, cur.siteId), eq(m.entityType, cur.entityType));
+    const up = direction === 'up';
+    const [next] = await tx
+      .select()
+      .from(m)
+      .where(
+        and(
+          scope,
+          up
+            ? sql`(${m.displayOrder}, ${m.id}) < (${cur.displayOrder}, ${cur.id}::uuid)`
+            : sql`(${m.displayOrder}, ${m.id}) > (${cur.displayOrder}, ${cur.id}::uuid)`,
+        ),
+      )
+      .orderBy(...(up ? [desc(m.displayOrder), desc(m.id)] : [asc(m.displayOrder), asc(m.id)]))
+      .limit(1);
+    if (!next) return null;
+    let [a, b] = [cur.displayOrder, next.displayOrder];
+    if (a === b) {
+      // two items share a number (added one by one with no order): number the list 1, 2, 3 … first
+      await tx.execute(sql`
+        UPDATE ${m} SET display_order = v.ord
+        FROM (SELECT id, row_number() OVER (ORDER BY display_order, id)::int AS ord FROM ${m}
+              WHERE ${m.siteId} = ${cur.siteId} AND ${m.entityType} = ${cur.entityType}) AS v
+        WHERE ${m.id} = v.id`);
+      const fresh = await tx
+        .select({ id: m.id, displayOrder: m.displayOrder })
+        .from(m)
+        .where(inArray(m.id, [cur.id, next.id]));
+      a = fresh.find((x) => x.id === cur.id)!.displayOrder;
+      b = fresh.find((x) => x.id === next.id)!.displayOrder;
+    }
+    await tx.update(m).set({ displayOrder: b }).where(eq(m.id, cur.id));
+    await tx.update(m).set({ displayOrder: a }).where(eq(m.id, next.id));
+    return cur;
+  });
+  if (moved)
+    Revalidation.dispatch({ siteIds: [moved.siteId], tags: LIST_TAGS[moved.entityType] }, 'mapping.move');
+  return c.json({ success: true, data: { moved: !!moved } });
 });
 
 // PATCH /admin/mappings/:id — displayOrder / isFeatured / isOnHome (insights)

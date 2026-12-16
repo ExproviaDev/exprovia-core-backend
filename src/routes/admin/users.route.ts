@@ -4,7 +4,8 @@ import { db } from '../../config/db';
 import { adminSessions, users } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { likePattern, offsetOf, pageMeta, sortable } from '../../lib/pagination';
+import { likePattern, sortable } from '../../lib/pagination';
+import { keysetPage, keysOf } from '../../lib/keyset';
 import { requireRole } from '../../middlewares/rbac';
 import { idParam } from '../../validators/common.validator';
 import { createUserSchema, listQuery, updateUserSchema } from '../../validators/admin.validator';
@@ -32,19 +33,25 @@ const r = new Hono<AppEnv>();
 r.use('*', requireRole('SUPER_ADMIN'));
 
 r.get('/', validate('query', userListQuery), async (c) => {
-  const { page, limit, q, sortBy, sortOrder } = c.req.valid('query');
+  const { cursor, limit, q, sortBy, sortOrder } = c.req.valid('query');
   const where = q ? or(ilike(users.email, likePattern(q)), ilike(users.name, likePattern(q))) : undefined;
-  const [rows, totalRes] = await Promise.all([
-    db
-      .select(publicCols)
-      .from(users)
-      .where(where)
-      .orderBy(...sort.orderBy(sortBy, sortOrder, users.id))
-      .limit(limit)
-      .offset(offsetOf(page, limit)),
+  const spec = sort.spec('users', sortBy, sortOrder, users.id);
+  const [page, totalRes] = await Promise.all([
+    keysetPage(spec, { cursor, limit }, (p) =>
+      db
+        .select({ ...publicCols, __key: keysOf(spec) })
+        .from(users)
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ total: count() }).from(users).where(where),
   ]);
-  return c.json({ success: true, data: rows, meta: pageMeta(page, limit, totalRes[0]?.total ?? 0) });
+  return c.json({
+    success: true,
+    data: page.data,
+    meta: { limit, total: totalRes[0]?.total ?? 0, ...page.cursors },
+  });
 });
 
 r.post('/', validate('json', createUserSchema), async (c) => {

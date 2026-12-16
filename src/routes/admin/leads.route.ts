@@ -5,7 +5,7 @@ import { db } from '../../config/db';
 import { contentSiteMappings, leadFormSettings, leads, serviceCategories, sites } from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
-import { offsetOf, pageMeta } from '../../lib/pagination';
+import { keysetPage, keysOf } from '../../lib/keyset';
 import { toCsv } from '../../lib/csv';
 import { EXPORT_HEADER, toXlsx } from '../../lib/xlsx';
 import { requireRole } from '../../middlewares/rbac';
@@ -125,22 +125,28 @@ const listCols = {
   createdAt: leads.createdAt,
 };
 
-// GET /admin/leads?siteId=&status=NEW&syncStatus=&from=2026-12-01&to=&q=jane&sortBy=createdAt&sortOrder=desc&page=1
+// GET /admin/leads?siteId=&status=NEW&syncStatus=&from=2026-12-01&to=&q=jane&sortBy=createdAt&sortOrder=desc&cursor=
 r.get('/', validate('query', leadListQuery), async (c) => {
   const q = c.req.valid('query');
   const where = filters(q);
-  const [rows, totalRes] = await Promise.all([
-    db
-      .select(listCols)
-      .from(leads)
-      .innerJoin(sites, eq(sites.id, leads.sourceSiteId))
-      .where(where)
-      .orderBy(...leadSort.orderBy(q.sortBy, q.sortOrder, leads.id))
-      .limit(q.limit)
-      .offset(offsetOf(q.page, q.limit)),
+  const spec = leadSort.spec('leads', q.sortBy, q.sortOrder, leads.id);
+  const [page, totalRes] = await Promise.all([
+    keysetPage(spec, q, (p) =>
+      db
+        .select({ ...listCols, __key: keysOf(spec) })
+        .from(leads)
+        .innerJoin(sites, eq(sites.id, leads.sourceSiteId))
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db.select({ total: count() }).from(leads).where(where),
   ]);
-  return c.json({ success: true, data: rows, meta: pageMeta(q.page, q.limit, totalRes[0]?.total ?? 0) });
+  return c.json({
+    success: true,
+    data: page.data,
+    meta: { limit: q.limit, total: totalRes[0]?.total ?? 0, ...page.cursors },
+  });
 });
 
 // GET /admin/leads/sites — the site filter on the leads page.

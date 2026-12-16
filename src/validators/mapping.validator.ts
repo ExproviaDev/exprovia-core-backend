@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ENTITY_TYPES } from '../db/schema';
+import { paginationQuery } from '../lib/pagination';
 
 const entityType = z.enum(ENTITY_TYPES);
 const uuid = z.string().uuid();
@@ -10,13 +11,21 @@ const uniqueIds = z
   .max(1000)
   .refine((ids) => new Set(ids).size === ids.length, 'entityIds must not repeat');
 
-// The reorder screen needs many rows at once, so the limit here goes up to 500 (other lists: 100)
-export const mappingListQuery = z.object({
+// A page at a time like every admin list (20 unless ?limit=, at most 100), in the website's order.
+// ?entityIds=a,b,c: only these (the Add picker asks which of its options are already on the website).
+export const mappingListQuery = paginationQuery.extend({
   siteId: uuid,
   entityType: entityType.optional(),
-  page: z.coerce.number().int().min(1).max(10_000).default(1),
-  limit: z.coerce.number().int().min(1).max(500).default(100),
+  entityIds: z
+    .string()
+    .max(4000)
+    .transform((v) => v.split(',').filter(Boolean))
+    .pipe(z.array(uuid).max(100))
+    .optional(),
 });
+
+/** ↑ / ↓: swap with the item just before or after it in this website's order */
+export const moveSchema = z.object({ direction: z.enum(['up', 'down']) });
 
 export const attachSchema = z.object({
   siteId: uuid,

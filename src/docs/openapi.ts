@@ -54,6 +54,7 @@ import {
   attachSchema,
   bulkAttachSchema,
   mappingListQuery,
+  moveSchema,
   reorderSchema,
   updateMappingSchema,
 } from '../validators/mapping.validator';
@@ -145,7 +146,8 @@ const leadsMgr = { auth: 'admin', role: 'LEAD_MANAGER' } as const;
 const superAdmin = { auth: 'admin', role: 'SUPER_ADMIN' } as const;
 const site = { auth: 'site' } as const;
 
-const LIST = 'A page of rows: `{ success, data: [...], meta: { page, limit, total, totalPages } }`.';
+const LIST =
+  'A page of rows, 20 unless ?limit= (at most 100): `{ success, data: [...], meta: { limit, total, nextCursor, prevCursor } }`. For the next or previous page send meta.nextCursor or meta.prevCursor back as ?cursor= with the same filters and sort (null: there is none). A cursor of another list or sort is 400 on cursor.';
 const SITE_CONTENT =
   'Only published items that this website shows (Mappings in the dashboard), in the dashboard order. Cached for 5 minutes and cleared as soon as something changes in the dashboard.';
 
@@ -1235,7 +1237,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: mappings',
     summary: 'What one website shows (services, case studies, work, …), in order',
     description:
-      'entity: { title, slug, status } of each item; status is draft, published or archived (null when the item was deleted).',
+      'A page at a time in the website order (20 unless ?limit=, at most 100): send meta.nextCursor or meta.prevCursor back as ?cursor=. entity: { title, slug, status } of each item; status is draft, published or archived (null when the item was deleted). With entityType, meta.counts { featured, onHome } counts the live items switched on. ?entityIds=a,b: only these (at most 100).',
     query: mappingListQuery,
     ...writer,
   },
@@ -1264,6 +1266,16 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: mappings',
     summary: 'New order of a website’s items',
     body: reorderSchema,
+    ...writer,
+  },
+  {
+    method: 'post',
+    path: `${A}/mappings/:id/move`,
+    tag: 'Admin: mappings',
+    summary: 'Move one item up or down in the website order (also across a page break)',
+    description:
+      'Swaps it with the item just before (up) or after (down) it. At the top or the bottom nothing changes: data.moved is false.',
+    body: moveSchema,
     ...writer,
   },
   {

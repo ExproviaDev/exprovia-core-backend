@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
-import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, count, eq, ilike, or } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { reviews, workItems } from '../../db/schema';
 import { notFound } from '../../lib/errors';
-import { likePattern, offsetOf, pageMeta } from '../../lib/pagination';
+import { likePattern } from '../../lib/pagination';
+import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
 import { deleteMappings, unfeature } from '../../services/entity.service';
@@ -28,7 +29,7 @@ async function current(id: string) {
 
 // GET /admin/reviews?q=&status=&page=&limit= — last changed first; each row has its siteIds
 r.get('/', validate('query', reviewListQuery), async (c) => {
-  const { q, status, page, limit } = c.req.valid('query');
+  const { q, status, cursor, limit } = c.req.valid('query');
   const where = and(
     q
       ? or(
@@ -39,34 +40,44 @@ r.get('/', validate('query', reviewListQuery), async (c) => {
       : undefined,
     status ? eq(reviews.status, status) : undefined,
   );
-  const [rows, [total]] = await Promise.all([
-    db
-      .select({
-        id: reviews.id,
-        name: reviews.name,
-        workId: reviews.workId,
-        project: workItems.headline, // the Work item's headline, for the list
-        quote: reviews.quote,
-        rating: reviews.rating,
-        avatarUrl: reviews.avatarUrl,
-        color: reviews.color,
-        status: reviews.status,
-        updatedAt: reviews.updatedAt,
-        ...withSites,
-      })
-      .from(reviews)
-      .leftJoin(workItems, eq(workItems.id, reviews.workId))
-      .where(where)
-      .orderBy(desc(reviews.updatedAt), asc(reviews.name))
-      .limit(limit)
-      .offset(offsetOf(page, limit)),
+  const spec = {
+    sig: 'reviews',
+    keys: [keyOf(reviews.updatedAt, 'desc'), keyOf(reviews.name, 'asc'), keyOf(reviews.id, 'asc')],
+  };
+  const [page, [total]] = await Promise.all([
+    keysetPage(spec, { cursor, limit }, (p) =>
+      db
+        .select({
+          __key: keysOf(spec),
+          id: reviews.id,
+          name: reviews.name,
+          workId: reviews.workId,
+          project: workItems.headline, // the Work item's headline, for the list
+          quote: reviews.quote,
+          rating: reviews.rating,
+          avatarUrl: reviews.avatarUrl,
+          color: reviews.color,
+          status: reviews.status,
+          updatedAt: reviews.updatedAt,
+          ...withSites,
+        })
+        .from(reviews)
+        .leftJoin(workItems, eq(workItems.id, reviews.workId))
+        .where(and(where, p.where))
+        .orderBy(...p.orderBy)
+        .limit(p.limit),
+    ),
     db
       .select({ total: count() })
       .from(reviews)
       .leftJoin(workItems, eq(workItems.id, reviews.workId))
       .where(where),
   ]);
-  return c.json({ success: true, data: rows, meta: pageMeta(page, limit, Number(total?.total ?? 0)) });
+  return c.json({
+    success: true,
+    data: page.data,
+    meta: { limit, total: Number(total?.total ?? 0), ...page.cursors },
+  });
 });
 
 // POST /admin/reviews — a draft, on no website yet

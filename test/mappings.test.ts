@@ -207,7 +207,7 @@ describe('mappings', () => {
   });
 
   it('lists in display order with each entity title and slug', async () => {
-    const res = await adminReq(writer, 'GET', `/mappings?siteId=${siteId}&entityType=SERVICE&limit=500`);
+    const res = await adminReq(writer, 'GET', `/mappings?siteId=${siteId}&entityType=SERVICE&limit=100`);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.meta.total).toBe(4);
@@ -218,7 +218,7 @@ describe('mappings', () => {
       'qa-map-2',
     ]);
     expect(body.data[0].entity.title).toBe('QA Map 3');
-    expect((await adminReq(writer, 'GET', `/mappings?siteId=${siteId}&limit=501`)).status).toBe(400);
+    expect((await adminReq(writer, 'GET', `/mappings?siteId=${siteId}&limit=101`)).status).toBe(400);
   });
 
   it('patch and detach work by mapping id and refresh that page', async () => {
@@ -288,7 +288,7 @@ describe('mappings list: Work items', () => {
     const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'portfolio-4'));
     const put = await adminReq(writer, 'PUT', `/work/${workId}/sites`, { siteIds: [site!.id] });
     expect(put.status).toBe(200);
-    const res = await adminReq(writer, 'GET', `/mappings?siteId=${site!.id}&entityType=WORK`);
+    const res = await adminReq(writer, 'GET', `/mappings?siteId=${site!.id}&entityType=WORK&limit=100`);
     const { data } = await res.json();
     expect(data.find((r: { entityId: string }) => r.entityId === workId).entity).toEqual({
       title: 'QA Map Client',

@@ -9,7 +9,7 @@ import { z } from 'zod';
 export const encodeCursor = (key: (string | number)[]) =>
   Buffer.from(JSON.stringify(key), 'utf8').toString('base64url');
 
-function decodeCursor(v: string): unknown[] | null {
+export function decodeCursor(v: string): unknown[] | null {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(v, 'base64url').toString('utf8'));
     return Array.isArray(parsed) ? parsed : null;

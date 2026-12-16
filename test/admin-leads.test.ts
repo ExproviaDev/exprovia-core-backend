@@ -23,7 +23,10 @@ describe('admin leads', () => {
   const list = async (query: string, who = leadsMgr) => {
     const res = await adminReq(who, 'GET', `/leads?${Q}&${query}`);
     expect(res.status).toBe(200);
-    return res.json() as Promise<{ data: Row[]; meta: { total: number; totalPages: number } }>;
+    return res.json() as Promise<{
+      data: Row[];
+      meta: { total: number; nextCursor: string | null; prevCursor: string | null };
+    }>;
   };
   const names = (rows: Row[]) => rows.map((r) => r.fullName);
 
@@ -100,13 +103,14 @@ describe('admin leads', () => {
     expect(names((await res.json()).data)).toEqual(['Bob Main']);
     // the place of "=…" among letters depends on the DB collation, so compare only Alice and Bob
     const page1 = await list('sortBy=fullName&sortOrder=asc&limit=2');
-    const page2 = await list('sortBy=fullName&sortOrder=asc&limit=2&page=2');
+    const page2 = await list(`sortBy=fullName&sortOrder=asc&limit=2&cursor=${page1.meta.nextCursor}`);
     const all = [...names(page1.data), ...names(page2.data)];
     expect(new Set(all).size).toBe(3); // nothing twice, nothing lost between pages
     expect(all.indexOf('Alice Main')).toBeLessThan(all.indexOf('Bob Main'));
     const desc = names((await list('sortBy=fullName&sortOrder=desc')).data);
     expect(desc.indexOf('Bob Main')).toBeLessThan(desc.indexOf('Alice Main'));
-    expect(page2.meta.totalPages).toBe(2);
+    expect(page2.meta).toMatchObject({ total: 3, nextCursor: null });
+    expect(page2.meta.prevCursor).toEqual(expect.any(String));
   });
 
   it('rejects from > to, an unknown sort column and a bad status', async () => {
