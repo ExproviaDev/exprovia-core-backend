@@ -293,6 +293,7 @@ describe('mappings list: Work items', () => {
     expect(data.find((r: { entityId: string }) => r.entityId === workId).entity).toEqual({
       title: 'QA Map Client',
       slug: 'qa-map-work',
+      status: 'draft',
     });
   });
 });

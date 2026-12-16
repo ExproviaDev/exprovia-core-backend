@@ -32,8 +32,14 @@ describe('featured: only live content', () => {
   let writer = '';
   let siteId = '';
   let otherSiteId = '';
-  /** every mapping row of the two websites, put back as it was afterwards */
+  /**
+   * every mapping row, put back as it was afterwards: taking an item offline switches it off on every
+   * website, the seed's too
+   */
   let savedRows: (typeof m.$inferSelect)[] = [];
+  /** the seed has no Work item: one for this test, deleted afterwards */
+  let workId = '';
+  let workCategoryId = '';
   /** each picked item's status, put back afterwards */
   const savedStatus: { type: EntityType; id: string; status: string }[] = [];
 
@@ -68,14 +74,25 @@ describe('featured: only live content', () => {
       .where(inArray(sites.slug, ['portfolio-5', 'portfolio-3']));
     siteId = two.find((s) => s.slug === 'portfolio-5')!.id;
     otherSiteId = two.find((s) => s.slug === 'portfolio-3')!.id;
-    savedRows = await db
-      .select()
-      .from(m)
-      .where(inArray(m.siteId, [siteId, otherSiteId]));
+    savedRows = await db.select().from(m);
+    const cat = await adminReq(writer, 'POST', '/work-categories', {
+      slug: 'qa-live-work-cat',
+      name: 'QA live',
+    });
+    workCategoryId = (await cat.json()).data.id;
+    const work = await adminReq(writer, 'POST', '/work', {
+      name: 'QA Live Client',
+      slug: 'qa-live-work',
+      categoryId: workCategoryId,
+      summary: 'A Work item for the featured test.',
+    });
+    workId = (await work.json()).data.id;
   });
 
   afterAll(async () => {
-    await db.delete(m).where(inArray(m.siteId, [siteId, otherSiteId]));
+    await adminReq(writer, 'DELETE', `/work/${workId}`);
+    await adminReq(writer, 'DELETE', `/work-categories/${workCategoryId}`);
+    await db.delete(m);
     if (savedRows.length) await db.insert(m).values(savedRows);
     for (const s of savedStatus) await setStatus(s.type, s.id, s.status as 'draft');
     await db.delete(serviceCategories).where(like(serviceCategories.slug, 'qa-live-%'));
@@ -84,7 +101,11 @@ describe('featured: only live content', () => {
   for (const { type, offline } of CASES) {
     it(`${type}: taking it offline switches it off on every website; a draft cannot be switched on`, async () => {
       const t = entityTable(type);
-      const [item] = await db.select({ id: t.id, status: t.status }).from(t.table).limit(1);
+      const [item] = await db
+        .select({ id: t.id, status: t.status })
+        .from(t.table)
+        .where(type === 'WORK' ? eq(t.id, workId) : undefined)
+        .limit(1);
       expect(item, `the seed has a ${type}`).toBeTruthy();
       const id = item!.id as string;
       savedStatus.push({ type, id, status: item!.status as string });
