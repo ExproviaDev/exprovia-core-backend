@@ -271,10 +271,8 @@ describe('mappings list: Work items', () => {
     });
     categoryId = (await cat.json()).data.id;
     const work = await adminReq(writer, 'POST', '/work', {
-      name: 'QA Map Client',
+      title: 'QA Map Client',
       slug: 'qa-map-work',
-      categoryId,
-      summary: 'A Work item for the mappings list.',
     });
     workId = (await work.json()).data.id;
   });
@@ -284,7 +282,7 @@ describe('mappings list: Work items', () => {
     await adminReq(writer, 'DELETE', `/work-categories/${categoryId}`);
   });
 
-  it('shows the Work item title (its client) and slug', async () => {
+  it('shows the Work item title and slug', async () => {
     const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.slug, 'portfolio-4'));
     const put = await adminReq(writer, 'PUT', `/work/${workId}/sites`, { siteIds: [site!.id] });
     expect(put.status).toBe(200);

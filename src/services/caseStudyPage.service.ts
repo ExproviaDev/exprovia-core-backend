@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../config/db';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import { caseStudies, caseStudyMetrics, contentSiteMappings as m, workItems } from '../db/schema';
+import { caseStudies, caseStudyMetrics, contentSiteMappings as m } from '../db/schema';
 import { encodeCursor } from '../lib/cursor';
 import type { CaseStudyCursor } from '../validators/caseStudy.validator';
 import { blockOut } from './caseStudyRows.service';
@@ -63,6 +63,17 @@ function summary(
 
 const onSite = (siteId: string) =>
   and(eq(m.entityId, caseStudies.id), eq(m.entityType, 'CASE_STUDY'), eq(m.siteId, siteId));
+
+/** The slug of one case study when it is live on this site (a button can link to it), or null */
+export async function liveCaseStudySlug(siteId: string, id: string | null) {
+  if (!id) return null;
+  const [row] = await db
+    .select({ slug: caseStudies.slug })
+    .from(caseStudies)
+    .innerJoin(m, onSite(siteId))
+    .where(and(eq(caseStudies.id, id), eq(caseStudies.status, 'published')));
+  return row?.slug ?? null;
+}
 
 /** "from … where": this case study's mapping row on this site, as csm (for the relational query) */
 const mappingOf = (id: AnyPgColumn, siteId: string) =>
@@ -179,45 +190,6 @@ export async function caseStudiesOfWork(siteId: string, workId: string) {
   });
 }
 
-/**
- * The project a case study is about, for its page: only when that Work item has a live page on
- * this site (published, page on and published, mapped). null = the section is hidden.
- */
-async function projectOf(siteId: string, workId: string | null) {
-  if (!workId) return null;
-  const [w] = await db
-    .select({ w: workItems })
-    .from(workItems)
-    .innerJoin(m, and(eq(m.entityId, workItems.id), eq(m.entityType, 'WORK'), eq(m.siteId, siteId)))
-    .where(
-      and(
-        eq(workItems.id, workId),
-        eq(workItems.status, 'published'),
-        eq(workItems.hasPage, true),
-        eq(workItems.pagePublished, true),
-      ),
-    )
-    .limit(1);
-  if (!w) return null;
-  const {
-    slug,
-    client,
-    headline,
-    summary: text,
-    heroCoverSrc,
-    heroCoverAlt,
-    visualKind,
-    visualSrc,
-    visualAlt,
-  } = w.w;
-  const image = heroCoverSrc
-    ? { src: heroCoverSrc, alt: heroCoverAlt ?? '' }
-    : visualKind === 'image' && visualSrc
-      ? { src: visualSrc, alt: visualAlt ?? '' }
-      : null;
-  return { slug, client, headline, summary: text, image };
-}
-
 /** GET /case-studies/:slug: the whole page; null when it is missing, a draft, or not on this site */
 export async function caseStudyDetail(siteId: string, slug: string) {
   const cs = await db.query.caseStudies.findFirst({
@@ -254,6 +226,5 @@ export async function caseStudyDetail(siteId: string, slug: string) {
           }
         : null,
     phases: phasesOut(cs.phases),
-    project: await projectOf(siteId, cs.workId),
   };
 }

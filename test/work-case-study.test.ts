@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../src/config/db';
-import { caseStudies, sites } from '../src/db/schema';
+import { caseStudies, contentSiteMappings, sites } from '../src/db/schema';
 import { Revalidation } from '../src/services/revalidation.service';
 import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
 
-// A case study names the project (Work item) it is about: the Work page lists its case studies,
-// and the case study page shows "The project". Set only in the case study editor.
+// A case study names the project (Work item) it is about: the Work page lists its case studies.
+// Set only in the case study editor.
 const WORK_SLUG = 'qa-cs-work';
 const CS_SLUG = 'velora'; // seeded, live on every site
 
@@ -16,15 +16,17 @@ describe('work ↔ case study', () => {
   let categoryId: string;
   let workId: string;
   let csId: string;
+  // unpublishing the case study drops its Featured places: put them back for the other test files
+  let csMappings: (typeof contentSiteMappings.$inferSelect)[] = [];
 
   const ok = async (res: Response | Promise<Response>, status = 200) => {
     const r = await res;
     expect(r.status, await r.clone().text()).toBe(status);
     return r.json();
   };
+  const ofCs = () =>
+    and(eq(contentSiteMappings.entityType, 'CASE_STUDY'), eq(contentSiteMappings.entityId, csId));
   const workPage = async (key: string) => (await publicGet(`/work/${WORK_SLUG}`, key)).json();
-  const csPage = async (key: string) =>
-    (await (await publicGet(`/case-studies/${CS_SLUG}`, key)).json()).data;
 
   beforeAll(async () => {
     writer = await loginAs('writer@exprovia.test');
@@ -35,31 +37,21 @@ describe('work ↔ case study', () => {
       .from(caseStudies)
       .where(eq(caseStudies.slug, CS_SLUG));
     csId = cs!.id;
+    csMappings = await db.select().from(contentSiteMappings).where(ofCs());
     categoryId = (
       await ok(
         adminReq(writer, 'POST', '/work-categories', { slug: 'qa-cs-cat', name: 'QA', status: 'published' }),
         201,
       )
     ).data.id;
-    workId = (
-      await ok(
-        adminReq(writer, 'POST', '/work', {
-          name: 'QA Store',
-          slug: WORK_SLUG,
-          categoryId,
-          summary: 'A store rebuilt for tests.',
-        }),
-        201,
-      )
-    ).data.id;
-    // a live Work page on the main site only: picture, some page content, published
+    workId = (await ok(adminReq(writer, 'POST', '/work', { title: 'QA Store', slug: WORK_SLUG }), 201)).data
+      .id;
+    // a live Work page on the main site only: screenshot, an industry, published
     await ok(
       adminReq(writer, 'PATCH', `/work/${workId}`, {
-        headline: 'Smart search for an online store',
-        visualKind: 'image',
-        visualSrc: 'https://res.cloudinary.com/demo/image/upload/qa-store.png',
-        visualAlt: 'The store',
-        challenge: 'Shoppers could not find products.',
+        screenshotSrc: 'https://res.cloudinary.com/demo/image/upload/qa-store.png',
+        screenshotAlt: 'The store',
+        categoryIds: [categoryId],
       }),
     );
     await ok(adminReq(writer, 'PUT', `/work/${workId}/sites`, { siteIds: [mainId] }));
@@ -69,15 +61,16 @@ describe('work ↔ case study', () => {
 
   afterAll(async () => {
     await db.update(caseStudies).set({ workId: null, status: 'published' }).where(eq(caseStudies.id, csId));
+    await db.delete(contentSiteMappings).where(ofCs());
+    if (csMappings.length) await db.insert(contentSiteMappings).values(csMappings);
     await adminReq(writer, 'DELETE', `/work/${workId}`);
     await adminReq(writer, 'DELETE', `/work-categories/${categoryId}`);
   });
 
-  it('nothing is linked yet: no cards, no project', async () => {
+  it('nothing is linked yet: no cards', async () => {
     const work = await workPage(KEY_MAIN);
     expect(work.success).toBe(true);
     expect(work.data.caseStudies).toEqual([]);
-    expect((await csPage(KEY_MAIN)).project).toBeNull();
   });
 
   it('the case study editor picks the Work item; the editors read it back', async () => {
@@ -95,30 +88,19 @@ describe('work ↔ case study', () => {
     ]);
   });
 
-  it('the Work page lists it as a card (first 3 metrics), the case study page shows the project', async () => {
+  it('the Work page lists it as a card (first 3 metrics); the case study page has no project section', async () => {
     const [card] = (await workPage(KEY_MAIN)).data.caseStudies;
     expect(Object.keys(card).sort()).toEqual(['client', 'cover', 'headline', 'metrics', 'slug', 'summary']);
     expect(card.slug).toBe(CS_SLUG);
     expect(card.metrics.length).toBeLessThanOrEqual(3);
     for (const m of card.metrics) expect(Object.keys(m).sort()).toEqual(['detail', 'label', 'value']);
 
-    expect((await csPage(KEY_MAIN)).project).toEqual({
-      slug: WORK_SLUG,
-      client: 'QA Store',
-      headline: 'Smart search for an online store',
-      summary: 'A store rebuilt for tests.',
-      image: { src: 'https://res.cloudinary.com/demo/image/upload/qa-store.png', alt: 'The store' },
-    });
+    const cs = (await (await publicGet(`/case-studies/${CS_SLUG}`, KEY_MAIN)).json()).data;
+    expect(cs).not.toHaveProperty('project');
   });
 
-  it('the project is hidden where its Work page is not live', async () => {
-    // portfolio-1 does not show the Work item
-    expect((await csPage(KEY_P1)).project).toBeNull();
-    // the Work page is taken down: the case study page hides the section
-    await ok(adminReq(writer, 'POST', `/work/${workId}/page/unpublish`));
-    expect((await csPage(KEY_MAIN)).project).toBeNull();
-    await ok(adminReq(writer, 'POST', `/work/${workId}/page/publish`));
-    expect((await csPage(KEY_MAIN)).project?.slug).toBe(WORK_SLUG);
+  it('another site does not show the Work page', async () => {
+    expect((await publicGet(`/work/${WORK_SLUG}`, KEY_P1)).status).toBe(404);
   });
 
   it('a draft case study leaves the Work page', async () => {
@@ -133,7 +115,7 @@ describe('work ↔ case study', () => {
     expect(fromCs.tags).toEqual(expect.arrayContaining([`case-study:${CS_SLUG}`, `work:${WORK_SLUG}`]));
     expect(fromCs.siteIds).toContain(mainId);
     const fromWork = await Revalidation.collect('WORK', workId);
-    expect(fromWork.tags).toEqual(expect.arrayContaining([`work:${WORK_SLUG}`, `case-study:${CS_SLUG}`]));
+    expect(fromWork.tags).toEqual(expect.arrayContaining([`work:${WORK_SLUG}`]));
   });
 
   it('bad Work ids are refused; null removes the link; deleting the Work item clears it', async () => {

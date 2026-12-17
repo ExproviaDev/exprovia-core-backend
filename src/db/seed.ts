@@ -5,6 +5,7 @@ import { isMain } from '../lib/isMain';
 import { hashPassword } from '../lib/password';
 import { sites, users, services, serviceCategories, contentSiteMappings } from './schema';
 import { seedWorkCategories } from './seedWorkCategories';
+import { seedWorkCatalog } from './seedWorkCatalog';
 import { seedSolutions } from './seedSolutions';
 import { seedInsights } from './seedInsights';
 import { seedCaseStudies } from './seedCaseStudies';
@@ -57,8 +58,9 @@ export async function seed() {
     ])
     .onConflictDoNothing();
 
-  // Work categories are shared filters. Each Work item belongs to one category.
+  // Work industries (work_categories) and the Work catalog are shared by every project.
   const seededWorkCategories = await seedWorkCategories();
+  const workCatalog = await seedWorkCatalog();
 
   // 3. Services — the 6 categories come from migration 0002; each service sits in one
   const cats = new Map((await db.select().from(serviceCategories)).map((c) => [c.slug, c]));
@@ -154,6 +156,7 @@ export async function seed() {
     sites: allSites.length,
     services: svcRows.length,
     workCategories: seededWorkCategories.length,
+    workCatalog,
     solutions,
     insights,
     caseStudies,

@@ -23,7 +23,7 @@ async function reviewRows(siteId: string, where: SQL | undefined, limit: number)
     .select({
       id: reviews.id,
       name: reviews.name,
-      workHeadline: workItems.headline,
+      workTitle: workItems.title,
       workStatus: workItems.status,
       quote: reviews.quote,
       rating: reviews.rating,
@@ -44,14 +44,14 @@ async function reviewRows(siteId: string, where: SQL | undefined, limit: number)
 
 /**
  * One review for the website: { id, name, project, quote, rating, avatarUrl, tone, color, featured }.
- * project = the headline of its Work item while that item is live. tone = the website tone (p, s, t)
+ * project = the title of its Work item while that item is live. tone = the website tone (p, s, t)
  * nearest to its colour, and color the exact #RRGGBB; both null = the website picks by position.
  */
 function reviewOut(r: Awaited<ReturnType<typeof reviewRows>>[number]) {
   return {
     id: r.id,
     name: r.name,
-    project: r.workStatus === 'published' ? r.workHeadline : null,
+    project: r.workStatus === 'published' ? r.workTitle : null,
     quote: r.quote,
     rating: r.rating,
     avatarUrl: r.avatarUrl,

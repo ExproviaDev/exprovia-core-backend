@@ -66,10 +66,8 @@ describe('reviews', () => {
     categoryId = cat.data.id;
     const work = await ok(
       adminReq(writer, 'POST', '/work', {
-        name: 'QA Client',
+        title: 'QA Client',
         slug: 'qa-review-work',
-        categoryId,
-        summary: 'A Work item for review tests.',
       }),
       201,
     );
@@ -130,17 +128,16 @@ describe('reviews', () => {
     expect((await body('/reviews/summary', KEY_P1)).data.count).toBe(SEED_REVIEWS.length);
   });
 
-  it('project is the Work item’s headline, only while that item is live', async () => {
+  it('project is the Work item’s title, only while that item is live', async () => {
     const mine = async () => (await list(KEY_MAIN)).find((r) => r.id === id)!;
     expect((await mine()).project).toBeNull(); // the Work item is a draft
     await ok(
       adminReq(writer, 'PATCH', `/work/${workId}`, {
-        headline: 'AI support chatbot',
-        // a live Work card needs its picture; no detail page keeps the test small
-        visualKind: 'image',
-        visualSrc: 'https://res.cloudinary.com/demo/image/upload/qa.png',
-        visualAlt: 'QA screen',
-        hasPage: false,
+        title: 'AI support chatbot',
+        // a live Work item needs its screenshot and an industry
+        screenshotSrc: 'https://res.cloudinary.com/demo/image/upload/qa.png',
+        screenshotAlt: 'QA screen',
+        categoryIds: [categoryId],
       }),
     );
     await ok(adminReq(writer, 'POST', `/work/${workId}/publish`));
