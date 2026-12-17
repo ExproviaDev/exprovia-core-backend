@@ -12,7 +12,7 @@ import { entityTable } from '../src/services/entity.service';
 import { adminReq, loginAs } from './helpers';
 
 /*
- * Only live content holds a Featured or home page place. A draft (or archived) item cannot be switched on,
+ * Only live content holds a Featured or home page place. A draft item cannot be switched on,
  * taking one offline switches it off on every website, and an old draft row never counts toward a limit.
  */
 
@@ -24,7 +24,7 @@ const CASES: Case[] = [
   { type: 'SOLUTION_GROUP', offline: (id) => ['POST', `/solution-groups/${id}/unpublish`] },
   { type: 'SOLUTION', offline: (id) => ['POST', `/solutions/${id}/unpublish`] },
   { type: 'INSIGHT', offline: (id) => ['POST', `/insights/${id}/unpublish`] },
-  { type: 'WORK', offline: (id) => ['POST', `/work/${id}/archive`] },
+  { type: 'WORK', offline: (id) => ['POST', `/work/${id}/unpublish`] },
   { type: 'REVIEW', offline: (id) => ['POST', `/reviews/${id}/unpublish`] },
 ];
 
@@ -81,10 +81,8 @@ describe('featured: only live content', () => {
     });
     workCategoryId = (await cat.json()).data.id;
     const work = await adminReq(writer, 'POST', '/work', {
-      name: 'QA Live Client',
+      title: 'QA Live Client',
       slug: 'qa-live-work',
-      categoryId: workCategoryId,
-      summary: 'A Work item for the featured test.',
     });
     workId = (await work.json()).data.id;
   });
@@ -133,7 +131,7 @@ describe('featured: only live content', () => {
         await adminReq(writer, 'GET', `/mappings?siteId=${siteId}&entityType=${type}&limit=100`)
       ).json();
       const listed = list.data.find((x: { entityId: string }) => x.entityId === id);
-      expect(listed.entity.status).toBe(type === 'WORK' ? 'archived' : 'draft');
+      expect(listed.entity.status).toBe('draft');
 
       // a draft cannot be switched on: 400 on the switch, by PATCH or by attach
       const row = await rowFor(siteId, type, id);
