@@ -355,38 +355,16 @@ export const workTechnologyAlternatives = pgTable(
   (t) => [index('idx_work_tech_alt_order').on(t.technologyId, t.position)],
 );
 
-/**
- * A stage plugins are grouped in (Capture enquiries → Forms & lead capture …), in visitor order.
- * A project copies one when it adds a card (work_item_integration_groups), then writes its own.
- */
-export const workIntegrationGroups = pgTable('work_integration_groups', {
+/** A plugin or integration (AWIN, CookieYes …) and what it does */
+export const workIntegrations = pgTable('work_integrations', {
   id: uuid('id').primaryKey().defaultRandom(),
   slug: varchar('slug', { length: 100 }).notNull().unique(),
-  stage: varchar('stage', { length: 120 }),
   name: varchar('name', { length: 150 }).notNull(),
-  description: text('description'),
-  icon: varchar('icon', { length: 50 }),
-  position: positioned(),
+  logoSrc: text('logo_src'),
+  note: text('note'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
-
-/** A plugin or integration (AWIN, CookieYes …) and what it does */
-export const workIntegrations = pgTable(
-  'work_integrations',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    slug: varchar('slug', { length: 100 }).notNull().unique(),
-    name: varchar('name', { length: 150 }).notNull(),
-    logoSrc: text('logo_src'),
-    note: text('note'),
-    // null = "More tools", after every group
-    groupId: uuid('group_id').references(() => workIntegrationGroups.id, { onDelete: 'set null' }),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [index('idx_work_integrations_group').on(t.groupId)],
-);
 
 // ── One project's picks from the catalog ─────────────────────────────────────────────────────
 

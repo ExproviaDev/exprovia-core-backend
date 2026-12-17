@@ -1,49 +1,11 @@
-import { inArray } from 'drizzle-orm';
 import { db, queryClient } from '../config/db';
 import { isMain } from '../lib/isMain';
-import {
-  workIntegrationGroups,
-  workIntegrations,
-  workTechnologies,
-  workTechnologyAlternatives,
-} from './schema';
+import { workIntegrations, workTechnologies, workTechnologyAlternatives } from './schema';
 
 /*
  * A small Work catalog for local work and tests: a few features, technologies and plugins.
- * The plugin stages also come from migration 0034, so every database has them.
  * Run on its own: pnpm db:seed:work-catalog
  */
-
-const STAGES = [
-  {
-    slug: 'forms-lead-capture',
-    stage: 'Capture enquiries',
-    name: 'Forms & lead capture',
-    description: 'Contact, enquiry and sign-up forms.',
-    icon: 'LuClipboardList',
-  },
-  {
-    slug: 'email-crm-partners',
-    stage: 'Follow up',
-    name: 'Email, CRM & partners',
-    description: 'Email marketing, CRM, customer messaging and affiliates.',
-    icon: 'LuMail',
-  },
-  {
-    slug: 'testing-conversion',
-    stage: 'Improve conversions',
-    name: 'Testing & conversion',
-    description: 'A/B tests, pop-ups and opt-in prompts.',
-    icon: 'LuFlaskConical',
-  },
-  {
-    slug: 'security-privacy',
-    stage: 'Stay safe',
-    name: 'Security & privacy',
-    description: 'Firewall, spam protection and cookie consent.',
-    icon: 'LuShieldCheck',
-  },
-];
 
 const TECHNOLOGIES = [
   {
@@ -99,36 +61,27 @@ const PLUGINS = [
     slug: 'formassembly',
     name: 'FormAssembly',
     note: 'Enterprise forms connected to Salesforce.',
-    stage: 'forms-lead-capture',
   },
   {
     slug: 'awin',
     name: 'AWIN',
     note: 'Affiliate partner tracking and payouts.',
-    stage: 'email-crm-partners',
   },
   {
     slug: 'convert',
     name: 'Convert',
     note: 'A/B tests to compare page versions.',
-    stage: 'testing-conversion',
   },
   {
     slug: 'cookieyes',
     name: 'CookieYes',
     note: 'Cookie consent banner for privacy laws.',
-    stage: 'security-privacy',
   },
-  { slug: 'igodigital', name: 'iGoDigital', note: null, stage: null },
+  { slug: 'igodigital', name: 'iGoDigital', note: null },
 ];
 
 export async function seedWorkCatalog() {
   if (process.env.NODE_ENV === 'production') throw new Error('Do not seed the Work catalog in production');
-
-  await db
-    .insert(workIntegrationGroups)
-    .values(STAGES.map((s, position) => ({ ...s, position })))
-    .onConflictDoNothing();
 
   const techRows = await db
     .insert(workTechnologies)
@@ -144,26 +97,11 @@ export async function seedWorkCatalog() {
   );
   if (alternatives.length) await db.insert(workTechnologyAlternatives).values(alternatives);
 
-  const stages = await db
-    .select({ id: workIntegrationGroups.id, slug: workIntegrationGroups.slug })
-    .from(workIntegrationGroups)
-    .where(
-      inArray(
-        workIntegrationGroups.slug,
-        STAGES.map((s) => s.slug),
-      ),
-    );
-  await db
-    .insert(workIntegrations)
-    .values(
-      PLUGINS.map(({ stage, ...p }) => ({ ...p, groupId: stages.find((s) => s.slug === stage)?.id ?? null })),
-    )
-    .onConflictDoNothing();
+  await db.insert(workIntegrations).values(PLUGINS).onConflictDoNothing();
 
   return {
     technologies: TECHNOLOGIES.length,
     plugins: PLUGINS.length,
-    stages: STAGES.length,
   };
 }
 

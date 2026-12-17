@@ -1,14 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../src/config/db';
-import {
-  caseStudies,
-  sites,
-  workIntegrationGroups,
-  workIntegrations,
-  workSizes,
-  workTechnologies,
-} from '../src/db/schema';
+import { caseStudies, sites, workIntegrations, workSizes, workTechnologies } from '../src/db/schema';
 import { Revalidation } from '../src/services/revalidation.service';
 import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
 
@@ -72,28 +65,15 @@ describe('work: catalog', () => {
   });
 
   it('bad input is a 400 on the field', async () => {
-    const icon = await adminReq(writer, 'POST', '/work-integration-groups', {
-      slug: 'qa-stage-x',
-      name: 'X',
-      icon: 'chat',
-    });
-    expect(icon.status).toBe(400);
-    expect(await fieldsOf(icon)).toContain('icon');
     const logo = await adminReq(writer, 'POST', '/work-integrations', {
       slug: 'qa-plugin-x',
       name: 'X',
       logoSrc: 'http://example.com/x.png',
     });
     expect(await fieldsOf(logo)).toContain('logoSrc');
-    const group = await adminReq(writer, 'POST', '/work-integrations', {
-      slug: 'qa-plugin-y',
-      name: 'Y',
-      groupId: '6f1c9a4e-2b7d-4c1a-9e3f-1a2b3c4d5e6f',
-    });
-    expect(await fieldsOf(group)).toContain('groupId');
   });
 
-  it('sizes and stages keep their order', async () => {
+  it('sizes keep their order', async () => {
     const a = await add('/work-sizes', { slug: 'qa-size-a', name: 'QA A' });
     const b = await add('/work-sizes', { slug: 'qa-size-b', name: 'QA B' });
     const list = (await ok(adminReq(writer, 'GET', '/work-sizes'))).data as { id: string }[];
@@ -800,15 +780,8 @@ describe('work: one project, admin and website', () => {
     // still picked: cannot be deleted
     const del = await adminReq(writer, 'DELETE', `/work-technologies/${c.react}`);
     expect(del.status).toBe(409);
-    // a stage in the list only starts a card: changing it leaves the project's cards as written
-    const [stage] = await db
-      .select({ id: workIntegrationGroups.id, name: workIntegrationGroups.name })
-      .from(workIntegrationGroups)
-      .where(eq(workIntegrationGroups.slug, 'security-privacy'));
-    await ok(adminReq(writer, 'PATCH', `/work-integration-groups/${stage!.id}`, { name: 'QA Safety' }));
-    const page = (await (await publicGet('/work/qa-villas', KEY_MAIN)).json()).data;
-    expect(page.pluginSection.groups.map((g: { name: string }) => g.name)).toContain('Security & privacy');
-    await ok(adminReq(writer, 'PATCH', `/work-integration-groups/${stage!.id}`, { name: stage!.name }));
+    // the plugin stages are gone from the catalog: each project writes its own cards
+    expect((await adminReq(writer, 'GET', '/work-integration-groups')).status).toBe(404);
   });
 
   it('industries: renaming keeps the status and position', async () => {
