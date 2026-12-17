@@ -239,6 +239,125 @@
       "when": 1797395356673,
       "tag": "0033_featured_live_only",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797416788223,
+      "tag": "0034_work_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797416823213,
+      "tag": "0035_work_drop_old_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797422043064,
+      "tag": "0036_work_faq_section",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797422691519,
+      "tag": "0037_work_drop_overview",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797423048171,
+      "tag": "0038_work_plugins_section",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797423606096,
+      "tag": "0039_work_stack_section",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797424232717,
+      "tag": "0040_work_plugin_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797425382328,
+      "tag": "0041_work_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797425849464,
+      "tag": "0042_work_overview",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797426552895,
+      "tag": "0043_work_hero",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797426557683,
+      "tag": "0044_work_drop_size_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797427294897,
+      "tag": "0045_work_feature_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797427378180,
+      "tag": "0046_drop_work_feature_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797427767814,
+      "tag": "0047_work_drop_launched_on",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797428113629,
+      "tag": "0048_work_drop_image_size",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797428417566,
+      "tag": "0049_work_page_published",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797429815212,
+      "tag": "0050_work_drop_tags",
+      "breakpoints": true
     }
   ]
 }
