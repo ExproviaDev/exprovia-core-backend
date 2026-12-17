@@ -5,14 +5,13 @@ import { db } from '../../config/db';
 import {
   workItems,
   workSizes,
-  workIntegrationGroups,
   workIntegrations,
   workItemIntegrations,
   workItemTechnologies,
   workTechnologies,
   workTechnologyAlternatives,
 } from '../../db/schema';
-import { AppError, badRequest, notFound } from '../../lib/errors';
+import { AppError, notFound } from '../../lib/errors';
 import { likePattern } from '../../lib/pagination';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
@@ -20,11 +19,9 @@ import { Revalidation } from '../../services/revalidation.service';
 import { idParam } from '../../validators/common.validator';
 import {
   catalogListQuery,
-  updateWorkIntegrationGroupSchema,
   updateWorkIntegrationSchema,
   updateWorkSizeSchema,
   updateWorkTechnologySchema,
-  workIntegrationGroupSchema,
   workIntegrationSchema,
   workSizeSchema,
   workTechnologySchema,
@@ -32,8 +29,7 @@ import {
 import type { AppEnv } from '../../types';
 
 /*
- * The Work catalog: project sizes, technologies (platforms and "built with"), plugins and the stages plugins
- * are grouped in. Each entry is written once and picked on many projects, so a change refreshes every
+ * The Work catalog: project sizes, technologies (platforms and "built with") and plugins. Each entry is written once and picked on many projects, so a change refreshes every
  * project page that shows it. An entry still picked on a project cannot be deleted (409 IN_USE).
  */
 
@@ -71,7 +67,7 @@ async function assertUnused(
 }
 
 /** PUT /reorder for a catalog with a position column: every id exactly once */
-async function reorder(table: typeof workIntegrationGroups | typeof workSizes, ids: string[], what: string) {
+async function reorder(table: typeof workSizes, ids: string[], what: string) {
   const rows = await db.select({ id: table.id }).from(table);
   if (
     rows.length !== ids.length ||
@@ -294,117 +290,26 @@ technologiesRoute.delete('/:id', validate('param', idParam), async (c) => {
   return c.json({ success: true, data: { deleted: true } });
 });
 
-// ── Plugin stages (integration groups) ───────────────────────────────────────────────────────
-
-export const integrationGroupsRoute = new Hono<AppEnv>();
-integrationGroupsRoute.use('*', requireRole('CONTENT_WRITER'));
-
-/** The projects that pick a plugin of these stages */
-const workIdsOfGroups = async (groupIds: string[]) =>
-  (
-    await db
-      .selectDistinct({ workId: workItemIntegrations.workId })
-      .from(workItemIntegrations)
-      .innerJoin(workIntegrations, eq(workIntegrations.id, workItemIntegrations.integrationId))
-      .where(inArray(workIntegrations.groupId, groupIds))
-  ).map((x) => x.workId);
-
-integrationGroupsRoute.get('/', async (c) => {
-  const data = await db
-    .select({ ...getTableColumns(workIntegrationGroups), integrationCount: count(workIntegrations.id) })
-    .from(workIntegrationGroups)
-    .leftJoin(workIntegrations, eq(workIntegrations.groupId, workIntegrationGroups.id))
-    .groupBy(workIntegrationGroups.id)
-    .orderBy(asc(workIntegrationGroups.position), asc(workIntegrationGroups.name));
-  return c.json({ success: true, data });
-});
-
-integrationGroupsRoute.get('/:id', validate('param', idParam), async (c) => {
-  const [row] = await db
-    .select()
-    .from(workIntegrationGroups)
-    .where(eq(workIntegrationGroups.id, c.req.valid('param').id));
-  if (!row) throw notFound('Plugin stage');
-  return c.json({ success: true, data: row });
-});
-
-integrationGroupsRoute.post('/', validate('json', workIntegrationGroupSchema), async (c) => {
-  const [last] = await db.select({ n: count() }).from(workIntegrationGroups);
-  const [row] = await db
-    .insert(workIntegrationGroups)
-    .values({ ...c.req.valid('json'), position: Number(last?.n ?? 0) })
-    .returning();
-  return c.json({ success: true, data: row }, 201);
-});
-
-integrationGroupsRoute.patch(
-  '/:id',
-  validate('param', idParam),
-  validate('json', updateWorkIntegrationGroupSchema),
-  async (c) => {
-    const { id } = c.req.valid('param');
-    const [row] = await db
-      .update(workIntegrationGroups)
-      .set({ ...c.req.valid('json'), updatedAt: new Date() })
-      .where(eq(workIntegrationGroups.id, id))
-      .returning();
-    if (!row) throw notFound('Plugin stage');
-    await refreshWorks(await workIdsOfGroups([id]), 'work_integration_group.update');
-    return c.json({ success: true, data: row });
-  },
-);
-
-integrationGroupsRoute.put('/reorder', validate('json', reorderBody), async (c) => {
-  const { ids } = c.req.valid('json');
-  await reorder(workIntegrationGroups, ids, 'stage');
-  await refreshWorks(await workIdsOfGroups(ids), 'work_integration_group.reorder');
-  return c.json({ success: true, data: { reordered: ids.length } });
-});
-
-// Its plugins stay: they move to "More tools"
-integrationGroupsRoute.delete('/:id', validate('param', idParam), async (c) => {
-  const { id } = c.req.valid('param');
-  const workIds = await workIdsOfGroups([id]);
-  const [row] = await db
-    .delete(workIntegrationGroups)
-    .where(eq(workIntegrationGroups.id, id))
-    .returning({ id: workIntegrationGroups.id });
-  if (!row) throw notFound('Plugin stage');
-  await refreshWorks(workIds, 'work_integration_group.delete');
-  return c.json({ success: true, data: { deleted: true } });
-});
-
 // ── Plugins (integrations) ───────────────────────────────────────────────────────────────────
 
 export const integrationsRoute = new Hono<AppEnv>();
 integrationsRoute.use('*', requireRole('CONTENT_WRITER'));
-
-async function assertGroup(groupId: string | null | undefined) {
-  if (!groupId) return;
-  const [g] = await db
-    .select({ id: workIntegrationGroups.id })
-    .from(workIntegrationGroups)
-    .where(eq(workIntegrationGroups.id, groupId));
-  if (!g) throw badRequest('No such stage', [{ path: 'groupId', message: 'Pick a stage from the list' }]);
-}
 
 integrationsRoute.get('/', validate('query', catalogListQuery), async (c) => {
   const { q } = c.req.valid('query');
   const data = await db
     .select({
       ...getTableColumns(workIntegrations),
-      groupName: workIntegrationGroups.name,
       workCount: count(workItemIntegrations.workId),
     })
     .from(workIntegrations)
-    .leftJoin(workIntegrationGroups, eq(workIntegrationGroups.id, workIntegrations.groupId))
     .leftJoin(workItemIntegrations, eq(workItemIntegrations.integrationId, workIntegrations.id))
     .where(
       q
         ? or(ilike(workIntegrations.name, likePattern(q)), ilike(workIntegrations.slug, likePattern(q)))
         : undefined,
     )
-    .groupBy(workIntegrations.id, workIntegrationGroups.name)
+    .groupBy(workIntegrations.id)
     .orderBy(asc(workIntegrations.name));
   return c.json({ success: true, data });
 });
@@ -420,7 +325,6 @@ integrationsRoute.get('/:id', validate('param', idParam), async (c) => {
 
 integrationsRoute.post('/', validate('json', workIntegrationSchema), async (c) => {
   const body = c.req.valid('json');
-  await assertGroup(body.groupId);
   const [row] = await db.insert(workIntegrations).values(body).returning();
   return c.json({ success: true, data: row }, 201);
 });
@@ -432,7 +336,6 @@ integrationsRoute.patch(
   async (c) => {
     const { id } = c.req.valid('param');
     const body = c.req.valid('json');
-    await assertGroup(body.groupId);
     const [row] = await db
       .update(workIntegrations)
       .set({ ...body, updatedAt: new Date() })

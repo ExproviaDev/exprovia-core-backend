@@ -24,7 +24,6 @@ import workCategoriesRoute from './workCategories.route';
 import workRoute from './work.route';
 import {
   sizesRoute as workSizesRoute,
-  integrationGroupsRoute as workIntegrationGroupsRoute,
   integrationsRoute as workIntegrationsRoute,
   technologiesRoute as workTechnologiesRoute,
 } from './workCatalog.route';
@@ -75,7 +74,6 @@ secured.route('/work-categories', workCategoriesRoute);
 secured.route('/work', workRoute);
 secured.route('/work-sizes', workSizesRoute);
 secured.route('/work-technologies', workTechnologiesRoute);
-secured.route('/work-integration-groups', workIntegrationGroupsRoute);
 secured.route('/work-integrations', workIntegrationsRoute);
 secured.route('/reviews', reviewsRoute);
 secured.route('/mappings', mappingsRoute);

@@ -158,22 +158,11 @@ export const workTechnologySchema = z.object({
 });
 export const updateWorkTechnologySchema = partialOf(technologyFields);
 
-const integrationGroupFields = {
-  slug: slug(100),
-  stage: optionalText(120),
-  name: text(150),
-  description: optionalText(1000),
-  icon: optionalIcon,
-};
-export const workIntegrationGroupSchema = z.object(integrationGroupFields);
-export const updateWorkIntegrationGroupSchema = partialOf(integrationGroupFields);
-
 const integrationFields = {
   slug: slug(100),
   name: text(150),
   logoSrc: optionalMedia,
   note: optionalText(1000),
-  groupId: z.preprocess(blankToNull, z.string().uuid().nullable().optional()),
 };
 export const workIntegrationSchema = z.object(integrationFields);
 export const updateWorkIntegrationSchema = partialOf(integrationFields);
