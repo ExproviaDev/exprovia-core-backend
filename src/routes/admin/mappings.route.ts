@@ -13,6 +13,7 @@ import {
   workItems,
   reviews,
   REVIEW_FEATURED_LIMIT,
+  WORK_FEATURED_LIMIT,
   SERVICE_CATEGORY_FEATURED_LIMIT,
   INSIGHT_HOME_LIMIT,
   INSIGHT_PICK_LIMIT,
@@ -82,6 +83,11 @@ const LIMITS: Record<
     SERVICE_CATEGORY: {
       max: SERVICE_CATEGORY_FEATURED_LIMIT,
       message: `At most ${SERVICE_CATEGORY_FEATURED_LIMIT} service categories can be featured on one website (its home page). Turn one off first.`,
+    },
+    // work: the featured projects are the home page's "Selected work"
+    WORK: {
+      max: WORK_FEATURED_LIMIT,
+      message: `At most ${WORK_FEATURED_LIMIT} projects can be featured on one website (its home page). Turn one off first.`,
     },
     // insights: featured is the Editor's pick, the big card at the top of /insights
     INSIGHT: {
@@ -228,8 +234,7 @@ r.get('/', validate('query', mappingListQuery), async (c) => {
           solutionSlug: solutions.slug,
           insightTitle: insights.title,
           insightSlug: insights.slug,
-          // a Work item is named by its client (the "name" in the create form)
-          workTitle: workItems.client,
+          workTitle: workItems.title,
           workSlug: workItems.slug,
           reviewName: reviews.name,
           // draft / published / archived: only live items can be switched on
