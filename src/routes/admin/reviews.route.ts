@@ -35,7 +35,7 @@ r.get('/', validate('query', reviewListQuery), async (c) => {
       ? or(
           ilike(reviews.name, likePattern(q)),
           ilike(reviews.quote, likePattern(q)),
-          ilike(workItems.headline, likePattern(q)),
+          ilike(workItems.title, likePattern(q)),
         )
       : undefined,
     status ? eq(reviews.status, status) : undefined,
@@ -52,7 +52,7 @@ r.get('/', validate('query', reviewListQuery), async (c) => {
           id: reviews.id,
           name: reviews.name,
           workId: reviews.workId,
-          project: workItems.headline, // the Work item's headline, for the list
+          project: workItems.title, // the Work item's title, for the list
           quote: reviews.quote,
           rating: reviews.rating,
           avatarUrl: reviews.avatarUrl,

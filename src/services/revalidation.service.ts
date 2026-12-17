@@ -1,4 +1,4 @@
-import { and, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, or, type SQL } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
   caseStudies,
@@ -179,13 +179,8 @@ export const Revalidation = {
     const own = { siteIds: rows.map((r) => r.siteId), tags };
     // a service card shows on the solution pages that list it
     if (type === 'SERVICE') return Revalidation.merge(own, await Revalidation.collectServiceSolutions(id));
-    // a review shows its Work item's headline; a case study page shows its project
-    if (type === 'WORK')
-      return Revalidation.merge(
-        own,
-        await Revalidation.collectWorkReviews(id),
-        await Revalidation.collectWorkCaseStudies(id),
-      );
+    // a review shows its Work item's title
+    if (type === 'WORK') return Revalidation.merge(own, await Revalidation.collectWorkReviews(id));
     // a case study fills the case study panel of the service pages that chose it
     // and its project's Work page lists it
     if (type === 'CASE_STUDY')
@@ -285,22 +280,24 @@ export const Revalidation = {
     );
   },
 
-  /** The case study pages about this Work item (they show it as "The project") */
-  async collectWorkCaseStudies(workId: string): Promise<RevalTarget> {
+  /**
+   * Projects whose catalog entry (feature, technology, plugin, stage) changed: every site that shows one
+   * refreshes the list and those pages. Each Work fetch also carries the "work" tag, so the similar,
+   * previous and next cards on other project pages refresh too.
+   */
+  async collectWorks(workIds: string[]): Promise<RevalTarget> {
+    if (!workIds.length) return { siteIds: [], tags: [] };
     const rows = await db
-      .selectDistinct({ siteId: contentSiteMappings.siteId, slug: caseStudies.slug })
-      .from(caseStudies)
+      .select({ siteId: contentSiteMappings.siteId, slug: workItems.slug })
+      .from(workItems)
       .innerJoin(
         contentSiteMappings,
-        and(
-          eq(contentSiteMappings.entityType, 'CASE_STUDY'),
-          eq(contentSiteMappings.entityId, caseStudies.id),
-        ),
+        and(eq(contentSiteMappings.entityType, 'WORK'), eq(contentSiteMappings.entityId, workItems.id)),
       )
-      .where(eq(caseStudies.workId, workId));
+      .where(and(inArray(workItems.id, workIds), eq(workItems.status, 'published')));
     return {
       siteIds: [...new Set(rows.map((r) => r.siteId))],
-      tags: [...new Set(rows.map((r) => `case-study:${r.slug}`))],
+      tags: rows.length ? ['work', ...new Set(rows.map((r) => `work:${r.slug}`))] : [],
     };
   },
 
@@ -309,7 +306,11 @@ export const Revalidation = {
     const rows = await db
       .selectDistinct({ siteId: contentSiteMappings.siteId, slug: workItems.slug })
       .from(caseStudies)
-      .innerJoin(workItems, eq(workItems.id, caseStudies.workId))
+      // its own project, and any project whose overview button links to it
+      .innerJoin(
+        workItems,
+        or(eq(workItems.id, caseStudies.workId), eq(workItems.overviewCaseStudyId, caseStudies.id)),
+      )
       .innerJoin(
         contentSiteMappings,
         and(eq(contentSiteMappings.entityType, 'WORK'), eq(contentSiteMappings.entityId, workItems.id)),
