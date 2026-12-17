@@ -5,9 +5,9 @@ import { sites } from '../../db/schema';
 import { requireRole } from '../../middlewares/rbac';
 import type { AppEnv } from '../../types';
 
-/** Minimal website details used by content writers when assigning content. */
+/** Minimal website details used by content writers when assigning content, and by HR for job posts. */
 const r = new Hono<AppEnv>();
-r.use('*', requireRole('CONTENT_WRITER'));
+r.use('*', requireRole('CONTENT_WRITER', 'HR'));
 
 r.get('/', async (c) => {
   const rows = await db

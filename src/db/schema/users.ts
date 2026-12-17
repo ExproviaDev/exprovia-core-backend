@@ -1,7 +1,7 @@
 import { pgTable, pgEnum, uuid, varchar, text, boolean, timestamp, index } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
 
-export const userRoleEnum = pgEnum('user_role', ['SUPER_ADMIN', 'CONTENT_WRITER', 'LEAD_MANAGER']);
+export const userRoleEnum = pgEnum('user_role', ['SUPER_ADMIN', 'CONTENT_WRITER', 'LEAD_MANAGER', 'HR']);
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 
 export const users = pgTable('users', {

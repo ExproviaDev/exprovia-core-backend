@@ -1,0 +1,45 @@
+import { Hono } from 'hono';
+import { AppError } from '../../lib/errors';
+import { validate } from '../../lib/validate';
+import { jobSlugParam, publicJobsQuery } from '../../validators/career.validator';
+import { careerCached } from '../../services/careerCache';
+import { departmentList, jobBoardPage, openJobPage } from '../../services/careerJobList.service';
+import type { AppEnv } from '../../types';
+
+// The website's /careers and /careers/<slug> (the careers spec, part 2). Only open jobs of this website.
+const r = new Hono<AppEnv>();
+
+// GET /careers/departments — the job board's tabs
+r.get('/departments', async (c) => {
+  const site = c.get('site');
+  return c.json({ success: true, data: await careerCached(site.id, ['departments'], departmentList) });
+});
+
+// GET /careers/jobs?department=&workplace=&employment=&q=&exclude=&limit=&cursor= — newest posted first
+r.get('/jobs', validate('query', publicJobsQuery), async (c) => {
+  const site = c.get('site');
+  const q = c.req.valid('query');
+  const parts = [
+    'jobs',
+    `d=${q.department ?? ''}`,
+    `w=${q.workplace ?? ''}`,
+    `e=${q.employment ?? ''}`,
+    `q=${(q.q ?? '').toLowerCase()}`,
+    `x=${q.exclude ?? ''}`,
+    String(q.limit),
+    c.req.query('cursor') ?? 'first',
+  ];
+  const data = await careerCached(site.id, parts, () => jobBoardPage(site.id, q), true);
+  return c.json({ success: true, data });
+});
+
+// GET /careers/jobs/:slug — 404 JOB_NOT_FOUND when it is a draft, closed, past its closing day or not here
+r.get('/jobs/:slug', validate('param', jobSlugParam), async (c) => {
+  const site = c.get('site');
+  const { slug } = c.req.valid('param');
+  const data = await careerCached(site.id, ['job', slug], () => openJobPage(site.id, slug), true);
+  if (!data) throw new AppError(404, 'JOB_NOT_FOUND', 'This job is not open');
+  return c.json({ success: true, data });
+});
+
+export default r;

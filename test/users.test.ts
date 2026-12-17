@@ -34,10 +34,11 @@ describe('users admin', () => {
     const body = await res.json();
     expect(body.data.map((u: { email: string }) => u.email)).toEqual([
       'admin@exprovia.test',
+      'hr@exprovia.test',
       'leads@exprovia.test',
       'writer@exprovia.test',
     ]);
-    expect(body.meta.total).toBe(3);
+    expect(body.meta.total).toBe(4);
     expect(body.data.every((u: object) => !('passwordHash' in u))).toBe(true);
 
     const found = await (await adminReq(admin, 'GET', '/users?q=writ')).json();
