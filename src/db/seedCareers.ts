@@ -2,12 +2,13 @@ import { eq, inArray } from 'drizzle-orm';
 import { db, queryClient } from '../config/db';
 import { isMain } from '../lib/isMain';
 import { replaceJobLines, replaceQuestions } from '../services/careerJobRows.service';
+import { seedCareerPage } from './seedCareerPage';
 import { careerDepartments, careerJobs, careerJobSites, sites } from './schema';
 import type { QuestionInput } from '../validators/career.validator';
 
 /*
- * Careers demo data (dev, test, staging): departments and the 7 demo jobs of the careers spec, published
- * on exprovia-main only. Made-up text, no real people. Safe to run again: what exists stays as it is.
+ * Careers demo data (dev, test, staging): departments, the 7 demo jobs of the careers spec, published
+ * on exprovia-main only, and its careers page and application form. Made-up text, no real people. Safe to run again: what exists stays as it is.
  */
 
 export const SEED_DEPARTMENTS = [
@@ -254,7 +255,8 @@ export async function seedCareers() {
     });
     added++;
   }
-  return { departments: departments.length, jobs: added };
+  const page = main ? await seedCareerPage(main.id) : false;
+  return { departments: departments.length, jobs: added, page };
 }
 
 if (isMain(import.meta.url)) {

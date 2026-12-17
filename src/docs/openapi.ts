@@ -130,6 +130,12 @@ import {
   publicInsightsQuery,
   updateInsightCategorySchema,
 } from '../validators/insight.validator';
+import {
+  consentSchema,
+  formFieldsSchema,
+  formSettingsSchema,
+  pageSchema,
+} from '../validators/careerPage.validator';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 /** site = x-site-key header · admin = dashboard login · none = open (email links, health) · webhook = Resend signature */
@@ -1948,6 +1954,25 @@ export const DOC_ROUTES: DocRoute[] = [
     ...site,
   },
 
+  {
+    method: 'get',
+    path: `${P}/careers/page`,
+    tag: 'Public: careers',
+    summary: 'The careers page (/careers): texts, lists and stats',
+    description:
+      'seo { title, description, indexable }, hero { kickHiring ({count}), kickNone, title, titleHighlight, text, gallery [{ image { url, alt, width, height }, chip { icon, text } | null }] (3), statsLink { small, label } }, stats { openJobs, hiringTeams, remoteJobs } (counted from the open jobs), openings { kick, title, text }, openApplication { enabled, title, text, buttonLabel, email | null }, benefits { kick, title, text, items [{ title, text, icon, tone }] }, why { kick, title, text, image | null, caption { title, text }, reasons [] }, values { kick, title, text, items [] }, process { kick, title, text, steps [{ title, text, focus, icon, tone }], finish { title, text } }, faq { kick, title, text, items [{ question, answer }] }, jobPage { sections { about, responsibilities, requirements, niceToHave, skills, offer, overview, process, others }, apply { kick, title ({job}), text, checklist [{ title, text, icon }], emailNote ({email}) } }. An empty text means: leave that line out. icon: a react-icons lu name. tone: p, s or t. 404 NOT_FOUND: this website has no careers page. Tag: `careers`. Cached for 5 minutes.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/careers/application-form`,
+    tag: 'Public: careers',
+    summary: 'The application form: fields, questions, CV rules, consent',
+    description:
+      "fields [{ name, label, placeholder, required, enabled, maxLength }] for fullName, email, phone, location, linkedinUrl, portfolioUrl, coverLetter (in the order to show; fullName and email are always required), questions [{ id, label, type, required, options?, maxLength? }] (on every application of this website, before the job's own), cv { label, required: true, maxBytes: 5242880, types: [pdf, doc, docx], hint }, consent { text, version } | null, success { title, text }. 404 NOT_FOUND: this website has no form. Tag: `careers`. Cached for 5 minutes.",
+    ...site,
+  },
+
   // ───────── Admin: careers ─────────
   {
     method: 'get',
@@ -2095,6 +2120,79 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/careers/jobs/:id`,
     tag: 'Admin: careers',
     summary: 'Delete a draft that was never published (409 JOB_NOT_DRAFT otherwise)',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/page/:siteId`,
+    tag: 'Admin: careers',
+    summary: "A website's careers page: its fields and lists (saved: false = not made yet)",
+    ...hr,
+  },
+  {
+    method: 'patch',
+    path: `${A}/careers/page/:siteId`,
+    tag: 'Admin: careers',
+    summary: "Change the careers page's own fields (only those sent); makes the page if needed",
+    description: 'The why picture, with width and height, must be 4:5 and at least 1200×1500.',
+    body: pageSchema,
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/page/:siteId/lists/:list`,
+    tag: 'Admin: careers',
+    summary:
+      'Save one list of the careers page whole: gallery, benefits, reasons, values, process-steps, faqs or checklist',
+    description:
+      '`{ items: [...] }` in order. gallery: exactly 3 (or none) { imageUrl, imageAlt, imageWidth, imageHeight, chipIcon, chipText }, 3:2 and at least 1600×1067. benefits, reasons, values: { title, text, icon, tone }. process-steps: the same plus focus. faqs: { question, answer }. checklist: { title, text, icon }.',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/form/:siteId`,
+    tag: 'Admin: careers',
+    summary: "A website's application form: texts, 7 fields, questions, CV rules, consent and its history",
+    ...hr,
+  },
+  {
+    method: 'patch',
+    path: `${A}/careers/form/:siteId`,
+    tag: 'Admin: careers',
+    summary: 'Change the CV label and hint and the thank-you texts',
+    body: formSettingsSchema,
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/form/:siteId/fields`,
+    tag: 'Admin: careers',
+    summary: 'Save the 7 usual fields (each once, in order); full name and email stay on and required',
+    body: formFieldsSchema,
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/form/:siteId/questions`,
+    tag: 'Admin: careers',
+    summary: 'Save the questions on every application of this website',
+    body: questionsSchema,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/form/:siteId/consent`,
+    tag: 'Admin: careers',
+    summary: 'Every consent version, newest first',
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/form/:siteId/consent`,
+    tag: 'Admin: careers',
+    summary: 'A new consent version (400 when the text is the same as now)',
+    body: consentSchema,
+    ok: 201,
     ...hr,
   },
 ];
