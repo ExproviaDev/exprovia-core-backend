@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { resend } from '../config/resend';
 import { careerApplications, sites, type CareerApplication } from '../db/schema';
 import { escapeHtml } from '../lib/html';
+import { mailHtml } from './careerEmailTemplate.service';
 
 /*
  * The two emails of a new application, sent after the response (the applicant never waits for Resend):
@@ -19,17 +20,20 @@ const p = (html: string) => `<p>${html}</p>`;
 
 export function candidateEmail(a: CareerApplication, siteName: string) {
   const what = a.jobTitleAtApply ? `the ${a.jobTitleAtApply} role` : 'an open application';
-  const first = a.fullName.trim().split(/\s+/)[0] ?? a.fullName;
+  // anyone can send the form with someone else's address: a "name" that is a link must not reach them
+  const word = a.fullName.trim().split(/\s+/)[0] ?? '';
+  const first = !word || /[/@]|\.[a-z]{2,}/i.test(word) ? 'there' : word;
   return {
     subject: oneLine(`We received your application (${a.reference})`),
-    html: [
-      p(`Hi ${escapeHtml(first)},`),
-      p(
-        `Thank you for applying to ${escapeHtml(siteName)} for ${escapeHtml(what)}. We have your application and CV.`,
-      ),
-      p(`Your reference is <strong>${escapeHtml(a.reference)}</strong>. Quote it if you write to us.`),
-      p('We read every application and will be in touch.'),
-    ].join(''),
+    html: mailHtml(
+      [
+        `Hi ${first},`,
+        `Thank you for applying to ${siteName} for ${what}. We have your application and CV.`,
+        `Your reference is ${a.reference}. Quote it if you write to us.`,
+        'We read every application and will be in touch.',
+      ].join('\n\n'),
+      { siteName, reference: a.reference },
+    ),
   };
 }
 
@@ -60,13 +64,14 @@ export async function deliver(
   subject: string,
   html: string,
   replyTo?: string | null,
+  files: { name: string; mime: string; bytes: Buffer }[] = [],
 ): Promise<Sent> {
   if (!resend) {
     if (env.isProd) {
       console.error('[careers] RESEND_API_KEY is not set: email not sent');
       return { ok: false, error: 'Email is not set up on the server (RESEND_API_KEY)' };
     }
-    console.info(`[dev-mail] to=${to.join(',')} subject="${subject}"`);
+    console.info(`[dev-mail] to=${to.join(',')} subject="${subject}" files=${files.length}`);
     return { ok: true, id: null };
   }
   const { data, error } = await resend.emails.send({
@@ -75,6 +80,15 @@ export async function deliver(
     subject,
     html,
     ...(replyTo ? { replyTo } : {}),
+    ...(files.length
+      ? {
+          attachments: files.map((f) => ({
+            filename: f.name,
+            content: f.bytes.toString('base64'),
+            contentType: f.mime,
+          })),
+        }
+      : {}),
   });
   if (error) {
     console.error('[careers] resend error', error);

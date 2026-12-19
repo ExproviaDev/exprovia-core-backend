@@ -9,6 +9,7 @@ import {
   smallint,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -169,8 +170,8 @@ export const careerApplicationEmails = pgTable(
     applicationId: uuid('application_id')
       .notNull()
       .references(() => careerApplications.id, { onDelete: 'cascade' }),
-    /** the template it started from */
-    template: careerApplicationStatus('template'),
+    /** the name of the template it started from, as it was then */
+    template: varchar('template', { length: 80 }),
     to: varchar('to_email', { length: 254 }).notNull(),
     subject: varchar('subject', { length: 200 }).notNull(),
     body: text('body').notNull(),
@@ -183,17 +184,50 @@ export const careerApplicationEmails = pgTable(
   (t) => [index('idx_career_application_emails_app').on(t.applicationId, t.sentAt)],
 );
 
+/** What an email from the inbox may carry. The total stays under the 10 MB limit of an admin request */
+export const CAREER_MAIL_FILES = { maxFiles: 5, maxTotalBytes: 8 * 1024 * 1024 } as const;
+export const CAREER_MAIL_MIMES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg' } as const;
+
+/** The files that went with an email (an offer letter …), kept as they were sent */
+export const careerApplicationEmailFiles = pgTable(
+  'career_application_email_files',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    emailId: uuid('email_id')
+      .notNull()
+      .references(() => careerApplicationEmails.id, { onDelete: 'cascade' }),
+    position: smallint('position').notNull(),
+    name: varchar('name', { length: 200 }).notNull(),
+    mime: varchar('mime', { length: 100 }).notNull(),
+    size: integer('size').notNull(),
+    /** mail/<uuid>.<ext> under CV_STORAGE_DIR */
+    storageKey: varchar('storage_key', { length: 80 }).notNull().unique(),
+  },
+  (t) => [index('idx_career_application_email_files_email').on(t.emailId, t.position)],
+);
+
 /**
- * The text of the status emails HR changed. A status with no row uses the default text in
- * services/careerEmailTemplate.service.ts, so a new environment needs no seed.
+ * The emails HR can start from. Two kinds of row:
+ *   - status set, name null: the text of a status email HR changed. A status with no row uses the
+ *     default in services/careerEmailTemplate.service.ts, so a new environment needs no seed
+ *   - name set, status null: a template HR made (Offer letter, Second interview …)
  */
-export const careerEmailTemplates = pgTable('career_email_templates', {
-  status: careerApplicationStatus('status').primaryKey(),
-  subject: varchar('subject', { length: 200 }).notNull(),
-  body: text('body').notNull(),
-  updatedAt: updatedAt(),
-  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
-});
+export const careerEmailTemplates = pgTable(
+  'career_email_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    status: careerApplicationStatus('status').unique(),
+    name: varchar('name', { length: 80 }),
+    subject: varchar('subject', { length: 200 }).notNull(),
+    body: text('body').notNull(),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    uniqueIndex('uq_career_email_templates_name').on(sql`lower(${t.name})`),
+    check('chk_career_email_templates_kind', sql`(${t.status} IS NULL) <> (${t.name} IS NULL)`),
+  ],
+);
 
 /** EXP-<year>-<n>: one row per year; the insert takes the next number with UPDATE … RETURNING */
 export const careerReferenceCounters = pgTable('career_reference_counters', {

@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { CAREER_APPLICATION_KINDS, CAREER_APPLICATION_STATUSES } from '../db/schema/careerApplications';
 import { paginationQuery, searchQuery } from '../lib/pagination';
-import { CAREER_PLACEHOLDER_RE, CAREER_PLACEHOLDERS } from '../services/careerEmailTemplate.service';
+import {
+  CAREER_PLACEHOLDER_RE,
+  CAREER_PLACEHOLDERS,
+  isStatusName,
+} from '../services/careerEmailTemplate.service';
 
 /*
  * What POST /public/careers/applications (multipart) takes, all of it here in code: nobody can change it
@@ -94,14 +98,21 @@ const mailBody = text(10_000).min(1, 'Fill this in');
 const filledIn = (v: string) => !/\{\{|\}\}/.test(v);
 const LEFTOVER = 'Replace the {{…}} words before sending';
 
-export const applicationEmailSchema = z.object({
+/** A template: the status it belongs to, or the id of one HR made */
+const templateKey = z.union([z.enum(CAREER_APPLICATION_STATUSES), z.string().uuid()]);
+
+export const emailPreviewSchema = z.object({
   subject: mailSubject.refine(filledIn, LEFTOVER),
   body: mailBody.refine(filledIn, LEFTOVER),
+});
+/** The text fields of the multipart form; its files are checked in careerMailFiles.service.ts */
+export const applicationEmailSchema = emailPreviewSchema.extend({
   /** the template it started from, for the log */
-  template: z.enum(CAREER_APPLICATION_STATUSES).optional(),
+  template: opt(templateKey),
 });
 
-export const emailDraftQuery = z.object({ status: z.enum(CAREER_APPLICATION_STATUSES).optional() });
+export const emailDraftQuery = z.object({ template: templateKey.optional() });
+export const emailFileParam = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
 
 const knownWords = (v: string) =>
   [...v.matchAll(CAREER_PLACEHOLDER_RE)].every(([, word]) =>
@@ -109,8 +120,14 @@ const knownWords = (v: string) =>
   ) && filledIn(v.replace(CAREER_PLACEHOLDER_RE, ''));
 const WORDS = `Use only ${CAREER_PLACEHOLDERS.map((p) => `{{${p}}}`).join(', ')}`;
 
-export const templateStatusParam = z.object({ status: z.enum(CAREER_APPLICATION_STATUSES) });
+export const templateKeyParam = z.object({ key: templateKey });
 export const emailTemplateSchema = z.object({
   subject: mailSubject.refine(knownWords, WORDS),
   body: mailBody.refine(knownWords, WORDS),
+});
+/** A template HR makes: the same, with a name of its own */
+export const namedTemplateSchema = emailTemplateSchema.extend({
+  name: line(80)
+    .min(1, 'Fill this in')
+    .refine((v) => !isStatusName(v), 'A status email already has this name'),
 });
