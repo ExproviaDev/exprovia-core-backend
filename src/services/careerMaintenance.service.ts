@@ -6,8 +6,8 @@ import {
   careerApplications,
   careerJobs,
 } from '../db/schema';
-import { clearCareersCache } from './careerCache';
 import { utcToday } from './careerOpen';
+import { careerJobTarget, refreshCareers } from './careerRevalidation';
 import { cvStorage } from './cvStorage.service';
 
 /*
@@ -27,7 +27,14 @@ export async function closeExpired() {
     .set({ status: 'closed', closedReason: 'expired', closedAt: new Date() })
     .where(and(eq(careerJobs.status, 'published'), lt(careerJobs.closesAt, utcToday)))
     .returning({ id: careerJobs.id, slug: careerJobs.slug });
-  if (rows.length) await clearCareersCache();
+  if (rows.length)
+    await refreshCareers(
+      'career-job.expired',
+      await careerJobTarget(
+        rows.map((r) => r.id),
+        true,
+      ),
+    );
   return rows;
 }
 

@@ -5,7 +5,7 @@ import { careerDepartments, careerJobs } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
-import { clearCareersCache } from '../../services/careerCache';
+import { refreshDepartments } from '../../services/careerRevalidation';
 import { idParam } from '../../validators/common.validator';
 import { departmentSchema, updateDepartmentSchema } from '../../validators/career.validator';
 import { reorderIdsSchema } from '../../validators/service.validator';
@@ -59,7 +59,7 @@ r.post('/', validate('json', departmentSchema), async (c) => {
     .insert(careerDepartments)
     .values({ ...body, position: Number(last?.v ?? -1) + 1 })
     .returning();
-  await clearCareersCache();
+  await refreshDepartments('career-department.create');
   return c.json({ success: true, data: row }, 201);
 });
 
@@ -73,7 +73,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateDepartmentSch
     .where(eq(careerDepartments.id, id))
     .returning();
   if (!row) throw notFound('Department');
-  await clearCareersCache();
+  await refreshDepartments('career-department.update');
   return c.json({ success: true, data: row });
 });
 
@@ -90,7 +90,7 @@ r.put('/reorder', validate('json', reorderIdsSchema), async (c) => {
   await db.execute(
     sql`UPDATE ${careerDepartments} SET position = v.ord, updated_at = now() FROM (VALUES ${values}) AS v(id, ord) WHERE ${careerDepartments.id} = v.id`,
   );
-  await clearCareersCache();
+  await refreshDepartments('career-department.reorder');
   return c.json({ success: true, data: { reordered: ids.length } });
 });
 
@@ -111,7 +111,7 @@ r.delete('/:id', validate('param', idParam), async (c) => {
     .where(eq(careerDepartments.id, id))
     .returning({ id: careerDepartments.id });
   if (!row) throw notFound('Department');
-  await clearCareersCache();
+  await refreshDepartments('career-department.delete');
   return c.json({ success: true, data: { deleted: true } });
 });
 
