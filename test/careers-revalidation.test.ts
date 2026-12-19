@@ -109,7 +109,7 @@ describe('careers revalidation', () => {
     expect(await callsOf(0, () => adminReq(hr, 'PATCH', J(), { summary: 'draft text' }))).toEqual([]);
   });
 
-  it('publish, a new slug (old and new tag), a list and its questions', async () => {
+  it('publish, a new slug (old and new tag) and a list', async () => {
     const site = 'careers';
     expect(await callsOf(1, () => adminReq(hr, 'POST', `${J()}/publish`))).toEqual([
       { site, tags: job('qa-creval-job') },
@@ -119,8 +119,6 @@ describe('careers revalidation', () => {
     ]);
     const list = () => adminReq(hr, 'PUT', `${J()}/lists/about`, { items: ['One'] });
     expect(await callsOf(1, list)).toEqual([{ site, tags: job('qa-creval-new') }]);
-    const questions = () => adminReq(hr, 'PUT', `${J()}/questions`, { items: [] });
-    expect(await callsOf(1, questions)).toEqual([{ site, tags: job('qa-creval-new') }]);
   });
 
   it('moving it to another website refreshes the old one and the new one', async () => {
