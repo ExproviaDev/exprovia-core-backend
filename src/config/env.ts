@@ -24,6 +24,17 @@ const EnvSchema = z.object({
   MARKETING_REPLY_TO: z.string().optional(),
   // Resend → Webhooks: without it, delivered / bounced / complained are not recorded
   RESEND_WEBHOOK_SECRET: z.string().optional(),
+  // Careers: where CVs are kept on the server's disk (a Docker volume in production). Not set: dev and
+  // test use .data/cv; production refuses applications (503) rather than lose a CV
+  CV_STORAGE_DIR: z.string().optional(),
+  // ClamAV (clamd) scans every CV before it is kept. Not set: production refuses applications (503);
+  // dev and test skip the scan
+  CLAMAV_HOST: z.string().optional(),
+  CLAMAV_PORT: z.coerce.number().int().default(3310),
+  // careers emails: from (a Resend-verified domain; not set: LEAD_NOTIFY_FROM), and who hears about a
+  // new application (comma separated; the first one gets the applicants' replies)
+  CAREERS_NOTIFY_FROM: z.string().optional(),
+  CAREERS_NOTIFY_TO: z.string().optional(),
   // Swagger docs at /api/docs. Not set: on in dev and test, off in production (it lists every admin route)
   API_DOCS: z
     .enum(['true', 'false'])

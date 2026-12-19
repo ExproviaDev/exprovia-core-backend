@@ -38,14 +38,15 @@ pub.use(
   }),
 );
 
-pub.use(
-  '*',
-  bodyLimit({
-    maxSize: 100 * 1024,
-    onError: () => {
-      throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
-    },
-  }),
+const smallBody = bodyLimit({
+  maxSize: 100 * 1024,
+  onError: () => {
+    throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
+  },
+});
+// every body is small, except a careers application with its CV: that route sets its own 6 MB limit
+pub.use('*', (c, next) =>
+  c.req.method === 'POST' && c.req.path.endsWith('/careers/applications') ? next() : smallBody(c, next),
 );
 
 // 3) every public route needs x-site-key

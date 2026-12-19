@@ -8,3 +8,4 @@ coverage
 backups/
 pr-body.md
 .DS_Store
+.data/

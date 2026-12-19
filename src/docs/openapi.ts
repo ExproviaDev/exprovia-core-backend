@@ -130,11 +130,19 @@ import {
   publicInsightsQuery,
   updateInsightCategorySchema,
 } from '../validators/insight.validator';
+import {
+  applicationListQuery,
+  applicationNoteSchema,
+  emailDraftQuery,
+  emailPreviewSchema,
+  namedTemplateSchema,
+  updateApplicationSchema,
+} from '../validators/careerApplication.validator';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 /** site = x-site-key header · admin = dashboard login · none = open (email links, health) · webhook = Resend signature */
 type Auth = 'site' | 'admin' | 'none' | 'webhook';
-type Produces = 'json' | 'csv' | 'xlsx' | 'html';
+type Produces = 'json' | 'csv' | 'xlsx' | 'html' | 'file';
 
 export type DocRoute = {
   method: Method;
@@ -1958,6 +1966,17 @@ export const DOC_ROUTES: DocRoute[] = [
     ...site,
   },
 
+  {
+    method: 'post',
+    path: `${P}/careers/applications`,
+    tag: 'Public: careers',
+    summary: 'Send an application (multipart, from the website server)',
+    description:
+      'multipart/form-data, sent by the website\'s server (never the browser: the site key stays secret), with x-forwarded-for = the applicant\'s IP and user-agent. Fields: job (a job slug; open-application or none = an open application), fullName (required, 2–255), email (required, at most 254), phone (6–30: digits, spaces, + ( ) -), location (at most 255), linkedinUrl and portfolioUrl (http or https, at most 500), coverLetter (at most 5000), consent = "true", cv (the file: PDF, DOC or DOCX, at most 5 MB; its bytes decide the type, a Word file with macros is refused, ClamAV scans it), website (hidden bot trap, keep empty). Other keys and jobTitle are ignored. 201 { id, reference }. Errors: 400 VALIDATION_ERROR with details and fields (by path: fullName, cv); 404 JOB_CLOSED (closed, past its day, or not on this site); 409 DUPLICATE_APPLICATION (same email and job within 30 days); 413 / 415 INVALID_FILE; 429 RATE_LIMITED + Retry-After (5 an hour per applicant IP, 3 a day per email); 503 SERVICE_UNAVAILABLE (CV storage or virus scan down: try again later).',
+    ...site,
+    ok: 201,
+  },
+
   // ───────── Admin: careers ─────────
   {
     method: 'get',
@@ -2115,6 +2134,162 @@ export const DOC_ROUTES: DocRoute[] = [
     summary: 'Delete a draft that was never published (409 JOB_NOT_DRAFT otherwise)',
     ...hr,
   },
+  {
+    method: 'get',
+    path: `${A}/careers/applications`,
+    tag: 'Admin: careers',
+    summary: 'The applications inbox, newest first',
+    description: LIST,
+    query: applicationListQuery,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/jobs`,
+    tag: 'Admin: careers',
+    summary: 'Jobs that have applications, with how many: the job filter (jobId null = open applications)',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/export.csv`,
+    tag: 'Admin: careers',
+    summary: 'The applications of the same filters as CSV (at most 10 000)',
+    query: applicationListQuery,
+    produces: 'csv',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/export.xlsx`,
+    tag: 'Admin: careers',
+    summary: 'The same export as an Excel file',
+    query: applicationListQuery,
+    produces: 'xlsx',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/:id`,
+    tag: 'Admin: careers',
+    summary: 'One application: its fields, history, notes and sent emails',
+    ...hr,
+  },
+  {
+    method: 'patch',
+    path: `${A}/careers/applications/:id`,
+    tag: 'Admin: careers',
+    summary: 'Change the status, rating or reviewer (null clears the last two)',
+    description:
+      'Only the fields sent change, and each real change is one line in the history. No email is sent. assignedTo must be an active HR user or super admin.',
+    body: updateApplicationSchema,
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/applications/:id/notes`,
+    tag: 'Admin: careers',
+    summary: 'Add a note (the applicant never sees it)',
+    body: applicationNoteSchema,
+    ok: 201,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/:id/cv`,
+    tag: 'Admin: careers',
+    summary: 'Download the CV (written in the history)',
+    description:
+      'The file as an attachment, never cached. 404 CV_MISSING: the file is not on the server any more.',
+    produces: 'file',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/:id/email-draft`,
+    tag: 'Admin: careers',
+    summary: 'A template filled in for this applicant, to change and send',
+    description:
+      "?template= picks one by its key: a status, or the id of a template HR made. Without it, the application's own status.",
+    query: emailDraftQuery,
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/applications/:id/email`,
+    tag: 'Admin: careers',
+    summary: 'Send the applicant an email, with files',
+    description:
+      'multipart/form-data: subject (at most 200), body (plain text, at most 10000; http(s) addresses become links), template (optional: the key it started from, for the log), files (repeat it: PDF, PNG or JPG, at most 5 and 8 MB together; the bytes decide the type, ClamAV scans each). Sent once, now, with reply-to CAREERS_NOTIFY_TO. A {{word}} left in it is 400. 400 / 413 / 415 INVALID_FILE on `files`; 503 SERVICE_UNAVAILABLE: file storage or the virus scan is down (an email without files still goes); 502 EMAIL_FAILED: not sent (the try is in the emails of the application).',
+    ok: 201,
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/applications/:id/email-preview`,
+    tag: 'Admin: careers',
+    summary: 'The email as the applicant would see it (to, replyTo, subject, html). Nothing is sent',
+    body: emailPreviewSchema,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/:id/email-files/:fileId`,
+    tag: 'Admin: careers',
+    summary: 'Download a file that went with one of the emails',
+    description: 'The ids are in emails[].files of the application. 404 FILE_MISSING: not on the server.',
+    produces: 'file',
+    ...hr,
+  },
+  {
+    method: 'delete',
+    path: `${A}/careers/applications/:id`,
+    tag: 'Admin: careers',
+    summary: 'Delete an application with its CV, email files, notes and history for good',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/reviewers`,
+    tag: 'Admin: careers',
+    summary: 'Who an application can be given to: active HR users and super admins (id, name)',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/email-templates`,
+    tag: 'Admin: careers',
+    summary: 'The email templates: the seven status ones (with the defaults), then the ones HR made',
+    description: 'key is the status, or the id of a template HR made (its status and defaults are null).',
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/email-templates`,
+    tag: 'Admin: careers',
+    summary: 'Make a template',
+    description: 'A name already used is 409 CONFLICT. Words: as in PUT.',
+    body: namedTemplateSchema,
+    ok: 201,
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/email-templates/:key`,
+    tag: 'Admin: careers',
+    summary: 'Change a template',
+    description:
+      'A template HR made also takes (and needs) its name; a status one has no name to change. Words: {{firstName}}, {{name}}, {{job}}, {{reference}}, {{site}}. Any other {{word}} is 400.',
+    body: namedTemplateSchema.partial({ name: true }),
+    ...hr,
+  },
+  {
+    method: 'delete',
+    path: `${A}/careers/email-templates/:key`,
+    tag: 'Admin: careers',
+    summary: 'Delete a template HR made, or put a status one back to its default text',
+    ...hr,
+  },
 ];
 
 // ───────── Building the OpenAPI document ─────────
@@ -2175,6 +2350,7 @@ const MEDIA: Record<Produces, string> = {
   csv: 'text/csv',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   html: 'text/html',
+  file: 'application/octet-stream',
 };
 
 function errors(r: DocRoute): Json {

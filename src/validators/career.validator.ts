@@ -35,7 +35,7 @@ const countryCode = z
   .transform((v) => v.toUpperCase())
   .refine(isCountry, 'Pick a country from the list');
 
-const careerSlug = slugSchema.max(160, 'At most 160 characters');
+export const careerSlug = slugSchema.max(160, 'At most 160 characters');
 
 // ───────── Departments ─────────
 

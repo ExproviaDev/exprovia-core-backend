@@ -19,3 +19,21 @@ export function clientIp(c: Context): string {
     return 'unknown'; // test-এ (app.request) socket থাকে না
   }
 }
+
+/**
+ * The applicant's IP for careers applications. They reach us through the website's own server, which
+ * holds the site key and puts the applicant's IP in x-forwarded-for; our proxy then adds that server's
+ * IP at the end. So a request with no Origin (server to server, behind the site key) counts the one
+ * before the last. A browser request (Origin set) counts the last, as clientIp does. Without this every
+ * applicant would share the website server's IP and one limit.
+ */
+export function applicantIp(c: Context): string {
+  if (env.TRUST_PROXY && !c.req.header('origin')) {
+    const parts = (c.req.header('x-forwarded-for') ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length >= 2) return parts.at(-2)!;
+  }
+  return clientIp(c);
+}

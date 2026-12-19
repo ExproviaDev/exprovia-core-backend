@@ -8,6 +8,9 @@ const fromFile = (file: string): Record<string, string> =>
 const fileEnv = { ...fromFile('.env'), ...fromFile('.env.test') };
 for (const [key, value] of Object.entries(fileEnv)) process.env[key] ??= value;
 process.env.NODE_ENV = 'test';
+// x-forwarded-for is read, so a test can act as many visitors (careers counts applicants by IP);
+// a request without the header still counts as one visitor, as before
+process.env.TRUST_PROXY = 'true';
 // Tests never send real email, even when .env has Resend settings for local runs
 delete process.env.RESEND_API_KEY;
 delete process.env.RESEND_WEBHOOK_SECRET;
