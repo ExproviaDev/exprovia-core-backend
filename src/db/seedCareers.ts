@@ -31,6 +31,8 @@ type DemoJob = {
   level: string;
   experience: string;
   base?: { currency: string; min: number; max: number; unit: 'YEAR' | 'MONTH' };
+  /** without an amount */
+  salaryType?: 'negotiable' | 'competitive';
   place?: Place;
   /** remote: only people in these countries */
   countries?: string[];
@@ -138,6 +140,7 @@ const DEMO_JOBS: DemoJob[] = [
     level: 'Entry level',
     experience: 'Students & graduates',
     countries: ['US', 'BD'],
+    salaryType: 'competitive',
     postedDaysAgo: 1,
     closesInDays: 60,
     summary:
@@ -196,6 +199,13 @@ export async function seedCareers() {
   );
   let added = 0;
   for (const j of DEMO_JOBS.filter((x) => !have.has(x.slug))) {
+    const pay = {
+      salaryType: j.base ? ('amount' as const) : (j.salaryType ?? ('none' as const)),
+      baseSalaryCurrency: j.base?.currency ?? null,
+      baseSalaryMin: j.base?.min ?? null,
+      baseSalaryMax: j.base?.max ?? null,
+      baseSalaryUnit: j.base?.unit ?? null,
+    };
     await db.transaction(async (tx) => {
       const [job] = await tx
         .insert(careerJobs)
@@ -209,11 +219,8 @@ export async function seedCareers() {
           employment: j.employment,
           level: j.level,
           experience: j.experience,
-          salary: j.base ? salaryText(j.base.currency, j.base.min, j.base.max, j.base.unit) : null,
-          baseSalaryCurrency: j.base?.currency ?? null,
-          baseSalaryMin: j.base?.min ?? null,
-          baseSalaryMax: j.base?.max ?? null,
-          baseSalaryUnit: j.base?.unit ?? null,
+          ...pay,
+          salary: salaryText(pay),
           jobCity: j.place?.city ?? null,
           jobRegion: j.place?.region ?? null,
           jobCountry: j.place?.country ?? null,

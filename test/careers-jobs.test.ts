@@ -320,7 +320,10 @@ describe('careers: job lifecycle in the dashboard', () => {
         employment: 'contract',
       }),
     );
-    const half = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { baseSalaryCurrency: 'USD' });
+    const half = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, {
+      salaryType: 'amount',
+      baseSalaryCurrency: 'USD',
+    });
     expect(half.status).toBe(400);
     expect(await pathsOf(half)).toEqual(['baseSalaryUnit', 'baseSalaryMin', 'baseSalaryMax']);
     const fake = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { closesAt: '2027-02-30' });
@@ -343,6 +346,7 @@ describe('careers: job lifecycle in the dashboard', () => {
   it('makes the salary and location lines from what was picked', async () => {
     const patch = (body: object) => adminReq(hr, 'PATCH', `/careers/jobs/${id}`, body);
     const pay = {
+      salaryType: 'amount',
       baseSalaryCurrency: 'USD',
       baseSalaryUnit: 'YEAR',
       baseSalaryMin: 90000,
@@ -360,8 +364,24 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect((await ok(patch(bdt))).data.salary).toBe('BDT 50,500 – BDT 80,000 / month');
     expect(await pathsOf(await patch({ baseSalaryMin: 90000 }))).toEqual(['baseSalaryMax']);
     expect(await pathsOf(await patch({ baseSalaryCurrency: 'XXX' }))).toEqual(['baseSalaryCurrency']);
-    const none = { baseSalaryCurrency: null, baseSalaryUnit: null, baseSalaryMin: null, baseSalaryMax: null };
-    expect((await ok(patch(none))).data.salary).toBeNull();
+    const open = (await ok(patch({ salaryType: 'amount_negotiable' }))).data;
+    expect(open.salary).toBe('BDT 50,500 – BDT 80,000 / month (negotiable)');
+    expect(await pathsOf(await patch({ baseSalaryMin: null }))).toEqual(['baseSalaryMin']);
+    // no amount: the numbers go
+    const empty = {
+      baseSalaryCurrency: null,
+      baseSalaryUnit: null,
+      baseSalaryMin: null,
+      baseSalaryMax: null,
+    };
+    for (const [salaryType, salary] of [
+      ['negotiable', 'Negotiable salary'],
+      ['competitive', 'Competitive salary'],
+      ['none', null],
+    ])
+      expect((await ok(patch({ salaryType }))).data).toMatchObject({ salaryType, salary, ...empty });
+    expect(await pathsOf(await patch({ baseSalaryMin: 5 }))).toEqual(['salaryType']);
+    expect(await pathsOf(await patch({ salaryType: 'huge' }))).toEqual(['salaryType']);
 
     const read = async () => (await ok(adminReq(hr, 'GET', `/careers/jobs/${id}`))).data;
     const dhaka = { city: 'Dhaka', region: 'Dhaka Division', country: 'BD' };

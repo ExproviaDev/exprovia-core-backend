@@ -71,15 +71,43 @@ async function assertDepartment(id: string) {
 
 const SALARY_FIELDS = ['baseSalaryCurrency', 'baseSalaryUnit', 'baseSalaryMin', 'baseSalaryMax'] as const;
 
-/** The salary line, made again when a salary field is sent; none of them filled: no salary on the page */
+/**
+ * The salary columns and line, made again when any of them is sent. A type with an amount needs all four
+ * base fields; any other type has none, so they are emptied.
+ */
 function salaryChange(before: CareerJob, patch: UpdateJobInput) {
-  if (SALARY_FIELDS.every((k) => patch[k] === undefined)) return {};
-  const v = { ...before, ...patch };
-  return {
-    salary: v.baseSalaryCurrency
-      ? salaryText(v.baseSalaryCurrency, v.baseSalaryMin!, v.baseSalaryMax!, v.baseSalaryUnit!)
-      : null,
+  if (patch.salaryType === undefined && SALARY_FIELDS.every((k) => patch[k] === undefined)) return {};
+  const v = {
+    salaryType: patch.salaryType ?? before.salaryType,
+    baseSalaryCurrency: patch.baseSalaryCurrency ?? before.baseSalaryCurrency,
+    baseSalaryUnit: patch.baseSalaryUnit ?? before.baseSalaryUnit,
+    baseSalaryMin: patch.baseSalaryMin ?? before.baseSalaryMin,
+    baseSalaryMax: patch.baseSalaryMax ?? before.baseSalaryMax,
   };
+  if (v.salaryType !== 'amount' && v.salaryType !== 'amount_negotiable') {
+    if (SALARY_FIELDS.some((k) => patch[k] != null))
+      throw fieldError(400, 'VALIDATION_ERROR', 'salaryType', 'Pick a type with an amount for these numbers');
+    const none = {
+      ...v,
+      baseSalaryCurrency: null,
+      baseSalaryUnit: null,
+      baseSalaryMin: null,
+      baseSalaryMax: null,
+    };
+    return { ...none, salary: salaryText(none) };
+  }
+  // null = emptied in the form: missing, even when the job had one
+  const empty = SALARY_FIELDS.filter((k) => patch[k] === null || v[k] == null);
+  if (empty.length)
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'The salary is not complete',
+      empty.map((path) => ({ path, message: 'Fill this in' })),
+    );
+  if (v.baseSalaryMin! > v.baseSalaryMax!)
+    throw fieldError(400, 'VALIDATION_ERROR', 'baseSalaryMax', 'This must not be below the first amount');
+  return { ...v, salary: salaryText(v) };
 }
 
 /**
@@ -115,19 +143,9 @@ async function locationChange(before: CareerJob, patch: UpdateJobInput) {
   };
 }
 
-/** The job after this change must still fit together: base salary all or none, dates in order */
+/** The job after this change must still fit together: dates in order */
 function assertFits(before: CareerJob, patch: UpdateJobInput) {
   const v = { ...before, ...patch };
-  const empty = SALARY_FIELDS.filter((k) => v[k] == null);
-  if (empty.length && empty.length < SALARY_FIELDS.length)
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
-      'The salary is not complete',
-      empty.map((path) => ({ path, message: 'Fill this in too, or leave the whole salary empty' })),
-    );
-  if (!empty.length && v.baseSalaryMin! > v.baseSalaryMax!)
-    throw fieldError(400, 'VALIDATION_ERROR', 'baseSalaryMax', 'This must not be below the first amount');
   if (v.postedAt && v.closesAt && v.closesAt < v.postedAt)
     throw fieldError(
       400,
@@ -226,6 +244,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateJobSchema), a
   if (body.slug && body.slug !== before.slug) await assertSlugFree(body.slug, id);
   if (body.departmentId) await assertDepartment(body.departmentId);
   assertFits(before, body);
+  const salary = salaryChange(before, body);
   const where = await locationChange(before, { ...body, place, remoteCountries });
   const target = await careerJobTarget([id]);
   const row = await db.transaction(async (tx) => {
@@ -234,7 +253,7 @@ r.patch('/:id', validate('param', idParam), validate('json', updateJobSchema), a
       .update(careerJobs)
       .set({
         ...body,
-        ...salaryChange(before, body),
+        ...salary,
         ...where?.fields,
         updatedBy: c.get('user').id,
         updatedAt: new Date(),
@@ -406,7 +425,7 @@ r.delete('/:id', validate('param', idParam), async (c) => {
     throw new AppError(
       409,
       'JOB_NOT_DRAFT',
-      'Only a draft that was never published can be deleted. Archive it instead.',
+      'Only a draft that was never published can be deleted. Close it instead.',
     );
   await db.delete(careerJobs).where(eq(careerJobs.id, id));
   return c.json({ success: true, data: { deleted: true } });
