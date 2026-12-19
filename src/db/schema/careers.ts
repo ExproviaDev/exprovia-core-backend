@@ -41,6 +41,15 @@ export const CAREER_EMPLOYMENTS = ['full_time', 'part_time', 'contract', 'intern
 export const careerEmployment = pgEnum('career_employment', CAREER_EMPLOYMENTS);
 export const CAREER_SALARY_UNITS = ['HOUR', 'DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
 export const careerSalaryUnit = pgEnum('career_salary_unit', CAREER_SALARY_UNITS);
+/** What the page says about pay. The two amount types carry the four base_salary columns, the others none. */
+export const CAREER_SALARY_TYPES = [
+  'none',
+  'amount',
+  'amount_negotiable',
+  'negotiable',
+  'competitive',
+] as const;
+export const careerSalaryType = pgEnum('career_salary_type', CAREER_SALARY_TYPES);
 export const CAREER_CLOSED_REASONS = ['manual', 'expired'] as const;
 export const careerClosedReason = pgEnum('career_closed_reason', CAREER_CLOSED_REASONS);
 
@@ -74,6 +83,7 @@ export const careerJobs = pgTable(
     employment: careerEmployment('employment').notNull().default('full_time'),
     level: varchar('level', { length: 100 }).notNull().default(''),
     experience: varchar('experience', { length: 100 }).notNull().default(''),
+    salaryType: careerSalaryType('salary_type').notNull().default('none'),
     salary: varchar('salary', { length: 120 }), // as shown: "$70k – $95k / year"; null = not shown
     // for the search engines' JobPosting: all four or none
     baseSalaryCurrency: char('base_salary_currency', { length: 3 }),
@@ -107,6 +117,10 @@ export const careerJobs = pgTable(
       sql`(${t.baseSalaryCurrency} IS NULL AND ${t.baseSalaryMin} IS NULL AND ${t.baseSalaryMax} IS NULL AND ${t.baseSalaryUnit} IS NULL)
         OR (${t.baseSalaryCurrency} IS NOT NULL AND ${t.baseSalaryMin} IS NOT NULL AND ${t.baseSalaryMax} IS NOT NULL AND ${t.baseSalaryUnit} IS NOT NULL
             AND ${t.baseSalaryMin} >= 0 AND ${t.baseSalaryMin} <= ${t.baseSalaryMax})`,
+    ),
+    check(
+      'chk_career_jobs_salary_type',
+      sql`(${t.salaryType} IN ('amount', 'amount_negotiable')) = (${t.baseSalaryCurrency} IS NOT NULL)`,
     ),
     check(
       'chk_career_jobs_dates',

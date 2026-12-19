@@ -379,6 +379,13 @@
       "when": 1797661498538,
       "tag": "0053_drop_career_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797662933934,
+      "tag": "0054_career_salary_type",
+      "breakpoints": true
     }
   ]
 }

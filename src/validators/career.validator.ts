@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   CAREER_EMPLOYMENTS,
   CAREER_JOB_STATUSES,
+  CAREER_SALARY_TYPES,
   CAREER_SALARY_UNITS,
   CAREER_WORKPLACES,
 } from '../db/schema';
@@ -97,6 +98,8 @@ const jobFields = {
   employment: z.enum(CAREER_EMPLOYMENTS),
   level: z.union([z.enum(JOB_LEVELS), z.literal('')], 'Pick a level from the list'),
   experience: plain(100),
+  salaryType: z.enum(CAREER_SALARY_TYPES, 'Pick one from the list'),
+  /** the four below: only with a type that has an amount, and then all of them */
   baseSalaryCurrency: opt(z.enum(SALARY_CURRENCIES, 'Pick a currency from the list')),
   baseSalaryMin: opt(z.number().int('Use a whole number').min(0).max(100_000_000)),
   baseSalaryMax: opt(z.number().int('Use a whole number').min(0).max(100_000_000)),
