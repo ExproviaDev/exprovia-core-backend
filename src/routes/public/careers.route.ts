@@ -3,10 +3,10 @@ import { AppError } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { jobSlugParam, publicJobsQuery } from '../../validators/career.validator';
 import { careerCached } from '../../services/careerCache';
-import { careerStats, departmentList, jobBoardPage, openJobPage } from '../../services/careerJobList.service';
+import { careerStats, departmentList, jobBoardPage, jobPage } from '../../services/careerJobList.service';
 import type { AppEnv } from '../../types';
 
-// The website's /careers and /careers/<slug> (the careers spec, part 2). Only open jobs of this website.
+// The website's /careers and /careers/<slug> (the careers spec, part 2). Only this website's jobs.
 const r = new Hono<AppEnv>();
 
 // GET /careers/departments — the job board's tabs
@@ -15,7 +15,7 @@ r.get('/departments', async (c) => {
   return c.json({ success: true, data: await careerCached(site.id, ['departments'], departmentList) });
 });
 
-// GET /careers/jobs?department=&workplace=&employment=&q=&exclude=&sort=&limit=&cursor=
+// GET /careers/jobs?department=&workplace=&employment=&q=&exclude=&closed=&sort=&limit=&cursor=
 r.get('/jobs', validate('query', publicJobsQuery), async (c) => {
   const site = c.get('site');
   const q = c.req.valid('query');
@@ -27,6 +27,7 @@ r.get('/jobs', validate('query', publicJobsQuery), async (c) => {
     `q=${(q.q ?? '').toLowerCase()}`,
     `x=${q.exclude ?? ''}`,
     `s=${q.sort}`,
+    `o=${q.closed ? 'all' : 'open'}`,
     String(q.limit),
     c.req.query('cursor') ?? 'first',
   ];
@@ -34,12 +35,13 @@ r.get('/jobs', validate('query', publicJobsQuery), async (c) => {
   return c.json({ success: true, data });
 });
 
-// GET /careers/jobs/:slug — 404 JOB_NOT_FOUND when it is a draft, closed, past its closing day or not here
+// GET /careers/jobs/:slug — status closed for 30 days after its closing day; 404 JOB_NOT_FOUND
+// when it is a draft, closed by HR, over for longer, or not here
 r.get('/jobs/:slug', validate('param', jobSlugParam), async (c) => {
   const site = c.get('site');
   const { slug } = c.req.valid('param');
-  const data = await careerCached(site.id, ['job', slug], () => openJobPage(site.id, slug), true);
-  if (!data) throw new AppError(404, 'JOB_NOT_FOUND', 'This job is not open');
+  const data = await careerCached(site.id, ['job', slug], () => jobPage(site.id, slug), true);
+  if (!data) throw new AppError(404, 'JOB_NOT_FOUND', 'There is no such job here');
   return c.json({ success: true, data });
 });
 

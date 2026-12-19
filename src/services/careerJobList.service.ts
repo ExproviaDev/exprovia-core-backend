@@ -4,11 +4,12 @@ import { careerDepartments, careerJobs, careerJobSkills } from '../db/schema';
 import { encodeCursor } from '../lib/cursor';
 import { likePattern } from '../lib/pagination';
 import type { CareerJobSort, PublicJobsQuery } from '../validators/career.validator';
-import { jobOpenOn } from './careerOpen';
+import { jobOpenOn, jobShownOn, jobTimeOver } from './careerOpen';
 import { cardLists, jobCard, jobDetail } from './careerJobPage.service';
 
 /*
- * The website's job board, done on the server: only open jobs of this website, filtered,
+ * The website's job board, done on the server: the open jobs of this website (with ?closed=true the ones
+ * whose time is over too, always after the open ones), filtered,
  * searched and sorted here, a page at a time after ?cursor=.
  */
 
@@ -41,7 +42,7 @@ const search = (q: string): SQL => {
 
 /** GET /careers/jobs: one page of cards, how many match in all, and the cursor of the next page */
 export async function jobBoardPage(siteId: string, q: PublicJobsQuery) {
-  const conds: SQL[] = [jobOpenOn(siteId)];
+  const conds: SQL[] = [q.closed ? jobShownOn(siteId) : jobOpenOn(siteId)];
   if (q.department)
     conds.push(
       exists(
@@ -60,16 +61,19 @@ export async function jobBoardPage(siteId: string, q: PublicJobsQuery) {
   const where = and(...conds);
   const { key, type, desc: down } = SORT[q.sort];
   const dir = down ? desc : asc;
-  const after = q.cursor
+  const over = sql<boolean>`coalesce(${jobTimeOver}, false)`;
+  const further = q.cursor
     ? sql`(${key}, ${careerJobs.id}) ${down ? sql`<` : sql`>`} (${q.cursor.key}::${type}, ${q.cursor.id}::uuid)`
     : undefined;
+  // after an open job: the open ones further on, then every closed one
+  const after = q.cursor ? (q.cursor.closed ? and(over, further) : or(over, further)) : undefined;
 
   const [rows, [total]] = await Promise.all([
     db
-      .select({ job: careerJobs, key: sql<string>`(${key})::text` })
+      .select({ job: careerJobs, key: sql<string>`(${key})::text`, over })
       .from(careerJobs)
       .where(and(where, after))
-      .orderBy(dir(key), dir(careerJobs.id))
+      .orderBy(asc(over), dir(key), dir(careerJobs.id))
       .limit(q.limit + 1),
     db.select({ total: count() }).from(careerJobs).where(where),
   ]);
@@ -78,7 +82,8 @@ export async function jobBoardPage(siteId: string, q: PublicJobsQuery) {
   const lists = await cardLists(page.map((r) => r.job.id));
   return {
     items: page.map((r) => jobCard(r.job, lists)),
-    nextCursor: rows.length > q.limit && last ? encodeCursor([q.sort, last.key, last.job.id]) : null,
+    nextCursor:
+      rows.length > q.limit && last ? encodeCursor([q.sort, last.key, last.job.id, last.over ? 1 : 0]) : null,
     total: Number(total?.total ?? 0),
   };
 }
@@ -100,12 +105,12 @@ export async function careerStats(siteId: string) {
   };
 }
 
-/** GET /careers/jobs/:slug: the job page, or null when it is not open on this website */
-export async function openJobPage(siteId: string, slug: string) {
+/** GET /careers/jobs/:slug: the job page (status closed when its time is over), or null when not shown here */
+export async function jobPage(siteId: string, slug: string) {
   const [job] = await db
     .select()
     .from(careerJobs)
-    .where(and(eq(careerJobs.slug, slug), jobOpenOn(siteId)));
+    .where(and(eq(careerJobs.slug, slug), jobShownOn(siteId)));
   return job ? jobDetail(job) : null;
 }
 

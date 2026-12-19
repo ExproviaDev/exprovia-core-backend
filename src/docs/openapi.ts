@@ -1934,7 +1934,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'The job board: open jobs of this site',
     description:
-      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
+      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"), closed=true (also the jobs whose closing day passed in the last 30 days, always after the open ones; total counts them too). status is open or closed, daysLeft the days left to apply (0 on the last day and after it, null without a closing day). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
     query: publicJobsQuery,
     ...site,
   },
@@ -1942,9 +1942,9 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/careers/jobs/:slug`,
     tag: 'Public: careers',
-    summary: 'One open job (the job page)',
+    summary: 'One job (the job page)',
     description:
-      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), timeZone { id, label } or null (the hours people work in; the location line already says it), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
+      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), timeZone { id, label } or null (the hours people work in; the location line already says it), postedAt, closesAt (YYYY-MM-DD, null = no end), status (open, or closed for 30 days after the closing day: show it as closed, without Apply), daysLeft, urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], seo { title, description }. 404 JOB_NOT_FOUND: a draft, archived or unknown job, one closed by HR or over for more than 30 days, or one this website does not show. Tag: `career-job:<slug>`.',
     ...site,
   },
 

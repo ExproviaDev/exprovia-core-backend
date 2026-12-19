@@ -191,8 +191,8 @@ const fromLabel = <K extends string>(map: Record<K, string>) => {
 /** closing = the first to close first; title = A to Z */
 export const CAREER_JOB_SORTS = ['newest', 'oldest', 'closing', 'title'] as const;
 export type CareerJobSort = (typeof CAREER_JOB_SORTS)[number];
-/** Where a page of the job board stopped: its sort, and the last job's key (a day, or the title) and id */
-export type CareerJobCursor = { sort: CareerJobSort; key: string; id: string };
+/** Where a page stopped: its sort, and the last job's key (a day, or the title), id, and if it was closed */
+export type CareerJobCursor = { sort: CareerJobSort; key: string; id: string; closed: boolean };
 
 export const publicJobsQuery = z
   .object({
@@ -207,12 +207,19 @@ export const publicJobsQuery = z
     q: searchQuery,
     /** leave this job out (the job page's "Other open positions") */
     exclude: careerSlug.optional(),
+    /** true: also the jobs whose time is over (last 30 days), after the open ones */
+    closed: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     limit: z.coerce.number().int().min(1).max(100).default(20),
     sort: z.enum(CAREER_JOB_SORTS).default('newest'),
-    cursor: cursorParam<CareerJobCursor>(([by, key, id]) => {
+    cursor: cursorParam<CareerJobCursor>(([by, key, id, closed]) => {
       const sort = CAREER_JOB_SORTS.find((v) => v === by);
       if (!sort || typeof key !== 'string' || typeof id !== 'string' || !UUID_RE.test(id)) return null;
-      return (sort === 'title' ? !key.includes('\0') : isRealDate(key)) ? { sort, key, id } : null;
+      return (sort === 'title' ? !key.includes('\0') : isRealDate(key))
+        ? { sort, key, id, closed: closed === 1 }
+        : null;
     }).optional(),
   })
   .refine((q) => !q.cursor || q.cursor.sort === q.sort, {
