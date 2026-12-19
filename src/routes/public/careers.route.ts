@@ -16,10 +16,11 @@ import type { AppEnv } from '../../types';
 // The website's /careers and /careers/<slug> (the careers spec, part 2). Only this website's jobs.
 const r = new Hono<AppEnv>();
 
-// GET /careers/departments — the job board's tabs
+// GET /careers/departments — the job board's tabs, each with its open jobs (so daily)
 r.get('/departments', async (c) => {
   const site = c.get('site');
-  return c.json({ success: true, data: await careerCached(site.id, ['departments'], departmentList) });
+  const data = await careerCached(site.id, ['departments'], () => departmentList(site.id), true);
+  return c.json({ success: true, data });
 });
 
 // GET /careers/jobs?department=&workplace=&employment=&q=&exclude=&closed=&sort=&limit=&cursor=

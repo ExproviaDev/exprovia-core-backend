@@ -194,6 +194,9 @@ export type CareerJobSort = (typeof CAREER_JOB_SORTS)[number];
 /** Where a page stopped: its sort, and the last job's key (a day, or the title), id, and if it was closed */
 export type CareerJobCursor = { sort: CareerJobSort; key: string; id: string; closed: boolean };
 
+/** How many jobs the board loads at a time, without ?limit= */
+export const JOBS_PER_PAGE = 12;
+
 export const publicJobsQuery = z
   .object({
     department: z
@@ -212,7 +215,7 @@ export const publicJobsQuery = z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
-    limit: z.coerce.number().int().min(1).max(100).default(20),
+    limit: z.coerce.number().int().min(1).max(100).default(JOBS_PER_PAGE),
     sort: z.enum(CAREER_JOB_SORTS).default('newest'),
     cursor: cursorParam<CareerJobCursor>(([by, key, id, closed]) => {
       const sort = CAREER_JOB_SORTS.find((v) => v === by);
