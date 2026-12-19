@@ -27,14 +27,7 @@ export async function closeExpired() {
     .set({ status: 'closed', closedReason: 'expired', closedAt: new Date() })
     .where(and(eq(careerJobs.status, 'published'), lt(careerJobs.closesAt, utcToday)))
     .returning({ id: careerJobs.id, slug: careerJobs.slug });
-  if (rows.length)
-    await refreshCareers(
-      'career-job.expired',
-      await careerJobTarget(
-        rows.map((r) => r.id),
-        true,
-      ),
-    );
+  if (rows.length) await refreshCareers('career-job.expired', await careerJobTarget(rows.map((r) => r.id)));
   return rows;
 }
 

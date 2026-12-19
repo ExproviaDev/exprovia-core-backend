@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../config/db';
 import { careerJobs, careerJobSites } from '../db/schema';
 import { clearCareersCache } from './careerCache';
@@ -16,16 +16,24 @@ const NOTHING: RevalTarget = { siteIds: [], tags: [] };
 
 /**
  * These jobs and the websites that show them. Call it before AND after a change (slug, status and
- * websites may change) and merge: a job that is not published either time refreshes nothing.
- * closed: for jobs that were just closed, so are not published any more.
+ * websites may change) and merge. Only a job a website can show refreshes anything: a published one, or
+ * one closed by its closing day (shown as closed for a while).
  */
-export async function careerJobTarget(ids: string[], closed = false): Promise<RevalTarget> {
+export async function careerJobTarget(ids: string[]): Promise<RevalTarget> {
   if (!ids.length) return NOTHING;
   const rows = await db
     .select({ slug: careerJobs.slug, siteId: careerJobSites.siteId })
     .from(careerJobs)
     .innerJoin(careerJobSites, eq(careerJobSites.jobId, careerJobs.id))
-    .where(and(inArray(careerJobs.id, ids), closed ? undefined : eq(careerJobs.status, 'published')));
+    .where(
+      and(
+        inArray(careerJobs.id, ids),
+        or(
+          eq(careerJobs.status, 'published'),
+          and(eq(careerJobs.status, 'closed'), eq(careerJobs.closedReason, 'expired')),
+        ),
+      ),
+    );
   if (!rows.length) return NOTHING;
   return Revalidation.merge({
     siteIds: rows.map((r) => r.siteId),

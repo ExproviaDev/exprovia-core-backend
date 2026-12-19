@@ -268,8 +268,25 @@ describe('the job must be open here', () => {
     const before = storage.files.size;
     const res = await apply(base(slug));
     expect(res.status).toBe(404);
-    expect((await body(res)).error.code).toBe('JOB_CLOSED');
+    const { error } = await body(res);
+    expect(error.code).toBe('JOB_CLOSED');
+    // only a job whose day has passed says so: a draft or another website's job is not given away
+    if (slug === 'qa-apply-yesterday')
+      expect(error.message).toMatch(
+        /^The application time for this job is over\. It closed on \w+ \d{1,2}, \d{4}\.$/,
+      );
+    else expect(error.message).toBe('This job is no longer taking applications');
     expect(storage.files.size).toBe(before);
+  });
+
+  it('closed by itself after its day: the same message, whatever else is wrong in the form', async () => {
+    await addJob(
+      'qa-apply-expired',
+      { status: 'closed', closedReason: 'expired', postedAt: '2026-01-01', closesAt: '2026-01-10' },
+      [mainId],
+    );
+    const { error } = await expectStatus(await apply({ job: 'qa-apply-expired' }), 404);
+    expect(error.message).toBe('The application time for this job is over. It closed on January 10, 2026.');
   });
 
   it('closing today is still open', async () => {

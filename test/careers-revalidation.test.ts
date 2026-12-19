@@ -138,6 +138,14 @@ describe('careers revalidation', () => {
       .where(eq(careerJobs.id, jobId));
     expect(await callsOf(1, closeExpired)).toEqual([{ site: 'second', tags }]);
     expect(await callsOf(0, closeExpired)).toEqual([]);
+    // the website still shows it as closed: an edit, or taking it back to draft, must reach it
+    expect(await callsOf(1, () => adminReq(hr, 'PATCH', J(), { urgent: true }))).toEqual([
+      { site: 'second', tags },
+    ]);
+    expect(await callsOf(1, () => adminReq(hr, 'POST', `${J()}/unpublish`))).toEqual([
+      { site: 'second', tags },
+    ]);
+    expect(await callsOf(0, () => adminReq(hr, 'PATCH', J(), { urgent: false }))).toEqual([]);
   });
 
   it('a department refreshes every website with careers, never one without', async () => {
