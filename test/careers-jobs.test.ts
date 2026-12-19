@@ -332,28 +332,20 @@ describe('careers: job lifecycle in the dashboard', () => {
     await ok(
       adminReq(hr, 'PATCH', `/careers/jobs/${id}`, {
         summary: 'Test the careers flow.',
-        location: 'Anywhere',
         level: 'Mid-level',
         experience: '2+ years',
         workplace: 'on_site',
         employment: 'contract',
-        salary: '$50 / hour',
       }),
     );
-    const half = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { baseSalaryCurrency: 'usd' });
+    const half = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { baseSalaryCurrency: 'USD' });
     expect(half.status).toBe(400);
-    expect(await pathsOf(half)).toEqual(['baseSalaryCurrency']);
-    const dates = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, {
-      postedAt: '2027-02-10',
-      closesAt: '2027-02-01',
-    });
-    expect(await pathsOf(dates)).toEqual(['closesAt']);
+    expect(await pathsOf(half)).toEqual(['baseSalaryUnit', 'baseSalaryMin', 'baseSalaryMax']);
     const fake = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { closesAt: '2027-02-30' });
     expect(await pathsOf(fake)).toEqual(['closesAt']);
 
     await ok(adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/skills`, { items: ['Vitest', 'Playwright'] }));
     await ok(adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/about`, { items: ['Line one.', 'Line two.'] }));
-    await ok(adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/remote-countries`, { items: ['us', 'bd'] }));
     const dupSkill = await adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/skills`, { items: ['Go', 'go'] });
     expect(dupSkill.status).toBe(400);
     expect((await adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/hobbies`, { items: [] })).status).toBe(400);
@@ -380,10 +372,77 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect(full).toMatchObject({
       skills: ['Vitest', 'Playwright'],
       about: ['Line one.', 'Line two.'],
-      remoteCountries: ['US', 'BD'],
       workplace: 'on_site',
     });
     expect(full.questions.map((q: { key: string }) => q.key)).toEqual(['stack', 'yes']);
+  });
+
+  it('makes the salary and location lines from what was picked', async () => {
+    const patch = (body: object) => adminReq(hr, 'PATCH', `/careers/jobs/${id}`, body);
+    const pay = {
+      baseSalaryCurrency: 'USD',
+      baseSalaryUnit: 'YEAR',
+      baseSalaryMin: 90000,
+      baseSalaryMax: 130000,
+    };
+    expect((await ok(patch(pay))).data.salary).toBe('$90k – $130k / year');
+    const hourly = { baseSalaryUnit: 'HOUR', baseSalaryMin: 50, baseSalaryMax: 50 };
+    expect((await ok(patch(hourly))).data.salary).toBe('$50 / hour');
+    const bdt = {
+      baseSalaryCurrency: 'BDT',
+      baseSalaryUnit: 'MONTH',
+      baseSalaryMin: 50500,
+      baseSalaryMax: 80000,
+    };
+    expect((await ok(patch(bdt))).data.salary).toBe('BDT 50,500 – BDT 80,000 / month');
+    expect(await pathsOf(await patch({ baseSalaryMin: 90000 }))).toEqual(['baseSalaryMax']);
+    expect(await pathsOf(await patch({ baseSalaryCurrency: 'XXX' }))).toEqual(['baseSalaryCurrency']);
+    const none = { baseSalaryCurrency: null, baseSalaryUnit: null, baseSalaryMin: null, baseSalaryMax: null };
+    expect((await ok(patch(none))).data.salary).toBeNull();
+
+    const read = async () => (await ok(adminReq(hr, 'GET', `/careers/jobs/${id}`))).data;
+    const dhaka = { city: 'Dhaka', region: 'Dhaka Division', country: 'BD' };
+    await ok(patch({ workplace: 'remote', remoteCountries: ['us', 'bd'] }));
+    expect(await read()).toMatchObject({
+      location: 'United States, Bangladesh',
+      remoteCountries: ['US', 'BD'],
+      place: null,
+    });
+    await ok(patch({ remoteCountries: ['US', 'CA', 'GB', 'BD'] }));
+    expect((await read()).location).toBe('United States, Canada and 2 more');
+    // an office job has a city and no countries
+    await ok(patch({ workplace: 'hybrid', place: dhaka }));
+    expect(await read()).toMatchObject({ location: 'Dhaka, Bangladesh', remoteCountries: [], place: dhaka });
+    await ok(patch({ workplace: 'remote' }));
+    expect(await read()).toMatchObject({ location: 'Anywhere', place: null });
+    const austin = { city: 'Austin', region: 'TX', country: 'US' };
+    expect((await ok(patch({ workplace: 'on_site', place: austin }))).data.location).toBe('Austin, TX');
+
+    expect(await pathsOf(await patch({ place: { city: 'Nowhere', region: null, country: 'US' } }))).toEqual([
+      'place',
+    ]);
+    expect(await pathsOf(await patch({ remoteCountries: ['ZZ'] }))).toEqual(['remoteCountries.0']);
+    expect(await pathsOf(await patch({ level: 'Wizard' }))).toEqual(['level']);
+    // made by the server: sending them alone changes nothing
+    for (const body of [{ location: 'x' }, { salary: 'x' }, { postedAt: '2020-01-01' }])
+      expect((await patch(body)).status).toBe(400);
+  });
+
+  it('searches cities and lists countries for the picker, for HR only', async () => {
+    const find = async (q: string) =>
+      (await ok(adminReq(hr, 'GET', `/careers/places?q=${encodeURIComponent(q)}`))).data as {
+        label: string;
+      }[];
+    expect((await find('aus'))[0]).toBeDefined();
+    expect((await find('austin'))[0]!.label).toBe('Austin, TX, United States');
+    expect((await find('austin texas'))[0]!.label).toBe('Austin, TX, United States');
+    expect((await find('dhaka'))[0]!.label).toBe('Dhaka, Dhaka Division, Bangladesh');
+    expect((await find('SÃO paulo'))[0]!.label).toContain('São Paulo');
+    expect(await find("' OR 1=1 --")).toEqual([]);
+    const countries = (await ok(adminReq(hr, 'GET', '/careers/places/countries'))).data;
+    expect(countries).toContainEqual({ code: 'BD', name: 'Bangladesh' });
+    const writer = await loginAs('writer@exprovia.test');
+    expect((await adminReq(writer, 'GET', '/careers/places?q=dhaka')).status).toBe(403);
   });
 
   it('is on the website only while published, on its site and not past its closing day', async () => {
@@ -410,11 +469,11 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect((await ok(job())).data.title).toBe('QA Engineer II');
 
     // open through its closing day (UTC), gone the day after
-    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { postedAt: utcDay(-3), closesAt: utcDay() }));
+    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { closesAt: utcDay() }));
     expect((await job()).status).toBe(200);
     await db
       .update(careerJobs)
-      .set({ closesAt: utcDay(-1) })
+      .set({ postedAt: utcDay(-3), closesAt: utcDay(-1) })
       .where(eq(careerJobs.id, id));
     await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { urgent: true }); // clears the cache
     expect((await job()).status).toBe(404);
@@ -429,6 +488,18 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect(closed.data).toMatchObject({ status: 'closed', closedReason: 'manual' });
     expect((await job()).status).toBe(404);
     expect((await adminReq(hr, 'POST', `/careers/jobs/${id}/close`)).status).toBe(409);
+
+    // the posted date is the day it is published: again live after closing, it is posted today
+    await db
+      .update(careerJobs)
+      .set({ postedAt: utcDay(-30) })
+      .where(eq(careerJobs.id, id));
+    const reopened = await ok(adminReq(hr, 'POST', `/careers/jobs/${id}/publish`));
+    expect(reopened.data.postedAt).toBe(utcDay());
+    // a live job needs its city
+    const noCity = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { place: null });
+    expect(await pathsOf(noCity)).toEqual(['place']);
+    await ok(adminReq(hr, 'POST', `/careers/jobs/${id}/close`));
   });
 
   it('publishing needs the basic fields', async () => {
@@ -436,9 +507,12 @@ describe('careers: job lifecycle in the dashboard', () => {
       adminReq(hr, 'POST', '/careers/jobs', { title: 'QA Bare', slug: 'qa-bare-job', departmentId: deptId }),
       201,
     );
-    const res = await adminReq(hr, 'POST', `/careers/jobs/${bare.data.id}/publish`);
+    const publish = () => adminReq(hr, 'POST', `/careers/jobs/${bare.data.id}/publish`);
+    const res = await publish();
     expect(res.status).toBe(400);
-    expect(await pathsOf(res)).toEqual(['summary', 'location', 'level', 'experience']);
+    expect(await pathsOf(res)).toEqual(['summary', 'level', 'experience']); // remote: anywhere
+    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${bare.data.id}`, { workplace: 'hybrid' }));
+    expect(await pathsOf(await publish())).toEqual(['summary', 'place', 'level', 'experience']);
     // a never-published draft can be deleted
     await ok(adminReq(hr, 'DELETE', `/careers/jobs/${bare.data.id}`));
   });

@@ -32,17 +32,18 @@ const TEXT_TABLES = {
 
 /** Replace one list of a job */
 export async function replaceJobLines(tx: DbOrTx, jobId: string, list: JobLineList, items: string[]) {
-  if (list === 'remote-countries') {
-    await tx.delete(careerJobRemoteCountries).where(eq(careerJobRemoteCountries.jobId, jobId));
-    if (items.length)
-      await tx
-        .insert(careerJobRemoteCountries)
-        .values(items.map((country, position) => ({ jobId, position, country })));
-    return;
-  }
   const table = TEXT_TABLES[list];
   await tx.delete(table).where(eq(table.jobId, jobId));
   if (items.length) await tx.insert(table).values(items.map((text, position) => ({ jobId, position, text })));
+}
+
+/** Replace the countries a remote job is open to */
+export async function replaceRemoteCountries(tx: DbOrTx, jobId: string, countries: string[]) {
+  await tx.delete(careerJobRemoteCountries).where(eq(careerJobRemoteCountries.jobId, jobId));
+  if (countries.length)
+    await tx
+      .insert(careerJobRemoteCountries)
+      .values(countries.map((country, position) => ({ jobId, position, country })));
 }
 
 /** Replace the extra questions of a job, or of a website's application form */
@@ -177,7 +178,7 @@ export async function duplicateJob(id: string, slug: string, title: string, user
     await replaceJobLines(tx, copy!.id, 'requirements', lists.requirements);
     await replaceJobLines(tx, copy!.id, 'nice-to-have', lists.niceToHave);
     await replaceJobLines(tx, copy!.id, 'skills', lists.skills);
-    await replaceJobLines(tx, copy!.id, 'remote-countries', lists.remoteCountries);
+    await replaceRemoteCountries(tx, copy!.id, lists.remoteCountries);
     await replaceQuestions(
       tx,
       { jobId: copy!.id },

@@ -1,8 +1,10 @@
 import { eq, inArray } from 'drizzle-orm';
 import { db, queryClient } from '../config/db';
 import { isMain } from '../lib/isMain';
-import { replaceJobLines, replaceQuestions } from '../services/careerJobRows.service';
+import { replaceJobLines, replaceQuestions, replaceRemoteCountries } from '../services/careerJobRows.service';
 import { careerDepartments, careerJobs, careerJobSites, sites } from './schema';
+import { locationText, type Place } from '../services/careerPlaces.service';
+import { salaryText } from '../lib/salaryText';
 import type { QuestionInput } from '../validators/career.validator';
 
 /*
@@ -19,6 +21,8 @@ export const SEED_DEPARTMENTS = [
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
+const AUSTIN: Place = { city: 'Austin', region: 'TX', country: 'US' };
+
 type DemoJob = {
   slug: string;
   title: string;
@@ -27,10 +31,10 @@ type DemoJob = {
   employment: 'full_time' | 'part_time' | 'contract' | 'internship';
   level: string;
   experience: string;
-  location: string;
-  salary: string | null;
   base?: { currency: string; min: number; max: number; unit: 'YEAR' | 'MONTH' };
-  city?: string;
+  place?: Place;
+  /** remote: only people in these countries */
+  countries?: string[];
   urgent?: boolean;
   postedDaysAgo: number;
   closesInDays: number | null;
@@ -48,8 +52,6 @@ const DEMO_JOBS: DemoJob[] = [
     employment: 'full_time',
     level: 'Senior',
     experience: '5+ years',
-    location: 'Anywhere (UTC-6 to UTC+6)',
-    salary: '$90k – $130k / year',
     base: { currency: 'USD', min: 90000, max: 130000, unit: 'YEAR' },
     urgent: true,
     postedDaysAgo: 2,
@@ -74,10 +76,8 @@ const DEMO_JOBS: DemoJob[] = [
     employment: 'full_time',
     level: 'Mid-level',
     experience: '3+ years',
-    location: 'Austin, TX',
-    salary: '$70k – $95k / year',
     base: { currency: 'USD', min: 70000, max: 95000, unit: 'YEAR' },
-    city: 'Austin',
+    place: AUSTIN,
     urgent: true,
     postedDaysAgo: 4,
     closesInDays: 45,
@@ -92,8 +92,7 @@ const DEMO_JOBS: DemoJob[] = [
     employment: 'full_time',
     level: 'Mid-level',
     experience: '2+ years',
-    location: 'Anywhere (UTC-6 to UTC+6)',
-    salary: '$60k – $85k / year',
+    base: { currency: 'USD', min: 60000, max: 85000, unit: 'YEAR' },
     postedDaysAgo: 6,
     closesInDays: 50,
     summary: 'Connect business tools with AI so routine work runs on its own.',
@@ -107,8 +106,7 @@ const DEMO_JOBS: DemoJob[] = [
     employment: 'full_time',
     level: 'Mid-level',
     experience: '3+ years',
-    location: 'Anywhere (UTC-6 to UTC+6)',
-    salary: '$55k – $80k / year',
+    base: { currency: 'USD', min: 55000, max: 80000, unit: 'YEAR' },
     postedDaysAgo: 8,
     closesInDays: 40,
     summary: 'Shape clear, friendly product experiences from research to launch.',
@@ -122,8 +120,6 @@ const DEMO_JOBS: DemoJob[] = [
     employment: 'full_time',
     level: 'Mid-level',
     experience: '3+ years',
-    location: 'Anywhere (UTC-6 to UTC+6)',
-    salary: null,
     postedDaysAgo: 10,
     closesInDays: null,
     summary: 'Build iOS and Android apps from one React Native codebase.',
@@ -137,9 +133,8 @@ const DEMO_JOBS: DemoJob[] = [
     employment: 'full_time',
     level: 'Senior',
     experience: '5+ years',
-    location: 'Austin, TX',
-    salary: '$80k – $105k / year',
-    city: 'Austin',
+    base: { currency: 'USD', min: 80000, max: 105000, unit: 'YEAR' },
+    place: AUSTIN,
     postedDaysAgo: 12,
     closesInDays: 30,
     summary: 'Keep client projects on time, on scope and clearly communicated.',
@@ -153,8 +148,7 @@ const DEMO_JOBS: DemoJob[] = [
     employment: 'internship',
     level: 'Entry level',
     experience: 'Students & graduates',
-    location: 'Anywhere (UTC-6 to UTC+6)',
-    salary: 'Paid internship',
+    countries: ['US', 'BD'],
     postedDaysAgo: 1,
     closesInDays: 60,
     summary:
@@ -221,19 +215,19 @@ export async function seedCareers() {
           title: j.title,
           departmentId: deptId.get(j.department)!,
           summary: j.summary,
-          location: j.location,
+          location: locationText(j.workplace, j.place ?? null, j.countries ?? []),
           workplace: j.workplace,
           employment: j.employment,
           level: j.level,
           experience: j.experience,
-          salary: j.salary,
+          salary: j.base ? salaryText(j.base.currency, j.base.min, j.base.max, j.base.unit) : null,
           baseSalaryCurrency: j.base?.currency ?? null,
           baseSalaryMin: j.base?.min ?? null,
           baseSalaryMax: j.base?.max ?? null,
           baseSalaryUnit: j.base?.unit ?? null,
-          jobCity: j.city ?? null,
-          jobRegion: j.city ? 'TX' : null,
-          jobCountry: j.city ? 'US' : null,
+          jobCity: j.place?.city ?? null,
+          jobRegion: j.place?.region ?? null,
+          jobCountry: j.place?.country ?? null,
           postedAt: day(-j.postedDaysAgo),
           closesAt: j.closesInDays == null ? null : day(j.closesInDays),
           urgent: j.urgent ?? false,
@@ -247,8 +241,7 @@ export async function seedCareers() {
       await replaceJobLines(tx, id, 'requirements', DEMO_LINES.requirements);
       await replaceJobLines(tx, id, 'nice-to-have', DEMO_LINES.niceToHave);
       await replaceJobLines(tx, id, 'skills', j.skills);
-      if (j.workplace === 'remote')
-        await replaceJobLines(tx, id, 'remote-countries', ['US', 'CA', 'GB', 'BD']);
+      if (j.countries) await replaceRemoteCountries(tx, id, j.countries);
       if (j.questions) await replaceQuestions(tx, { jobId: id }, j.questions);
       if (main) await tx.insert(careerJobSites).values({ jobId: id, siteId: main.id });
     });
