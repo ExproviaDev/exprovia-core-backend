@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
-  careerApplicationAnswers,
   careerApplicationEmails,
   careerApplicationEvents,
   careerApplicationNotes,
@@ -116,19 +115,6 @@ r.get('/jobs', async (c) => {
   return c.json({ success: true, data: rows });
 });
 
-/** One entry per question (a checkbox answer is a row per ticked option), by application */
-function groupAnswers(rows: (typeof careerApplicationAnswers.$inferSelect)[]) {
-  const out = new Map<string, { key: string; label: string; type: string; values: string[] }[]>();
-  for (const x of rows) {
-    const list = out.get(x.applicationId) ?? [];
-    out.set(x.applicationId, list);
-    const same = list.find((l) => l.key === x.questionKey);
-    if (same) same.values.push(x.value);
-    else list.push({ key: x.questionKey, label: x.questionLabel, type: x.questionType, values: [x.value] });
-  }
-  return out;
-}
-
 const EXPORT_HEADER = [
   'reference',
   'site',
@@ -143,7 +129,6 @@ const EXPORT_HEADER = [
   'linkedinUrl',
   'portfolioUrl',
   'coverLetter',
-  'answers',
   'cv',
   'appliedAt',
 ];
@@ -160,16 +145,6 @@ async function exportRows(q: ApplicationFilter) {
     .where(filters(q))
     .orderBy(desc(a.createdAt), desc(a.id))
     .limit(10_000);
-  const answers: ReturnType<typeof groupAnswers> = new Map();
-  for (let i = 0; i < rows.length; i += 1000) {
-    const ids = rows.slice(i, i + 1000).map((x) => x.app.id);
-    const some = await db
-      .select()
-      .from(careerApplicationAnswers)
-      .where(inArray(careerApplicationAnswers.applicationId, ids))
-      .orderBy(asc(careerApplicationAnswers.position));
-    for (const [id, list] of groupAnswers(some)) answers.set(id, list);
-  }
   return rows.map(({ app, siteName, reviewer }) => [
     app.reference,
     siteName,
@@ -184,7 +159,6 @@ async function exportRows(q: ApplicationFilter) {
     app.linkedinUrl,
     app.portfolioUrl,
     cell(app.coverLetter),
-    cell((answers.get(app.id) ?? []).map((x) => `${x.label}: ${x.values.join(', ')}`).join('\n')),
     app.cvOriginalName,
     app.createdAt,
   ]);
@@ -229,12 +203,7 @@ async function load(id: string) {
 
 async function detail(id: string) {
   const { app, siteName, assignedName } = await load(id);
-  const [answers, events, notes, emails] = await Promise.all([
-    db
-      .select()
-      .from(careerApplicationAnswers)
-      .where(eq(careerApplicationAnswers.applicationId, id))
-      .orderBy(asc(careerApplicationAnswers.position)),
+  const [events, notes, emails] = await Promise.all([
     db
       .select({
         id: careerApplicationEvents.id,
@@ -300,7 +269,6 @@ async function detail(id: string) {
     candidateNotifiedAt: app.candidateNotifiedAt,
     teamNotifiedAt: app.teamNotifiedAt,
     createdAt: app.createdAt,
-    answers: groupAnswers(answers).get(id) ?? [],
     events,
     notes,
     emails,

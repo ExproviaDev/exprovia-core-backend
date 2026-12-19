@@ -21,7 +21,6 @@ import {
   duplicateJob,
   jobListsForAdmin,
   replaceJobLines,
-  replaceQuestions,
   replaceRemoteCountries,
 } from '../../services/careerJobRows.service';
 import { locationText, placeOf } from '../../services/careerPlaces.service';
@@ -32,7 +31,6 @@ import {
   duplicateJobSchema,
   JOB_LIST_BODY,
   jobListParam,
-  questionsSchema,
   updateJobSchema,
   type UpdateJobInput,
 } from '../../validators/career.validator';
@@ -214,7 +212,7 @@ r.post('/', validate('json', createJobSchema), async (c) => {
   return c.json({ success: true, data: await forEditor(row!) }, 201);
 });
 
-// GET /admin/careers/jobs/:id — the job, its lists, questions and websites
+// GET /admin/careers/jobs/:id — the job, its lists and websites
 r.get('/:id', validate('param', idParam), async (c) => {
   const job = await current(c.req.valid('param').id);
   return c.json({ success: true, data: await forEditor(job) });
@@ -272,22 +270,6 @@ r.put('/:id/lists/:list', validate('param', jobListParam), async (c) => {
   return c.json({ success: true, data: { items: parsed.data.items } });
 });
 
-// PUT /admin/careers/jobs/:id/questions { items } — the job's own questions on its application form
-r.put('/:id/questions', validate('param', idParam), validate('json', questionsSchema), async (c) => {
-  const { id } = c.req.valid('param');
-  const { items } = c.req.valid('json');
-  await current(id);
-  await db.transaction(async (tx) => {
-    await replaceQuestions(tx, { jobId: id }, items);
-    await tx
-      .update(careerJobs)
-      .set({ updatedBy: c.get('user').id, updatedAt: new Date() })
-      .where(eq(careerJobs.id, id));
-  });
-  await refreshCareers('career-job.questions', await careerJobTarget([id]));
-  return c.json({ success: true, data: { items } });
-});
-
 // PUT /admin/careers/jobs/:id/sites { siteIds } — the websites that show it (while it is open)
 r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema), async (c) => {
   const { id } = c.req.valid('param');
@@ -327,7 +309,7 @@ async function copySlug(base: string) {
   for (let i = 2; ; i++) if (!taken.has(`${root}-${i}`)) return `${root}-${i}`;
 }
 
-// POST /admin/careers/jobs/:id/duplicate { slug?, title? } — a new draft with every field, list and question
+// POST /admin/careers/jobs/:id/duplicate { slug?, title? } — a new draft with every field and list
 r.post('/:id/duplicate', validate('param', idParam), validate('json', duplicateJobSchema), async (c) => {
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');

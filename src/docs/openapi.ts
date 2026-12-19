@@ -14,7 +14,6 @@ import {
   departmentSchema,
   duplicateJobSchema,
   publicJobsQuery,
-  questionsSchema,
   updateDepartmentSchema,
   updateJobSchema,
   placesQuery,
@@ -1943,7 +1942,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'The job board: open jobs of this site',
     description:
-      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave, questions and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
+      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
     query: publicJobsQuery,
     ...site,
   },
@@ -1953,7 +1952,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'One open job (the job page)',
     description:
-      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], questions [{ id, label, type, required, options?, maxLength? }], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
+      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
     ...site,
   },
 
@@ -1973,7 +1972,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'Send an application (multipart, from the website server)',
     description:
-      'multipart/form-data, sent by the website\'s server (never the browser: the site key stays secret), with x-forwarded-for = the applicant\'s IP and user-agent. Fields: job (a job slug; open-application or none = an open application), fullName (required, 2–255), email (required, at most 254), phone (6–30: digits, spaces, + ( ) -), location (at most 255), linkedinUrl and portfolioUrl (http or https, at most 500), coverLetter (at most 5000), answers (a JSON object for the questions of the job page: question id → text, number, true/false, or a list for checkboxes), consent = "true", cv (the file: PDF, DOC or DOCX, at most 5 MB; its bytes decide the type, a Word file with macros is refused, ClamAV scans it), website (hidden bot trap, keep empty). Other keys and jobTitle are ignored. 201 { id, reference }. Errors: 400 VALIDATION_ERROR with details and fields (by path: fullName, answers.<id>, cv); 404 JOB_CLOSED (closed, past its day, or not on this site); 409 DUPLICATE_APPLICATION (same email and job within 30 days); 413 / 415 INVALID_FILE; 429 RATE_LIMITED + Retry-After (5 an hour per applicant IP, 3 a day per email); 503 SERVICE_UNAVAILABLE (CV storage or virus scan down: try again later).',
+      'multipart/form-data, sent by the website\'s server (never the browser: the site key stays secret), with x-forwarded-for = the applicant\'s IP and user-agent. Fields: job (a job slug; open-application or none = an open application), fullName (required, 2–255), email (required, at most 254), phone (6–30: digits, spaces, + ( ) -), location (at most 255), linkedinUrl and portfolioUrl (http or https, at most 500), coverLetter (at most 5000), consent = "true", cv (the file: PDF, DOC or DOCX, at most 5 MB; its bytes decide the type, a Word file with macros is refused, ClamAV scans it), website (hidden bot trap, keep empty). Other keys and jobTitle are ignored. 201 { id, reference }. Errors: 400 VALIDATION_ERROR with details and fields (by path: fullName, cv); 404 JOB_CLOSED (closed, past its day, or not on this site); 409 DUPLICATE_APPLICATION (same email and job within 30 days); 413 / 415 INVALID_FILE; 429 RATE_LIMITED + Retry-After (5 an hour per applicant IP, 3 a day per email); 503 SERVICE_UNAVAILABLE (CV storage or virus scan down: try again later).',
     ...site,
     ok: 201,
   },
@@ -2062,7 +2061,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${A}/careers/jobs/:id`,
     tag: 'Admin: careers',
-    summary: 'One job with its lists, questions and siteIds',
+    summary: 'One job with its lists and siteIds',
     ...hr,
   },
   {
@@ -2081,14 +2080,6 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: careers',
     summary: 'Save one list whole: about, responsibilities, requirements, nice-to-have or skills',
     description: '`{ items: string[] }` in the order to show them.',
-    ...hr,
-  },
-  {
-    method: 'put',
-    path: `${A}/careers/jobs/:id/questions`,
-    tag: 'Admin: careers',
-    summary: "Save the job's own application questions",
-    body: questionsSchema,
     ...hr,
   },
   {
@@ -2181,7 +2172,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${A}/careers/applications/:id`,
     tag: 'Admin: careers',
-    summary: 'One application: its fields, answers, history, notes and sent emails',
+    summary: 'One application: its fields, history, notes and sent emails',
     ...hr,
   },
   {
@@ -2237,7 +2228,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'delete',
     path: `${A}/careers/applications/:id`,
     tag: 'Admin: careers',
-    summary: 'Delete an application with its CV, answers, notes and history for good',
+    summary: 'Delete an application with its CV, notes and history for good',
     ...hr,
   },
   {

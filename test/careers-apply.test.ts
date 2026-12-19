@@ -4,14 +4,11 @@ import { eq, like, sql } from 'drizzle-orm';
 import { db } from '../src/config/db';
 import { devKey } from '../src/db/seed';
 import {
-  careerApplicationAnswers,
   careerApplicationEvents,
   careerApplications,
   careerDepartments,
   careerJobs,
   careerJobSites,
-  careerQuestionOptions,
-  careerQuestions,
   sites,
 } from '../src/db/schema';
 import { app } from '../src/app';
@@ -155,33 +152,7 @@ beforeAll(async () => {
   await addJob('qa-apply-draft', { status: 'draft' }, [mainId]);
   await addJob('qa-apply-closed', { status: 'closed' }, [mainId]);
   await addJob('qa-apply-p1', {}, [p1Id]);
-  const quiz = await addJob('qa-apply-quiz', {}, [mainId]);
-  const [years, stack] = await db
-    .insert(careerQuestions)
-    .values([
-      {
-        jobId: quiz.id,
-        position: 0,
-        key: 'years',
-        label: 'Years of experience',
-        type: 'number',
-        required: true,
-      },
-      { jobId: quiz.id, position: 1, key: 'stack', label: 'Your stack', type: 'checkbox', required: false },
-      {
-        jobId: quiz.id,
-        position: 2,
-        key: 'relocate',
-        label: 'Can you relocate?',
-        type: 'yesno',
-        required: false,
-      },
-    ])
-    .returning();
-  void years;
-  await db
-    .insert(careerQuestionOptions)
-    .values(['Node', 'Python', 'Go'].map((label, position) => ({ questionId: stack!.id, position, label })));
+  await addJob('qa-apply-more', {}, [mainId]);
 });
 
 afterAll(async () => {
@@ -201,17 +172,11 @@ describe('a good application', () => {
   it('201 with a reference; the job title comes from the DB, never from the form', async () => {
     const res = await apply(
       {
-        ...base('qa-apply-quiz'),
+        ...base('qa-apply-more'),
         jobTitle: 'CEO of Everything',
         phone: '+1 (555) 123-4567',
         linkedinUrl: 'https://linkedin.com/in/qa',
         coverLetter: 'Hello',
-        answers: JSON.stringify({
-          years: 4,
-          stack: ['Go', 'Node'],
-          relocate: true,
-          'not-a-question': 'x',
-        }),
       },
       { cv: { bytes: PDF, name: '../../etc/My  CV<>.exe.pdf' }, extra: { salary: 'lots', role: 'admin' } },
     );
@@ -221,9 +186,9 @@ describe('a good application', () => {
     const a = await rowOf(data.id);
     expect(a).toMatchObject({
       kind: 'job',
-      jobId: jobs['qa-apply-quiz'],
-      jobTitleAtApply: 'QA qa-apply-quiz',
-      jobSlugAtApply: 'qa-apply-quiz',
+      jobId: jobs['qa-apply-more'],
+      jobTitleAtApply: 'QA qa-apply-more',
+      jobSlugAtApply: 'qa-apply-more',
       phone: '+1 (555) 123-4567',
       cvMime: 'application/pdf',
       cvSize: PDF.length,
@@ -236,18 +201,6 @@ describe('a good application', () => {
     expect(storage.files.get(a.cvStorageKey)?.equals(PDF)).toBe(true);
     expect(a.consentAt).toBeInstanceOf(Date);
 
-    const answers = await db
-      .select()
-      .from(careerApplicationAnswers)
-      .where(eq(careerApplicationAnswers.applicationId, data.id))
-      .orderBy(careerApplicationAnswers.position, careerApplicationAnswers.value);
-    // the job's questions; checkbox: one row per option, in the options' order
-    expect(answers.map((r) => [r.questionKey, r.value])).toEqual([
-      ['years', '4'],
-      ['stack', 'Go'],
-      ['stack', 'Node'],
-      ['relocate', 'yes'],
-    ]);
     const events = await db
       .select()
       .from(careerApplicationEvents)
@@ -384,7 +337,7 @@ describe('duplicates and limits', () => {
     const email = nextEmail();
     for (const job of ['qa-apply-open', 'qa-apply-today', 'open-application'])
       await expectStatus(await apply(base(job, email)), 201);
-    const res = await apply(base('qa-apply-quiz', email), { extra: { answers: '{"years":1}' } });
+    const res = await apply(base('qa-apply-more', email));
     expect(res.status).toBe(429);
     expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(80_000);
     expect((await body(res)).error.code).toBe('RATE_LIMITED');
@@ -395,7 +348,7 @@ describe('duplicates and limits', () => {
     const res = await Promise.all([
       apply(base('qa-apply-open', email)),
       apply(base('qa-apply-today', email)),
-      apply(base('qa-apply-quiz', email), { extra: { answers: '{"years":1}' } }),
+      apply(base('qa-apply-more', email)),
       apply(base(null, email)),
     ]);
     expect(res.map((r) => r.status).sort()).toEqual([201, 201, 201, 429]);
@@ -482,14 +435,13 @@ describe('the fields', () => {
   it('every problem at once, by path, with fields beside details', async () => {
     const res = await apply(
       {
-        job: 'qa-apply-quiz',
+        job: 'qa-apply-more',
         fullName: 'Q',
         email: 'not-an-email',
         phone: 'call me',
         linkedinUrl: 'javascript:alert(1)',
         portfolioUrl: `https://example.com/${'a'.repeat(500)}`,
         consent: 'false',
-        answers: JSON.stringify({ stack: ['Rust'] }),
       },
       { cv: null },
     );
@@ -497,19 +449,9 @@ describe('the fields', () => {
     const { error } = await body(res);
     expect(error.code).toBe('VALIDATION_ERROR');
     expect(Object.keys(error.fields).sort()).toEqual(
-      [
-        'answers.stack',
-        'answers.years',
-        'consent',
-        'cv',
-        'email',
-        'fullName',
-        'linkedinUrl',
-        'phone',
-        'portfolioUrl',
-      ].sort(),
+      ['consent', 'cv', 'email', 'fullName', 'linkedinUrl', 'phone', 'portfolioUrl'].sort(),
     );
-    expect(error.details.length).toBeGreaterThanOrEqual(9);
+    expect(error.details.length).toBeGreaterThanOrEqual(7);
   });
 
   it('no consent → 400 at consent', async () => {
@@ -521,18 +463,6 @@ describe('the fields', () => {
   it('ftp: links are refused', async () => {
     const res = await apply({ ...base('qa-apply-open'), portfolioUrl: 'ftp://example.com/me' });
     expect((await body(res)).error.fields).toEqual({ portfolioUrl: expect.any(String) });
-  });
-
-  it('answers: wrong option, not a number, unreadable JSON', async () => {
-    const pick = await apply({
-      ...base('qa-apply-quiz'),
-      answers: JSON.stringify({ years: 1, stack: ['TV'] }),
-    });
-    expect((await body(pick)).error.fields).toEqual({ 'answers.stack': 'Pick from the options' });
-    const num = await apply({ ...base('qa-apply-quiz'), answers: JSON.stringify({ years: 'many' }) });
-    expect((await body(num)).error.fields).toEqual({ 'answers.years': 'Enter a number' });
-    const bad = await apply({ ...base(null), answers: '{nope' });
-    expect((await body(bad)).error.fields).toEqual({ answers: expect.any(String) });
   });
 
   it('too long, one by one', async () => {
@@ -574,11 +504,6 @@ describe('the fields', () => {
     const fields = { email: "a'--", phone: "1' OR 1=1" };
     const refused = await apply({ ...base('qa-apply-open'), ...fields });
     expect(Object.keys((await body(refused)).error.fields).sort()).toEqual(['email', 'phone']);
-    const answer = await apply({
-      ...base('qa-apply-quiz'),
-      answers: JSON.stringify({ years: '1; DROP TABLE sites', stack: ["Go' OR '1'='1"] }),
-    });
-    expect(Object.keys((await body(answer)).error.fields).sort()).toEqual(['answers.stack', 'answers.years']);
     expect(await db.select({ n: sql<number>`count(*)::int` }).from(sites)).toEqual(before);
   });
 

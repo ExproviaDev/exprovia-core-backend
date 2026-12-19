@@ -1,16 +1,6 @@
 CREATE TYPE "public"."career_application_event" AS ENUM('created', 'status', 'rating', 'assigned', 'note', 'email_sent', 'cv_downloaded');--> statement-breakpoint
 CREATE TYPE "public"."career_application_kind" AS ENUM('job', 'open');--> statement-breakpoint
 CREATE TYPE "public"."career_application_status" AS ENUM('new', 'reviewing', 'interview', 'offer', 'hired', 'rejected', 'withdrawn');--> statement-breakpoint
-CREATE TABLE "career_application_answers" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"application_id" uuid NOT NULL,
-	"position" integer NOT NULL,
-	"question_key" varchar(60) NOT NULL,
-	"question_label" varchar(300) NOT NULL,
-	"question_type" "career_question_type" NOT NULL,
-	"value" text NOT NULL
-);
---> statement-breakpoint
 CREATE TABLE "career_application_emails" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"application_id" uuid NOT NULL,
@@ -93,7 +83,6 @@ CREATE TABLE "career_reference_counters" (
 	"last_value" bigint DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
-ALTER TABLE "career_application_answers" ADD CONSTRAINT "career_application_answers_application_id_career_applications_id_fk" FOREIGN KEY ("application_id") REFERENCES "public"."career_applications"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_application_emails" ADD CONSTRAINT "career_application_emails_application_id_career_applications_id_fk" FOREIGN KEY ("application_id") REFERENCES "public"."career_applications"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_application_emails" ADD CONSTRAINT "career_application_emails_sent_by_users_id_fk" FOREIGN KEY ("sent_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_application_events" ADD CONSTRAINT "career_application_events_application_id_career_applications_id_fk" FOREIGN KEY ("application_id") REFERENCES "public"."career_applications"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -104,7 +93,6 @@ ALTER TABLE "career_applications" ADD CONSTRAINT "career_applications_site_id_si
 ALTER TABLE "career_applications" ADD CONSTRAINT "career_applications_job_id_career_jobs_id_fk" FOREIGN KEY ("job_id") REFERENCES "public"."career_jobs"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_applications" ADD CONSTRAINT "career_applications_assigned_to_users_id_fk" FOREIGN KEY ("assigned_to") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_email_templates" ADD CONSTRAINT "career_email_templates_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "idx_career_application_answers_app" ON "career_application_answers" USING btree ("application_id","position");--> statement-breakpoint
 CREATE INDEX "idx_career_application_emails_app" ON "career_application_emails" USING btree ("application_id","sent_at");--> statement-breakpoint
 CREATE INDEX "idx_career_application_events_app" ON "career_application_events" USING btree ("application_id","created_at");--> statement-breakpoint
 CREATE INDEX "idx_career_application_notes_app" ON "career_application_notes" USING btree ("application_id","created_at");--> statement-breakpoint

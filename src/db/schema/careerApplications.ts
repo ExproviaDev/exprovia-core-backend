@@ -13,14 +13,14 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
-import { careerJobs, careerQuestionType } from './careers';
+import { careerJobs } from './careers';
 import { sites } from './sites';
 import { users } from './users';
 
 /*
  * Applications sent from the website's application form (POST /public/careers/applications), and what
- * HR does with them in the inbox. Plain columns, one row per answer, no jsonb: every question exists in
- * the DB before an answer is taken, so the answers are known and typed (unlike a lead's extra fields).
+ * HR does with them in the inbox. Plain columns, no jsonb: the form's
+ * fields are fixed in code.
  *
  * The CV is a file on the server's disk (CV_STORAGE_DIR), never in the DB: cv_storage_key is its name
  * there, a random uuid, so the applicant's own file name never reaches a path.
@@ -114,26 +114,6 @@ export const careerApplications = pgTable(
       sql`(${t.kind} = 'open') = (${t.jobId} IS NULL AND ${t.jobSlugAtApply} IS NULL)`,
     ),
   ],
-);
-
-/**
- * One row per answer. A checkbox answer is one row per ticked option, all at the question's position.
- * key, label and type are copies: a job's questions are saved whole, so their ids change every save.
- */
-export const careerApplicationAnswers = pgTable(
-  'career_application_answers',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    applicationId: uuid('application_id')
-      .notNull()
-      .references(() => careerApplications.id, { onDelete: 'cascade' }),
-    position: integer('position').notNull(),
-    questionKey: varchar('question_key', { length: 60 }).notNull(),
-    questionLabel: varchar('question_label', { length: 300 }).notNull(),
-    questionType: careerQuestionType('question_type').notNull(),
-    value: text('value').notNull(),
-  },
-  (t) => [index('idx_career_application_answers_app').on(t.applicationId, t.position)],
 );
 
 export const CAREER_APPLICATION_EVENTS = [

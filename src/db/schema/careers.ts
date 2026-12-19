@@ -44,21 +44,6 @@ export const careerSalaryUnit = pgEnum('career_salary_unit', CAREER_SALARY_UNITS
 export const CAREER_CLOSED_REASONS = ['manual', 'expired'] as const;
 export const careerClosedReason = pgEnum('career_closed_reason', CAREER_CLOSED_REASONS);
 
-export const CAREER_QUESTION_TYPES = [
-  'text',
-  'textarea',
-  'select',
-  'radio',
-  'checkbox',
-  'url',
-  'number',
-  'yesno',
-] as const;
-export type CareerQuestionType = (typeof CAREER_QUESTION_TYPES)[number];
-export const careerQuestionType = pgEnum('career_question_type', CAREER_QUESTION_TYPES);
-/** The question types whose answer is one (or, checkbox, several) of its options */
-export const CAREER_CHOICE_TYPES: readonly CareerQuestionType[] = ['select', 'radio', 'checkbox'];
-
 /** A department: the job board's tabs (All teams / AI Engineering / …). One list for every website. */
 export const careerDepartments = pgTable(
   'career_departments',
@@ -191,50 +176,6 @@ export const careerJobRemoteCountries = pgTable(
     country: char('country', { length: 2 }).notNull(),
   },
   (t) => [unique('uq_career_job_remote_country').on(t.jobId, t.country)],
-);
-
-/**
- * The extra questions of a job's application form (job_id). site_id is not used: a website has no
- * questions of its own. key is what the website sends the answer under.
- */
-export const careerQuestions = pgTable(
-  'career_questions',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    jobId: uuid('job_id').references(() => careerJobs.id, { onDelete: 'cascade' }),
-    siteId: uuid('site_id').references(() => sites.id, { onDelete: 'cascade' }),
-    position: positioned(),
-    key: varchar('key', { length: 60 }).notNull(),
-    label: varchar('label', { length: 300 }).notNull(),
-    type: careerQuestionType('type').notNull(),
-    required: boolean('required').notNull().default(false),
-    maxLength: integer('max_length'),
-  },
-  (t) => [
-    index('idx_career_questions_job').on(t.jobId, t.position),
-    index('idx_career_questions_site').on(t.siteId, t.position),
-    check('chk_career_questions_owner', sql`(${t.jobId} IS NULL) <> (${t.siteId} IS NULL)`),
-    check(
-      'chk_career_questions_max_length',
-      sql`${t.maxLength} IS NULL OR ${t.maxLength} BETWEEN 1 AND 5000`,
-    ),
-  ],
-);
-
-export const careerQuestionOptions = pgTable(
-  'career_question_options',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    questionId: uuid('question_id')
-      .notNull()
-      .references(() => careerQuestions.id, { onDelete: 'cascade' }),
-    position: positioned(),
-    label: varchar('label', { length: 200 }).notNull(), // shown, and sent back as the answer
-  },
-  (t) => [
-    index('idx_career_question_options_question').on(t.questionId, t.position),
-    unique('uq_career_question_option').on(t.questionId, t.label),
-  ],
 );
 
 export type CareerJob = typeof careerJobs.$inferSelect;
