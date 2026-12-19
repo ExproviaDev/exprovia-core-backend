@@ -36,6 +36,8 @@ const cardShape = {
   remoteCountries: z.array(z.string().length(2)),
   postedAt: day,
   closesAt: day.nullable(),
+  status: z.enum(['open', 'closed']),
+  daysLeft: z.number().int().min(0).nullable(),
   urgent: z.boolean(),
   summary: z.string(),
   skills: z.array(z.string()),
@@ -438,7 +440,7 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect((await adminReq(writer, 'GET', '/careers/places?q=dhaka')).status).toBe(403);
   });
 
-  it('is on the website only while published, on its site and not past its closing day', async () => {
+  it('is on the website while published and on its site, and closed for 30 days after its closing day', async () => {
     expect((await job()).status).toBe(404); // a draft
     await ok(adminReq(hr, 'PUT', `/careers/jobs/${id}/sites`, { siteIds: [mainId] }));
     expect((await job()).status).toBe(404); // still a draft
@@ -457,16 +459,49 @@ describe('careers: job lifecycle in the dashboard', () => {
     await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { title: 'QA Engineer II' }));
     expect((await ok(job())).data.title).toBe('QA Engineer II');
 
-    // open through its closing day (UTC), gone the day after
+    // open through its closing day (UTC), closed the day after
+    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { closesAt: utcDay(5) }));
+    expect((await ok(job())).data).toMatchObject({ status: 'open', daysLeft: 5 });
     await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { closesAt: utcDay() }));
-    expect((await job()).status).toBe(200);
+    expect((await ok(job())).data).toMatchObject({ status: 'open', daysLeft: 0 });
     await db
       .update(careerJobs)
       .set({ postedAt: utcDay(-3), closesAt: utcDay(-1) })
       .where(eq(careerJobs.id, id));
     await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { urgent: true }); // clears the cache
-    expect((await job()).status).toBe(404);
+    const over = (await ok(job())).data;
+    jobPageSchema.parse(over);
+    expect(over).toMatchObject({ status: 'closed', daysLeft: 0 });
     expect((await board('?q=qa engineer')).total).toBe(0);
+    const { openJobs } = (await ok(publicGet('/careers/stats', KEY_MAIN))).data;
+    const open = (await board('?limit=100')).items.map((j: { slug: string }) => j.slug);
+    expect(openJobs).toBe(open.length);
+    for (const sort of ['newest', 'oldest', 'closing', 'title']) {
+      // the closed one comes last in every sort, also page by page
+      const slugs: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: { items: { slug: string; status: string }[]; nextCursor: string | null } = await board(
+          `?closed=true&limit=3&sort=${sort}${cursor ? `&cursor=${cursor}` : ''}`,
+        );
+        slugs.push(...page.items.map((j) => j.slug));
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(slugs.at(-1), sort).toBe(over.slug);
+      expect(slugs.slice(0, -1).sort(), sort).toEqual([...open].sort());
+    }
+    // closed by the 15-minute job it looks the same; 30 days later, or closed by HR, it is gone
+    const set = async (v: Partial<typeof careerJobs.$inferInsert>) => {
+      await db.update(careerJobs).set(v).where(eq(careerJobs.id, id));
+      await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { urgent: true })); // clears the cache
+      return job();
+    };
+    const shut = { status: 'closed', closedReason: 'expired' } as const;
+    expect((await ok(set(shut))).data.status).toBe('closed');
+    expect((await set({ postedAt: utcDay(-40), closesAt: utcDay(-30) })).status).toBe(200);
+    expect((await set({ closesAt: utcDay(-31) })).status).toBe(404);
+    expect((await set({ closesAt: utcDay(-1), closedReason: 'manual' })).status).toBe(404);
+    await set({ status: 'published', closedReason: null });
     // publishing again with a closing day in the past is refused
     const past = await adminReq(hr, 'POST', `/careers/jobs/${id}/publish`);
     expect(await pathsOf(past)).toEqual(['closesAt']);
