@@ -10,12 +10,31 @@ const pgCode = (err: unknown): string | undefined => {
   return e?.code ?? e?.cause?.code;
 };
 
+/**
+ * Beside details, the same errors keyed by path: { fullName: "…", "answers.notice-period": "…" } (the
+ * first message of each path). Only added, so readers of details are not affected.
+ */
+function fieldsOf(details: unknown): { fields?: Record<string, string> } {
+  if (!Array.isArray(details) || !details.length) return {};
+  const fields: Record<string, string> = {};
+  for (const d of details as { path?: unknown; message?: unknown }[])
+    if (typeof d?.path === 'string' && typeof d.message === 'string' && !(d.path in fields))
+      fields[d.path] = d.message;
+  return Object.keys(fields).length ? { fields } : {};
+}
+
 export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
   const requestId = c.get('requestId');
 
   if (err instanceof AppError) {
+    const retryAfter = (err.details as { retryAfter?: unknown } | undefined)?.retryAfter;
+    if (err.status === 429 && typeof retryAfter === 'number') c.header('Retry-After', String(retryAfter));
     return c.json(
-      { success: false, error: { code: err.code, message: err.message, details: err.details }, requestId },
+      {
+        success: false,
+        error: { code: err.code, message: err.message, details: err.details, ...fieldsOf(err.details) },
+        requestId,
+      },
       err.status,
     );
   }

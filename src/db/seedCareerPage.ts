@@ -219,7 +219,7 @@ export async function seedCareerPage(siteId: string) {
     await tx.insert(careerConsentVersions).values({
       siteId,
       version: 1,
-      text: 'I agree that Exprovia keeps my application and CV for 12 months to consider me for this and future roles, and then deletes them.',
+      text: 'I agree that Exprovia keeps my application and CV to consider me for this and future roles.',
     });
   });
   return true;

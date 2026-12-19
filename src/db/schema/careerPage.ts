@@ -113,7 +113,7 @@ export const careerPages = pgTable(
     // settings: never sent to the website
     /** who hears about a new application; null = nobody */
     hiringEmail: varchar('hiring_email', { length: M.email }),
-    /** applications are deleted this many months after they arrive */
+    /** not used: applications are kept until HR deletes them. For an automatic clean-up, if one is wanted later */
     retentionMonths: integer('retention_months').notNull().default(12),
 
     updatedAt: updatedAt(),

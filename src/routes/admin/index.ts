@@ -32,6 +32,8 @@ import careerDepartmentsRoute from './careerDepartments.route';
 import careerJobsRoute from './careerJobs.route';
 import careerPageRoute from './careerPage.route';
 import careerFormRoute from './careerForm.route';
+import careerApplicationsRoute from './careerApplications.route';
+import { careerReviewersRoute, careerTemplatesRoute } from './careerTemplates.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -84,6 +86,9 @@ secured.route('/careers/departments', careerDepartmentsRoute);
 secured.route('/careers/jobs', careerJobsRoute);
 secured.route('/careers/page', careerPageRoute);
 secured.route('/careers/form', careerFormRoute);
+secured.route('/careers/applications', careerApplicationsRoute);
+secured.route('/careers/reviewers', careerReviewersRoute);
+secured.route('/careers/email-templates', careerTemplatesRoute);
 secured.route('/mappings', mappingsRoute);
 secured.route('/leads', leadsRoute);
 secured.route('/email', emailRoute);

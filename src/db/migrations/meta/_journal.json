@@ -379,6 +379,20 @@
       "when": 1797503666522,
       "tag": "0053_careers_page_form",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797506069583,
+      "tag": "0054_career_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797652341996,
+      "tag": "0055_career_inbox",
+      "breakpoints": true
     }
   ]
 }

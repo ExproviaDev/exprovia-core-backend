@@ -136,11 +136,19 @@ import {
   formSettingsSchema,
   pageSchema,
 } from '../validators/careerPage.validator';
+import {
+  applicationEmailSchema,
+  applicationListQuery,
+  applicationNoteSchema,
+  emailDraftQuery,
+  emailTemplateSchema,
+  updateApplicationSchema,
+} from '../validators/careerApplication.validator';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 /** site = x-site-key header · admin = dashboard login · none = open (email links, health) · webhook = Resend signature */
 type Auth = 'site' | 'admin' | 'none' | 'webhook';
-type Produces = 'json' | 'csv' | 'xlsx' | 'html';
+type Produces = 'json' | 'csv' | 'xlsx' | 'html' | 'file';
 
 export type DocRoute = {
   method: Method;
@@ -1973,6 +1981,17 @@ export const DOC_ROUTES: DocRoute[] = [
     ...site,
   },
 
+  {
+    method: 'post',
+    path: `${P}/careers/applications`,
+    tag: 'Public: careers',
+    summary: 'Send an application (multipart, from the website server)',
+    description:
+      'multipart/form-data, sent by the website\'s server (never the browser: the site key stays secret), with x-forwarded-for = the applicant\'s IP and user-agent. Fields: job (a job slug, open-application, or none = open application), fullName, email, phone, location, linkedinUrl, portfolioUrl, coverLetter, answers (a JSON object: question id → text, number, true/false, or a list for checkboxes), consent = "true", cv (the file: PDF, DOC or DOCX, at most 5 MB; its bytes decide the type, a Word file with macros is refused, ClamAV scans it), website (hidden bot trap, keep empty). Other keys and jobTitle are ignored. 201 { id, reference }. Errors: 400 VALIDATION_ERROR with details and fields (by path: fullName, answers.<id>, cv); 404 JOB_CLOSED (closed, past its day, not on this site, or open applications are off); 409 DUPLICATE_APPLICATION (same email and job within 30 days); 413 / 415 INVALID_FILE; 429 RATE_LIMITED + Retry-After (5 an hour per applicant IP, 3 a day per email); 503 SERVICE_UNAVAILABLE (CV storage or virus scan down: try again later).',
+    ...site,
+    ok: 201,
+  },
+
   // ───────── Admin: careers ─────────
   {
     method: 'get',
@@ -2195,6 +2214,127 @@ export const DOC_ROUTES: DocRoute[] = [
     ok: 201,
     ...hr,
   },
+  {
+    method: 'get',
+    path: `${A}/careers/applications`,
+    tag: 'Admin: careers',
+    summary: 'The applications inbox, newest first',
+    description: LIST,
+    query: applicationListQuery,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/jobs`,
+    tag: 'Admin: careers',
+    summary: 'Jobs that have applications, with how many: the job filter (jobId null = open applications)',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/export.csv`,
+    tag: 'Admin: careers',
+    summary: 'The applications of the same filters as CSV (at most 10 000)',
+    query: applicationListQuery,
+    produces: 'csv',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/export.xlsx`,
+    tag: 'Admin: careers',
+    summary: 'The same export as an Excel file',
+    query: applicationListQuery,
+    produces: 'xlsx',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/:id`,
+    tag: 'Admin: careers',
+    summary: 'One application: its fields, answers, history, notes and sent emails',
+    ...hr,
+  },
+  {
+    method: 'patch',
+    path: `${A}/careers/applications/:id`,
+    tag: 'Admin: careers',
+    summary: 'Change the status, rating or reviewer (null clears the last two)',
+    description:
+      'Only the fields sent change, and each real change is one line in the history. No email is sent. assignedTo must be an active HR user or super admin.',
+    body: updateApplicationSchema,
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/applications/:id/notes`,
+    tag: 'Admin: careers',
+    summary: 'Add a note (the applicant never sees it)',
+    body: applicationNoteSchema,
+    ok: 201,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/:id/cv`,
+    tag: 'Admin: careers',
+    summary: 'Download the CV (written in the history)',
+    description:
+      'The file as an attachment, never cached. 404 CV_MISSING: the file is not on the server any more.',
+    produces: 'file',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/applications/:id/email-draft`,
+    tag: 'Admin: careers',
+    summary: 'The status template filled in for this applicant, to change and send',
+    description: "?status= picks the template; without it, the application's own status.",
+    query: emailDraftQuery,
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/applications/:id/email`,
+    tag: 'Admin: careers',
+    summary: 'Send the applicant an email, as plain text',
+    description:
+      'Sent once, now, with reply-to the hiring email of the careers page. A {{word}} left in it is 400. 502 EMAIL_FAILED: not sent (the try is in the emails of the application).',
+    body: applicationEmailSchema,
+    ok: 201,
+    ...hr,
+  },
+  {
+    method: 'delete',
+    path: `${A}/careers/applications/:id`,
+    tag: 'Admin: careers',
+    summary: 'Delete an application with its CV, answers, notes and history for good',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/reviewers`,
+    tag: 'Admin: careers',
+    summary: 'Who an application can be given to: active HR users and super admins (id, name)',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/email-templates`,
+    tag: 'Admin: careers',
+    summary: 'The seven status email texts, with the defaults',
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/email-templates/:status`,
+    tag: 'Admin: careers',
+    summary: 'Change the text of one status email',
+    description:
+      'Words: {{firstName}}, {{name}}, {{job}}, {{reference}}, {{site}}. Any other {{word}} is 400.',
+    body: emailTemplateSchema,
+    ...hr,
+  },
 ];
 
 // ───────── Building the OpenAPI document ─────────
@@ -2255,6 +2395,7 @@ const MEDIA: Record<Produces, string> = {
   csv: 'text/csv',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   html: 'text/html',
+  file: 'application/octet-stream',
 };
 
 function errors(r: DocRoute): Json {
