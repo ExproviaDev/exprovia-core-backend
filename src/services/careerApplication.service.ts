@@ -13,14 +13,15 @@ import { checkCv, cleanCvName } from '../lib/careerFile';
 import { AppError } from '../lib/errors';
 import { careerSlug } from '../validators/career.validator';
 import { OPEN_APPLICATION, type ApplicationFields } from '../validators/careerApplication.validator';
-import { jobOpenOn } from './careerOpen';
+import { jobOnSite, jobOpenOn, jobTimeOver } from './careerOpen';
 import { cvStorage } from './cvStorage.service';
 import { ScanUnavailableError, virusScanner } from './virusScan.service';
 
 /*
  * Taking an application (POST /public/careers/applications), in this order:
  *   1. the job: open on this website (the one rule in careerOpen.ts), or an open application on a
- *      website with careers. Anything else is 404 JOB_CLOSED, the same answer for every reason
+ *      website with careers. Anything else is 404 JOB_CLOSED: its message says when the closing day has
+ *      passed, and is the same for every other reason (a draft is never given away)
  *   2. the fields against applicationFieldsSchema
  *   3. the CV: its bytes say what it is, then ClamAV scans it, then it is written to disk
  *   4. one transaction: the job again, locked (FOR SHARE) so HR closing it waits for us or wins;
@@ -35,7 +36,23 @@ export const EMAIL_DAILY_LIMIT = 3;
 type FieldError = { path: string; message: string };
 const invalid = (details: FieldError[]) =>
   new AppError(400, 'VALIDATION_ERROR', 'Some fields need a fix', details);
-const jobClosed = () => new AppError(404, 'JOB_CLOSED', 'This job is no longer taking applications');
+const longDay = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+/** Why this job takes no application, for the applicant (who may have come past the website's own check) */
+async function jobClosed(siteId: string, slug: string | undefined, tx: Pick<typeof db, 'select'> = db) {
+  const [over] = careerSlug.safeParse(slug).success
+    ? await tx
+        .select({ closesAt: careerJobs.closesAt })
+        .from(careerJobs)
+        .where(and(eq(careerJobs.slug, slug!), jobTimeOver, jobOnSite(siteId)))
+    : [];
+  return new AppError(
+    404,
+    'JOB_CLOSED',
+    over?.closesAt
+      ? `The application time for this job is over. It closed on ${longDay.format(new Date(over.closesAt))}.`
+      : 'This job is no longer taking applications',
+  );
+}
 
 type Target = { kind: 'open' } | { kind: 'job'; job: CareerJob };
 
@@ -81,7 +98,7 @@ export async function submitApplication(input: {
 
   // 1. the job (checked again, locked, in the transaction)
   const target = await findTarget(siteId, slug);
-  if (!target) throw jobClosed();
+  if (!target) throw await jobClosed(siteId, slug);
   const jobId = target.kind === 'job' ? target.job.id : null;
 
   // 2. every field problem in one answer
@@ -126,7 +143,8 @@ export async function submitApplication(input: {
   try {
     return await db.transaction(async (tx) => {
       const locked = await findTarget(siteId, slug, tx, true);
-      if (!locked || (locked.kind === 'job' ? locked.job.id : null) !== jobId) throw jobClosed();
+      if (!locked || (locked.kind === 'job' ? locked.job.id : null) !== jobId)
+        throw await jobClosed(siteId, slug, tx);
 
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`career:${emailKey}`}, 0))`);
       const sameJob = jobId
