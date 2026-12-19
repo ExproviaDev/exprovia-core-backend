@@ -1,6 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { careerFormSettings } from '../../db/schema';
+import { careerFormSettings, sites } from '../../db/schema';
 import { db } from '../../config/db';
+import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
 import { clearCareersCache } from '../../services/careerCache';
@@ -11,20 +13,28 @@ import {
   currentConsent,
   formForAdmin,
   replaceFormFields,
-} from '../../services/careerPage.service';
+} from '../../services/careerForm.service';
 import { questionsSchema } from '../../validators/career.validator';
 import {
   consentSchema,
   formFieldsSchema,
   formSettingsSchema,
   siteIdParam,
-} from '../../validators/careerPage.validator';
+} from '../../validators/careerForm.validator';
 import type { AppEnv } from '../../types';
-import { assertSite, fieldError } from './careerPage.route';
 
 // The application form of one website: its texts, its 7 usual fields, its own questions and consent
 const r = new Hono<AppEnv>();
 r.use('*', requireRole('HR'));
+
+/** 400 VALIDATION_ERROR on one field, the way validate() reports it */
+const fieldError = (path: string, message: string) =>
+  new AppError(400, 'VALIDATION_ERROR', message, [{ path, message }]);
+
+async function assertSite(siteId: string) {
+  const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
+  if (!site) throw notFound('Website');
+}
 
 /** The form exists (its texts row), so the website can show it */
 const ensureForm = (siteId: string) => db.insert(careerFormSettings).values({ siteId }).onConflictDoNothing();
@@ -37,7 +47,7 @@ r.get('/:siteId', validate('param', siteIdParam), async (c) => {
   return c.json({ success: true, data: { ...form, questions } });
 });
 
-// PATCH /admin/careers/form/:siteId — the CV label and hint, and the thank-you texts
+// PATCH /admin/careers/form/:siteId — the CV and thank-you texts, open applications, the hiring email
 r.patch('/:siteId', validate('param', siteIdParam), validate('json', formSettingsSchema), async (c) => {
   const { siteId } = c.req.valid('param');
   const body = c.req.valid('json');

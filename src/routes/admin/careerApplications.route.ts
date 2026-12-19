@@ -9,7 +9,7 @@ import {
   careerApplications,
   careerConsentVersions,
   careerJobs,
-  careerPages,
+  careerFormSettings,
   sites,
   users,
 } from '../../db/schema';
@@ -221,13 +221,13 @@ async function load(id: string) {
       siteName: sites.name,
       assignedName: users.name,
       consentVersion: careerConsentVersions.version,
-      hiringEmail: careerPages.hiringEmail,
+      hiringEmail: careerFormSettings.hiringEmail,
     })
     .from(a)
     .innerJoin(sites, eq(sites.id, a.siteId))
     .leftJoin(users, eq(users.id, a.assignedTo))
     .leftJoin(careerConsentVersions, eq(careerConsentVersions.id, a.consentVersionId))
-    .leftJoin(careerPages, eq(careerPages.siteId, a.siteId))
+    .leftJoin(careerFormSettings, eq(careerFormSettings.siteId, a.siteId))
     .where(eq(a.id, id));
   if (!row) throw notFound('Application');
   return row;

@@ -179,6 +179,31 @@ describe('careers: public job board', () => {
     expect(new Set(seen).size).toBe(7);
   });
 
+  it('sorts by newest, oldest, closing day and title, and pages the same way', async () => {
+    type Card = { slug: string; title: string; postedAt: string; closesAt: string | null };
+    for (const sort of ['newest', 'oldest', 'closing', 'title']) {
+      const all: Card[] = (await board(`?sort=${sort}`)).items;
+      const key = (j: Card) =>
+        sort === 'title' ? j.title.toLowerCase() : sort === 'closing' ? (j.closesAt ?? '9999') : j.postedAt;
+      const want = all.map(key).sort();
+      expect(all.map(key), sort).toEqual(sort === 'newest' ? want.reverse() : want);
+      const paged: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const data: { items: Card[]; nextCursor: string | null } = await board(
+          `?sort=${sort}&limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+        );
+        paged.push(...data.items.map((j) => j.slug));
+        cursor = data.nextCursor;
+      } while (cursor);
+      expect(paged, sort).toEqual(all.map((j) => j.slug));
+    }
+    const { nextCursor } = await board('?limit=2');
+    const other = await publicGet(`/careers/jobs?sort=title&cursor=${nextCursor}`, KEY_MAIN);
+    expect(other.status).toBe(400);
+    expect(await pathsOf(other)).toContain('cursor');
+  });
+
   it('refuses a wrong filter, limit or cursor with 400 on that field', async () => {
     for (const [q, field] of [
       ['?workplace=remote', 'workplace'],
@@ -186,6 +211,7 @@ describe('careers: public job board', () => {
       ['?limit=101', 'limit'],
       ['?limit=0', 'limit'],
       ['?cursor=nope', 'cursor'],
+      ['?sort=salary', 'sort'],
       ['?q=a', 'q'],
     ] as const) {
       const res = await publicGet(`/careers/jobs${q}`, KEY_MAIN);

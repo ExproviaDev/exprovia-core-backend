@@ -29,7 +29,7 @@ import {
   careerDepartments,
   careerEmailTemplates,
   careerJobs,
-  careerPages,
+  careerFormSettings,
   sites,
   users,
 } from '../src/db/schema';
@@ -99,12 +99,12 @@ beforeAll(async () => {
   const all = await db.select().from(sites);
   mainId = all.find((s) => s.slug === 'exprovia-main')!.id;
   p1Id = all.find((s) => s.slug === 'portfolio-1')!.id;
-  const [page] = await db.select().from(careerPages).where(eq(careerPages.siteId, mainId));
+  const [page] = await db.select().from(careerFormSettings).where(eq(careerFormSettings.siteId, mainId));
   hiringEmail = page!.hiringEmail;
   await db
-    .update(careerPages)
+    .update(careerFormSettings)
     .set({ hiringEmail: 'hiring@example.test' })
-    .where(eq(careerPages.siteId, mainId));
+    .where(eq(careerFormSettings.siteId, mainId));
   const [d] = await db
     .insert(careerDepartments)
     .values({ slug: 'qa-inbox-dept', label: 'QA Inbox' })
@@ -182,7 +182,7 @@ afterAll(async () => {
   await db.delete(careerJobs).where(like(careerJobs.slug, 'qa-inbox-%'));
   await db.delete(careerDepartments).where(eq(careerDepartments.slug, 'qa-inbox-dept'));
   await db.delete(careerEmailTemplates);
-  await db.update(careerPages).set({ hiringEmail }).where(eq(careerPages.siteId, mainId));
+  await db.update(careerFormSettings).set({ hiringEmail }).where(eq(careerFormSettings.siteId, mainId));
   setCvStorage(undefined);
 });
 

@@ -203,28 +203,37 @@ const fromLabel = <K extends string>(map: Record<K, string>) => {
     .transform((v) => back[v]!);
 };
 
-/** Where a page of the job board stopped: the last job's posted day and id */
-export type CareerJobCursor = { postedAt: string; id: string };
+/** closing = the first to close first; title = A to Z */
+export const CAREER_JOB_SORTS = ['newest', 'oldest', 'closing', 'title'] as const;
+export type CareerJobSort = (typeof CAREER_JOB_SORTS)[number];
+/** Where a page of the job board stopped: its sort, and the last job's key (a day, or the title) and id */
+export type CareerJobCursor = { sort: CareerJobSort; key: string; id: string };
 
-export const publicJobsQuery = z.object({
-  department: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'A department id from GET /careers/departments')
-    .max(100)
-    .optional(),
-  workplace: fromLabel(WORKPLACE_LABEL).optional(),
-  employment: fromLabel(EMPLOYMENT_LABEL).optional(),
-  q: searchQuery,
-  /** leave this job out (the job page's "Other open positions") */
-  exclude: careerSlug.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-  cursor: cursorParam<CareerJobCursor>(([postedAt, id]) =>
-    typeof postedAt === 'string' && isRealDate(postedAt) && typeof id === 'string' && UUID_RE.test(id)
-      ? { postedAt, id }
-      : null,
-  ).optional(),
-});
+export const publicJobsQuery = z
+  .object({
+    department: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'A department id from GET /careers/departments')
+      .max(100)
+      .optional(),
+    workplace: fromLabel(WORKPLACE_LABEL).optional(),
+    employment: fromLabel(EMPLOYMENT_LABEL).optional(),
+    q: searchQuery,
+    /** leave this job out (the job page's "Other open positions") */
+    exclude: careerSlug.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    sort: z.enum(CAREER_JOB_SORTS).default('newest'),
+    cursor: cursorParam<CareerJobCursor>(([by, key, id]) => {
+      const sort = CAREER_JOB_SORTS.find((v) => v === by);
+      if (!sort || typeof key !== 'string' || typeof id !== 'string' || !UUID_RE.test(id)) return null;
+      return sort === 'title' || isRealDate(key) ? { sort, key, id } : null;
+    }).optional(),
+  })
+  .refine((q) => !q.cursor || q.cursor.sort === q.sort, {
+    path: ['cursor'],
+    message: 'This cursor belongs to another sort: start again without it',
+  });
 export type PublicJobsQuery = z.infer<typeof publicJobsQuery>;
 
 export const jobSlugParam = z.object({ slug: careerSlug });

@@ -130,12 +130,7 @@ import {
   publicInsightsQuery,
   updateInsightCategorySchema,
 } from '../validators/insight.validator';
-import {
-  consentSchema,
-  formFieldsSchema,
-  formSettingsSchema,
-  pageSchema,
-} from '../validators/careerPage.validator';
+import { consentSchema, formFieldsSchema, formSettingsSchema } from '../validators/careerForm.validator';
 import {
   applicationEmailSchema,
   applicationListQuery,
@@ -1946,9 +1941,9 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/careers/jobs`,
     tag: 'Public: careers',
-    summary: 'The job board: open jobs of this site, newest posted first',
+    summary: 'The job board: open jobs of this site',
     description:
-      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave, questions and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
+      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave, questions and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
     query: publicJobsQuery,
     ...site,
   },
@@ -1964,11 +1959,11 @@ export const DOC_ROUTES: DocRoute[] = [
 
   {
     method: 'get',
-    path: `${P}/careers/page`,
+    path: `${P}/careers/stats`,
     tag: 'Public: careers',
-    summary: 'The careers page (/careers): texts, lists and stats',
+    summary: 'The numbers of the careers hero, counted from the open jobs',
     description:
-      'seo { title, description, indexable }, hero { kickHiring ({count}), kickNone, title, titleHighlight, text, gallery [{ image { url, alt, width, height }, chip { icon, text } | null }] (3), statsLink { small, label } }, stats { openJobs, hiringTeams, remoteJobs } (counted from the open jobs), openings { kick, title, text }, openApplication { enabled, title, text, buttonLabel, email | null }, benefits { kick, title, text, items [{ title, text, icon, tone }] }, why { kick, title, text, image | null, caption { title, text }, reasons [] }, values { kick, title, text, items [] }, process { kick, title, text, steps [{ title, text, focus, icon, tone }], finish { title, text } }, faq { kick, title, text, items [{ question, answer }] }, jobPage { sections { about, responsibilities, requirements, niceToHave, skills, offer, overview, process, others }, apply { kick, title ({job}), text, checklist [{ title, text, icon }], emailNote ({email}) } }. An empty text means: leave that line out. icon: a react-icons lu name. tone: p, s or t. 404 NOT_FOUND: this website has no careers page. Tag: `careers`. Cached for 5 minutes.',
+      '`{ openJobs, hiringTeams, remoteJobs }`: open jobs of this site, the departments that have one, and the remote ones. All 0 when nothing is open. Tag: `careers`. Cached for 5 minutes.',
     ...site,
   },
   {
@@ -1977,7 +1972,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'The application form: fields, questions, CV rules, consent',
     description:
-      "fields [{ name, label, placeholder, required, enabled, maxLength }] for fullName, email, phone, location, linkedinUrl, portfolioUrl, coverLetter (in the order to show; fullName and email are always required), questions [{ id, label, type, required, options?, maxLength? }] (on every application of this website, before the job's own), cv { label, required: true, maxBytes: 5242880, types: [pdf, doc, docx], hint }, consent { text, version } | null, success { title, text }. 404 NOT_FOUND: this website has no form. Tag: `careers`. Cached for 5 minutes.",
+      "fields [{ name, label, placeholder, required, enabled, maxLength }] for fullName, email, phone, location, linkedinUrl, portfolioUrl, coverLetter (in the order to show; fullName and email are always required), questions [{ id, label, type, required, options?, maxLength? }] (on every application of this website, before the job's own), cv { label, required: true, maxBytes: 5242880, types: [pdf, doc, docx], hint }, consent { text, version } | null, openApplications (false: an application without a job is refused), success { title, text }. 404 NOT_FOUND: this website has no form. Tag: `careers`. Cached for 5 minutes.",
     ...site,
   },
 
@@ -2143,32 +2138,6 @@ export const DOC_ROUTES: DocRoute[] = [
   },
   {
     method: 'get',
-    path: `${A}/careers/page/:siteId`,
-    tag: 'Admin: careers',
-    summary: "A website's careers page: its fields and lists (saved: false = not made yet)",
-    ...hr,
-  },
-  {
-    method: 'patch',
-    path: `${A}/careers/page/:siteId`,
-    tag: 'Admin: careers',
-    summary: "Change the careers page's own fields (only those sent); makes the page if needed",
-    description: 'The why picture, with width and height, must be 4:5 and at least 1200×1500.',
-    body: pageSchema,
-    ...hr,
-  },
-  {
-    method: 'put',
-    path: `${A}/careers/page/:siteId/lists/:list`,
-    tag: 'Admin: careers',
-    summary:
-      'Save one list of the careers page whole: gallery, benefits, reasons, values, process-steps, faqs or checklist',
-    description:
-      '`{ items: [...] }` in order. gallery: exactly 3 (or none) { imageUrl, imageAlt, imageWidth, imageHeight, chipIcon, chipText }, 3:2 and at least 1600×1067. benefits, reasons, values: { title, text, icon, tone }. process-steps: the same plus focus. faqs: { question, answer }. checklist: { title, text, icon }.',
-    ...hr,
-  },
-  {
-    method: 'get',
     path: `${A}/careers/form/:siteId`,
     tag: 'Admin: careers',
     summary: "A website's application form: texts, 7 fields, questions, CV rules, consent and its history",
@@ -2178,7 +2147,8 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'patch',
     path: `${A}/careers/form/:siteId`,
     tag: 'Admin: careers',
-    summary: 'Change the CV label and hint and the thank-you texts',
+    summary:
+      'Change the CV and thank-you texts, open applications and the hiring email (never sent to the website)',
     body: formSettingsSchema,
     ...hr,
   },
@@ -2299,7 +2269,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: careers',
     summary: 'Send the applicant an email, as plain text',
     description:
-      'Sent once, now, with reply-to the hiring email of the careers page. A {{word}} left in it is 400. 502 EMAIL_FAILED: not sent (the try is in the emails of the application).',
+      'Sent once, now, with reply-to the hiring email of the form. A {{word}} left in it is 400. 502 EMAIL_FAILED: not sent (the try is in the emails of the application).',
     body: applicationEmailSchema,
     ok: 201,
     ...hr,

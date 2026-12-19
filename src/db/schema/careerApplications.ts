@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
 import { careerJobs, careerQuestionType } from './careers';
-import { careerConsentVersions } from './careerPage';
+import { careerConsentVersions } from './careerForm';
 import { sites } from './sites';
 import { users } from './users';
 

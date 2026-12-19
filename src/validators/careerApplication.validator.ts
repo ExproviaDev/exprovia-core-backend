@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CAREER_APPLICATION_KINDS, CAREER_APPLICATION_STATUSES } from '../db/schema/careerApplications';
-import { CAREER_FORM_FIELD_MAX } from '../db/schema/careerPage';
+import { CAREER_FORM_FIELD_MAX } from '../db/schema/careerForm';
 import { paginationQuery, searchQuery } from '../lib/pagination';
 import { CAREER_PLACEHOLDER_RE, CAREER_PLACEHOLDERS } from '../services/careerEmailTemplate.service';
 
