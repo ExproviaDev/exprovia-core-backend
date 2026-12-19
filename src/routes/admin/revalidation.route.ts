@@ -8,7 +8,7 @@ import { validate } from '../../lib/validate';
 import { paginationQuery } from '../../lib/pagination';
 import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { requireRole } from '../../middlewares/rbac';
-import { ALL_TAGS, Revalidation } from '../../services/revalidation.service';
+import { allTagsFor, Revalidation } from '../../services/revalidation.service';
 import type { AppEnv } from '../../types';
 
 const r = new Hono<AppEnv>();
@@ -26,7 +26,7 @@ const revalTag = z
 
 export const revalidationLogsQuery = paginationQuery.extend({ siteId: z.string().uuid().optional() });
 /** no tags = every tag (the whole site) */
-export const revalidateBodySchema = z.object({ tags: z.array(revalTag).min(1).max(50).default(ALL_TAGS) });
+export const revalidateBodySchema = z.object({ tags: z.array(revalTag).min(1).max(50).optional() });
 
 // GET /admin/revalidation/logs?siteId=&cursor=&limit=  — newest first
 const logSpec = {
@@ -62,7 +62,8 @@ r.post('/:siteId', validate('param', siteParam), validate('json', revalidateBody
   if (!site) throw notFound('Site');
   // turned-off sites are skipped by run(); say so instead of returning an empty list
   if (!site.isActive) throw badRequest('This website is turned off');
-  const results = await Revalidation.run({ siteIds: [siteId], tags: c.req.valid('json').tags }, 'manual');
+  const tags = c.req.valid('json').tags ?? (await allTagsFor(siteId));
+  const results = await Revalidation.run({ siteIds: [siteId], tags }, 'manual');
   return c.json({ success: true, data: results });
 });
 

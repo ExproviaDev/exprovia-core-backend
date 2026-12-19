@@ -1,6 +1,8 @@
 import { and, eq, inArray, or, type SQL } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
+  careerJobSites,
+  careerPages,
   caseStudies,
   contentSiteMappings,
   revalidationLogs,
@@ -53,6 +55,22 @@ export const ALL_TAGS = [
   'work-categories',
   'reviews',
 ];
+
+/** The careers pages of a website. Only sent to the websites that have careers (see allTagsFor) */
+export const CAREER_TAGS = ['careers', 'career-jobs'];
+
+/** The websites with careers: a saved careers page, or a job on its list */
+export async function careerSiteIds(): Promise<string[]> {
+  const [pages, jobs] = await Promise.all([
+    db.select({ siteId: careerPages.siteId }).from(careerPages),
+    db.selectDistinct({ siteId: careerJobSites.siteId }).from(careerJobSites),
+  ]);
+  return [...new Set([...pages, ...jobs].map((r) => r.siteId))];
+}
+
+/** "Refresh the whole site" for this website */
+export const allTagsFor = async (siteId: string) =>
+  (await careerSiteIds()).includes(siteId) ? [...ALL_TAGS, ...CAREER_TAGS] : ALL_TAGS;
 
 /** The solution lists: menu, /solutions and the page index */
 export const SOLUTION_LIST_TAGS = ['solution-groups', 'solution-pages', 'bootstrap'];
@@ -396,7 +414,10 @@ export const Revalidation = {
     const siteIds = [...new Set(target.siteIds)];
     const tags = [...new Set(target.tags)];
     if (!siteIds.length || !tags.length) return [];
-    await Promise.all(siteIds.map((id) => cache.delByPrefix(`site:${id}:`)));
+    await Promise.all(
+      // the careers answers have their own prefix (careerCache.ts)
+      siteIds.flatMap((id) => [cache.delByPrefix(`site:${id}:`), cache.delByPrefix(`careers:${id}:`)]),
+    );
     const targets = await db
       .select()
       .from(sites)

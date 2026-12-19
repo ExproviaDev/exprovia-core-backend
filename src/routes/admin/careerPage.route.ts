@@ -6,7 +6,7 @@ import { careerPages, sites } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
-import { clearCareersCache } from '../../services/careerCache';
+import { refreshCareerPage } from '../../services/careerRevalidation';
 import { ensurePage, pageForAdmin, replacePageList } from '../../services/careerPage.service';
 import {
   imageProblem,
@@ -70,7 +70,7 @@ r.patch('/:siteId', validate('param', siteIdParam), validate('json', pageSchema)
     .insert(careerPages)
     .values({ siteId, ...values })
     .onConflictDoUpdate({ target: careerPages.siteId, set: values });
-  await clearCareersCache();
+  await refreshCareerPage(siteId, 'career-page.update');
   return c.json({ success: true, data: await pageForAdmin(siteId) });
 });
 
@@ -89,7 +89,7 @@ r.put('/:siteId/lists/:list', validate('param', pageListParam), async (c) => {
       .set({ updatedBy: c.get('user').id, updatedAt: new Date() })
       .where(eq(careerPages.siteId, siteId));
   });
-  await clearCareersCache();
+  await refreshCareerPage(siteId, 'career-page.list');
   return c.json({ success: true, data: (await pageForAdmin(siteId)).lists[list] });
 });
 

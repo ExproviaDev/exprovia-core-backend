@@ -7,7 +7,7 @@ import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { likePattern } from '../../lib/pagination';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
-import { clearCareersCache } from '../../services/careerCache';
+import { careerJobTarget, refreshCareers } from '../../services/careerRevalidation';
 import { utcTodayString } from '../../services/careerOpen';
 import {
   duplicateJob,
@@ -165,12 +165,13 @@ r.patch('/:id', validate('param', idParam), validate('json', updateJobSchema), a
   if (body.slug && body.slug !== before.slug) await assertSlugFree(body.slug, id);
   if (body.departmentId) await assertDepartment(body.departmentId);
   assertFits(before, body);
+  const target = await careerJobTarget([id]);
   const [row] = await db
     .update(careerJobs)
     .set({ ...body, updatedBy: c.get('user').id, updatedAt: new Date() })
     .where(eq(careerJobs.id, id))
     .returning();
-  await clearCareersCache();
+  await refreshCareers('career-job.update', target, await careerJobTarget([id]));
   return c.json({ success: true, data: row });
 });
 
@@ -193,7 +194,7 @@ r.put('/:id/lists/:list', validate('param', jobListParam), async (c) => {
       .set({ updatedBy: c.get('user').id, updatedAt: new Date() })
       .where(eq(careerJobs.id, id));
   });
-  await clearCareersCache();
+  await refreshCareers('career-job.list', await careerJobTarget([id]));
   return c.json({ success: true, data: { items: parsed.data.items } });
 });
 
@@ -209,7 +210,7 @@ r.put('/:id/questions', validate('param', idParam), validate('json', questionsSc
       .set({ updatedBy: c.get('user').id, updatedAt: new Date() })
       .where(eq(careerJobs.id, id));
   });
-  await clearCareersCache();
+  await refreshCareers('career-job.questions', await careerJobTarget([id]));
   return c.json({ success: true, data: { items } });
 });
 
@@ -223,6 +224,7 @@ r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema),
     const missing = siteIds.filter((s) => !known.some((k) => k.id === s));
     if (missing.length) throw badRequest('Some sites do not exist — nothing was saved', { missing });
   }
+  const target = await careerJobTarget([id]);
   await db.transaction(async (tx) => {
     await tx.delete(careerJobSites).where(eq(careerJobSites.jobId, id));
     if (siteIds.length)
@@ -232,7 +234,7 @@ r.put('/:id/sites', validate('param', idParam), validate('json', siteIdsSchema),
       .set({ updatedBy: c.get('user').id, updatedAt: new Date() })
       .where(eq(careerJobs.id, id));
   });
-  await clearCareersCache();
+  await refreshCareers('career-job.sites', target, await careerJobTarget([id]));
   return c.json({ success: true, data: { siteIds: [...siteIds].sort() } });
 });
 
@@ -287,6 +289,7 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
       'closesAt',
       'The closing date has passed: move it to today or later first',
     );
+  const target = await careerJobTarget([id]);
   const [row] = await db
     .update(careerJobs)
     .set({
@@ -300,7 +303,7 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
     })
     .where(eq(careerJobs.id, id))
     .returning();
-  await clearCareersCache();
+  await refreshCareers('career-job.publish', target, await careerJobTarget([id]));
   return c.json({ success: true, data: row });
 });
 
@@ -309,6 +312,7 @@ async function changeStatus(c: Context<AppEnv>, id: string, to: 'closed' | 'arch
   const job = await current(id);
   if (to === 'closed' && job.status !== 'published')
     throw new AppError(409, 'NOT_PUBLISHED', 'Only a published job can be closed');
+  const target = await careerJobTarget([id]);
   const [row] = await db
     .update(careerJobs)
     .set({
@@ -319,7 +323,7 @@ async function changeStatus(c: Context<AppEnv>, id: string, to: 'closed' | 'arch
     })
     .where(eq(careerJobs.id, id))
     .returning();
-  await clearCareersCache();
+  await refreshCareers(`career-job.${to}`, target, await careerJobTarget([id]));
   return c.json({ success: true, data: row });
 }
 
@@ -342,7 +346,6 @@ r.delete('/:id', validate('param', idParam), async (c) => {
       'Only a draft that was never published can be deleted. Archive it instead.',
     );
   await db.delete(careerJobs).where(eq(careerJobs.id, id));
-  await clearCareersCache();
   return c.json({ success: true, data: { deleted: true } });
 });
 

@@ -3,7 +3,7 @@ import { careerFormSettings } from '../../db/schema';
 import { db } from '../../config/db';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
-import { clearCareersCache } from '../../services/careerCache';
+import { refreshCareerPage } from '../../services/careerRevalidation';
 import { questionsForAdmin, replaceQuestions } from '../../services/careerJobRows.service';
 import {
   addConsentVersion,
@@ -46,7 +46,7 @@ r.patch('/:siteId', validate('param', siteIdParam), validate('json', formSetting
     .insert(careerFormSettings)
     .values({ siteId, ...body })
     .onConflictDoUpdate({ target: careerFormSettings.siteId, set: { ...body, updatedAt: new Date() } });
-  await clearCareersCache();
+  await refreshCareerPage(siteId, 'career-form.update');
   return c.json({ success: true, data: await formForAdmin(siteId) });
 });
 
@@ -59,7 +59,7 @@ r.put('/:siteId/fields', validate('param', siteIdParam), validate('json', formFi
     await replaceFormFields(tx, siteId, items);
   });
   await ensureForm(siteId);
-  await clearCareersCache();
+  await refreshCareerPage(siteId, 'career-form.fields');
   return c.json({ success: true, data: { items } });
 });
 
@@ -70,7 +70,7 @@ r.put('/:siteId/questions', validate('param', siteIdParam), validate('json', que
   await assertSite(siteId);
   await db.transaction((tx) => replaceQuestions(tx, { siteId }, items));
   await ensureForm(siteId);
-  await clearCareersCache();
+  await refreshCareerPage(siteId, 'career-form.questions');
   return c.json({ success: true, data: { items: await questionsForAdmin({ siteId }) } });
 });
 
@@ -91,7 +91,7 @@ r.post('/:siteId/consent', validate('param', siteIdParam), validate('json', cons
     throw fieldError('text', 'This is the same as the current version: change the text first');
   const row = await addConsentVersion(siteId, text, c.get('user').id);
   await ensureForm(siteId);
-  await clearCareersCache();
+  await refreshCareerPage(siteId, 'career-form.consent');
   return c.json({ success: true, data: row }, 201);
 });
 

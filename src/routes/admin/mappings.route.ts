@@ -34,7 +34,7 @@ import {
 } from '../../validators/mapping.validator';
 import { entityExists, entityStatus, entityTable, mappingIsLive } from '../../services/entity.service';
 import {
-  ALL_TAGS,
+  allTagsFor,
   Revalidation,
   type RevalTarget,
   SOLUTION_LIST_TAGS,
@@ -374,7 +374,8 @@ r.post('/bulk', validate('json', bulkAttachSchema), async (c) => {
       .returning({ id: m.id });
   });
   // many pages at once: refresh the whole site
-  if (inserted.length) Revalidation.dispatch({ siteIds: [siteId], tags: ALL_TAGS }, 'mapping.bulk-attach');
+  if (inserted.length)
+    Revalidation.dispatch({ siteIds: [siteId], tags: await allTagsFor(siteId) }, 'mapping.bulk-attach');
   return c.json(
     {
       success: true,
