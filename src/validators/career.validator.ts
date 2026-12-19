@@ -227,7 +227,7 @@ export const publicJobsQuery = z
     cursor: cursorParam<CareerJobCursor>(([by, key, id]) => {
       const sort = CAREER_JOB_SORTS.find((v) => v === by);
       if (!sort || typeof key !== 'string' || typeof id !== 'string' || !UUID_RE.test(id)) return null;
-      return sort === 'title' || isRealDate(key) ? { sort, key, id } : null;
+      return (sort === 'title' ? !key.includes('\0') : isRealDate(key)) ? { sort, key, id } : null;
     }).optional(),
   })
   .refine((q) => !q.cursor || q.cursor.sort === q.sort, {

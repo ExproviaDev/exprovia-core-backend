@@ -14,4 +14,3 @@ export * from './insights';
 export * from './work';
 export * from './reviews';
 export * from './careers';
-export * from './careerForm';

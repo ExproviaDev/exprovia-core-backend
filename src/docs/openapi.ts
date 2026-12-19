@@ -130,7 +130,6 @@ import {
   publicInsightsQuery,
   updateInsightCategorySchema,
 } from '../validators/insight.validator';
-import { consentSchema, formFieldsSchema, formSettingsSchema } from '../validators/careerForm.validator';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 /** site = x-site-key header · admin = dashboard login · none = open (email links, health) · webhook = Resend signature */
@@ -1958,15 +1957,6 @@ export const DOC_ROUTES: DocRoute[] = [
       '`{ openJobs, hiringTeams, remoteJobs }`: open jobs of this site, the departments that have one, and the remote ones. All 0 when nothing is open. Tag: `careers`. Cached for 5 minutes.',
     ...site,
   },
-  {
-    method: 'get',
-    path: `${P}/careers/application-form`,
-    tag: 'Public: careers',
-    summary: 'The application form: fields, questions, CV rules, consent',
-    description:
-      "fields [{ name, label, placeholder, required, enabled, maxLength }] for fullName, email, phone, location, linkedinUrl, portfolioUrl, coverLetter (in the order to show; fullName and email are always required), questions [{ id, label, type, required, options?, maxLength? }] (on every application of this website, before the job's own), cv { label, required: true, maxBytes: 5242880, types: [pdf, doc, docx], hint }, consent { text, version } | null, openApplications (false: an application without a job is refused), success { title, text }. 404 NOT_FOUND: this website has no form. Tag: `careers`. Cached for 5 minutes.",
-    ...site,
-  },
 
   // ───────── Admin: careers ─────────
   {
@@ -2115,54 +2105,6 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/careers/jobs/:id`,
     tag: 'Admin: careers',
     summary: 'Delete a draft that was never published (409 JOB_NOT_DRAFT otherwise)',
-    ...hr,
-  },
-  {
-    method: 'get',
-    path: `${A}/careers/form/:siteId`,
-    tag: 'Admin: careers',
-    summary: "A website's application form: texts, 7 fields, questions, CV rules, consent and its history",
-    ...hr,
-  },
-  {
-    method: 'patch',
-    path: `${A}/careers/form/:siteId`,
-    tag: 'Admin: careers',
-    summary:
-      'Change the CV and thank-you texts, open applications and the hiring email (never sent to the website)',
-    body: formSettingsSchema,
-    ...hr,
-  },
-  {
-    method: 'put',
-    path: `${A}/careers/form/:siteId/fields`,
-    tag: 'Admin: careers',
-    summary: 'Save the 7 usual fields (each once, in order); full name and email stay on and required',
-    body: formFieldsSchema,
-    ...hr,
-  },
-  {
-    method: 'put',
-    path: `${A}/careers/form/:siteId/questions`,
-    tag: 'Admin: careers',
-    summary: 'Save the questions on every application of this website',
-    body: questionsSchema,
-    ...hr,
-  },
-  {
-    method: 'get',
-    path: `${A}/careers/form/:siteId/consent`,
-    tag: 'Admin: careers',
-    summary: 'Every consent version, newest first',
-    ...hr,
-  },
-  {
-    method: 'post',
-    path: `${A}/careers/form/:siteId/consent`,
-    tag: 'Admin: careers',
-    summary: 'A new consent version (400 when the text is the same as now)',
-    body: consentSchema,
-    ok: 201,
     ...hr,
   },
 ];
