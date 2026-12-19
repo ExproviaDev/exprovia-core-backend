@@ -2,7 +2,6 @@ import { and, eq, inArray, or, type SQL } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
   careerJobSites,
-  careerFormSettings,
   caseStudies,
   contentSiteMappings,
   revalidationLogs,
@@ -59,13 +58,10 @@ export const ALL_TAGS = [
 /** The careers pages of a website. Only sent to the websites that have careers (see allTagsFor) */
 export const CAREER_TAGS = ['careers', 'career-jobs'];
 
-/** The websites with careers: a saved application form, or a job on its list */
+/** The websites with careers: those with a job on their list */
 export async function careerSiteIds(): Promise<string[]> {
-  const [forms, jobs] = await Promise.all([
-    db.select({ siteId: careerFormSettings.siteId }).from(careerFormSettings),
-    db.selectDistinct({ siteId: careerJobSites.siteId }).from(careerJobSites),
-  ]);
-  return [...new Set([...forms, ...jobs].map((r) => r.siteId))];
+  const rows = await db.selectDistinct({ siteId: careerJobSites.siteId }).from(careerJobSites);
+  return rows.map((r) => r.siteId);
 }
 
 /** "Refresh the whole site" for this website */

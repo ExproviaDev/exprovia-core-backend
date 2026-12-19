@@ -194,8 +194,8 @@ export const careerJobRemoteCountries = pgTable(
 );
 
 /**
- * The extra questions of the application form: a job's own (job_id) or every application's on one
- * website (site_id, the Application form page). key is what the website sends the answer under.
+ * The extra questions of a job's application form (job_id). site_id is not used: a website has no
+ * questions of its own. key is what the website sends the answer under.
  */
 export const careerQuestions = pgTable(
   'career_questions',

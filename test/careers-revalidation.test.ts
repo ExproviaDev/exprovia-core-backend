@@ -95,7 +95,7 @@ beforeEach(() => {
 afterAll(async () => {
   await db.delete(careerJobs).where(like(careerJobs.slug, 'qa-creval-%'));
   await db.delete(careerDepartments).where(eq(careerDepartments.id, dept));
-  await db.delete(sites).where(inArray(sites.id, Object.values(id))); // the form and logs cascade
+  await db.delete(sites).where(inArray(sites.id, Object.values(id))); // the logs cascade
   await new Promise<void>((ok) => server.close(() => ok()));
 });
 
@@ -142,28 +142,17 @@ describe('careers revalidation', () => {
     expect(await callsOf(0, closeExpired)).toEqual([]);
   });
 
-  it('a form change refreshes only that website', async () => {
-    const only = [{ site: 'careers', tags: ['careers'] }];
-    const texts = () => adminReq(hr, 'PATCH', `/careers/form/${id.careers}`, { cvLabel: 'QA' });
-    expect(await callsOf(1, texts)).toEqual(only);
-    const consent = () => adminReq(hr, 'POST', `/careers/form/${id.careers}/consent`, { text: 'QA' });
-    expect(await callsOf(1, consent)).toEqual(only);
-  });
-
   it('a department refreshes every website with careers, never one without', async () => {
-    // "careers" has an application form now, "second" has the job
+    // only "second" has the job now
     const rename = () => adminReq(hr, 'PATCH', `/careers/departments/${dept}`, { label: 'QA New' });
-    expect(await callsOf(2, rename)).toEqual([
-      { site: 'careers', tags: ['career-jobs', 'careers'] },
-      { site: 'second', tags: ['career-jobs', 'careers'] },
-    ]);
+    expect(await callsOf(1, rename)).toEqual([{ site: 'second', tags: ['career-jobs', 'careers'] }]);
   });
 
   it('"refresh the whole site" adds the careers tags only where there are careers', async () => {
-    await adminReq(admin, 'POST', `/revalidation/${id.careers}`, {});
+    await adminReq(admin, 'POST', `/revalidation/${id.second}`, {});
     await adminReq(admin, 'POST', `/revalidation/${id.plain}`, {});
     expect(calls).toEqual([
-      { site: 'careers', tags: [...ALL_TAGS, 'careers', 'career-jobs'] },
+      { site: 'second', tags: [...ALL_TAGS, 'careers', 'career-jobs'] },
       { site: 'plain', tags: ALL_TAGS },
     ]);
   });

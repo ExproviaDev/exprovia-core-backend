@@ -14,7 +14,6 @@ import {
 } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './_shared';
 import { careerJobs, careerQuestionType } from './careers';
-import { careerConsentVersions } from './careerForm';
 import { sites } from './sites';
 import { users } from './users';
 
@@ -49,6 +48,9 @@ export const CAREER_CV_MIMES = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 } as const;
 
+/** What a CV must be: in code, so nobody can loosen it by mistake */
+export const CAREER_CV = { maxBytes: 5 * 1024 * 1024 } as const;
+
 export const careerApplications = pgTable(
   'career_applications',
   {
@@ -63,7 +65,7 @@ export const careerApplications = pgTable(
     jobId: uuid('job_id').references(() => careerJobs.id, { onDelete: 'restrict' }),
     /** the job as it was when the applicant applied, from the DB (never what the browser sent) */
     jobTitleAtApply: varchar('job_title_at_apply', { length: 200 }),
-    jobSlugAtApply: varchar('job_slug_at_apply', { length: 120 }),
+    jobSlugAtApply: varchar('job_slug_at_apply', { length: 160 }),
 
     fullName: varchar('full_name', { length: 255 }).notNull(),
     email: varchar('email', { length: 254 }).notNull(),
@@ -75,9 +77,7 @@ export const careerApplications = pgTable(
     portfolioUrl: varchar('portfolio_url', { length: 500 }),
     coverLetter: text('cover_letter'),
 
-    consentVersionId: uuid('consent_version_id').references(() => careerConsentVersions.id, {
-      onDelete: 'restrict',
-    }),
+    /** when the applicant ticked the consent box (an application without it is refused) */
     consentAt: timestamp('consent_at', { withTimezone: true }),
 
     /** cv/<uuid>.<ext> under CV_STORAGE_DIR */

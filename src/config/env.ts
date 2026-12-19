@@ -32,7 +32,7 @@ const EnvSchema = z.object({
   CLAMAV_HOST: z.string().optional(),
   CLAMAV_PORT: z.coerce.number().int().default(3310),
   // careers emails: from (a Resend-verified domain; not set: LEAD_NOTIFY_FROM), and who hears about a
-  // new application when the site's application form has no hiring email (comma separated)
+  // new application (comma separated; the first one gets the applicants' replies)
   CAREERS_NOTIFY_FROM: z.string().optional(),
   CAREERS_NOTIFY_TO: z.string().optional(),
   // Swagger docs at /api/docs. Not set: on in dev and test, off in production (it lists every admin route)

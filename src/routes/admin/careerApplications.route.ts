@@ -7,9 +7,7 @@ import {
   careerApplicationEvents,
   careerApplicationNotes,
   careerApplications,
-  careerConsentVersions,
   careerJobs,
-  careerFormSettings,
   sites,
   users,
 } from '../../db/schema';
@@ -22,7 +20,7 @@ import { toXlsx } from '../../lib/xlsx';
 import { requireRole } from '../../middlewares/rbac';
 import { careerTemplates, fillTemplate, mailHtml } from '../../services/careerEmailTemplate.service';
 import { deleteApplication } from '../../services/careerMaintenance.service';
-import { deliver } from '../../services/careerMailer.service';
+import { careersReplyTo, deliver } from '../../services/careerMailer.service';
 import { cvStorage } from '../../services/cvStorage.service';
 import { idParam } from '../../validators/common.validator';
 import {
@@ -220,21 +218,17 @@ async function load(id: string) {
       app: a,
       siteName: sites.name,
       assignedName: users.name,
-      consentVersion: careerConsentVersions.version,
-      hiringEmail: careerFormSettings.hiringEmail,
     })
     .from(a)
     .innerJoin(sites, eq(sites.id, a.siteId))
     .leftJoin(users, eq(users.id, a.assignedTo))
-    .leftJoin(careerConsentVersions, eq(careerConsentVersions.id, a.consentVersionId))
-    .leftJoin(careerFormSettings, eq(careerFormSettings.siteId, a.siteId))
     .where(eq(a.id, id));
   if (!row) throw notFound('Application');
   return row;
 }
 
 async function detail(id: string) {
-  const { app, siteName, assignedName, consentVersion } = await load(id);
+  const { app, siteName, assignedName } = await load(id);
   const [answers, events, notes, emails] = await Promise.all([
     db
       .select()
@@ -297,7 +291,6 @@ async function detail(id: string) {
     linkedinUrl: app.linkedinUrl,
     portfolioUrl: app.portfolioUrl,
     coverLetter: app.coverLetter,
-    consentVersion,
     consentAt: app.consentAt,
     cv: { name: app.cvOriginalName, mime: app.cvMime, size: app.cvSize },
     status: app.status,
@@ -403,12 +396,17 @@ r.get('/:id/cv', validate('param', idParam), async (c) => {
 
 // GET /admin/careers/applications/:id/email-draft?status=interview
 r.get('/:id/email-draft', validate('param', idParam), validate('query', emailDraftQuery), async (c) => {
-  const { app, siteName, hiringEmail } = await load(c.req.valid('param').id);
+  const { app, siteName } = await load(c.req.valid('param').id);
   const status = c.req.valid('query').status ?? app.status;
   const t = (await careerTemplates()).find((x) => x.status === status)!;
   return c.json({
     success: true,
-    data: { template: status, to: app.email, replyTo: hiringEmail, ...fillTemplate(t, { ...app, siteName }) },
+    data: {
+      template: status,
+      to: app.email,
+      replyTo: careersReplyTo(),
+      ...fillTemplate(t, { ...app, siteName }),
+    },
   });
 });
 
@@ -418,8 +416,8 @@ r.post('/:id/email', validate('param', idParam), validate('json', applicationEma
   const { body, template, ...rest } = c.req.valid('json');
   const subject = rest.subject.replace(/\s+/g, ' ');
   const actorId = c.get('user').id;
-  const { app, hiringEmail } = await load(id);
-  const sent = await deliver([app.email], subject, mailHtml(body), hiringEmail).catch((e) => {
+  const { app } = await load(id);
+  const sent = await deliver([app.email], subject, mailHtml(body), careersReplyTo()).catch((e) => {
     console.error('[careers] email failed', id, e);
     return { ok: false as const, error: 'The email service did not answer' };
   });

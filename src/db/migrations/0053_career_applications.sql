@@ -50,7 +50,7 @@ CREATE TABLE "career_applications" (
 	"kind" "career_application_kind" NOT NULL,
 	"job_id" uuid,
 	"job_title_at_apply" varchar(200),
-	"job_slug_at_apply" varchar(120),
+	"job_slug_at_apply" varchar(160),
 	"full_name" varchar(255) NOT NULL,
 	"email" varchar(254) NOT NULL,
 	"email_key" varchar(254) NOT NULL,
@@ -59,7 +59,6 @@ CREATE TABLE "career_applications" (
 	"linkedin_url" varchar(500),
 	"portfolio_url" varchar(500),
 	"cover_letter" text,
-	"consent_version_id" uuid,
 	"consent_at" timestamp with time zone,
 	"cv_storage_key" varchar(80) NOT NULL,
 	"cv_original_name" varchar(200) NOT NULL,
@@ -103,7 +102,6 @@ ALTER TABLE "career_application_notes" ADD CONSTRAINT "career_application_notes_
 ALTER TABLE "career_application_notes" ADD CONSTRAINT "career_application_notes_author_id_users_id_fk" FOREIGN KEY ("author_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_applications" ADD CONSTRAINT "career_applications_site_id_sites_id_fk" FOREIGN KEY ("site_id") REFERENCES "public"."sites"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_applications" ADD CONSTRAINT "career_applications_job_id_career_jobs_id_fk" FOREIGN KEY ("job_id") REFERENCES "public"."career_jobs"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "career_applications" ADD CONSTRAINT "career_applications_consent_version_id_career_consent_versions_id_fk" FOREIGN KEY ("consent_version_id") REFERENCES "public"."career_consent_versions"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_applications" ADD CONSTRAINT "career_applications_assigned_to_users_id_fk" FOREIGN KEY ("assigned_to") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "career_email_templates" ADD CONSTRAINT "career_email_templates_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "idx_career_application_answers_app" ON "career_application_answers" USING btree ("application_id","position");--> statement-breakpoint
