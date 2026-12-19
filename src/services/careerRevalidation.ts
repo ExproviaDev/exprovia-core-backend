@@ -6,7 +6,7 @@ import { careerSiteIds, CAREER_TAGS, Revalidation, type RevalTarget } from './re
 
 /*
  * What a careers change refreshes on the websites:
- *   careers            the careers page, the application form, the departments, the hero counts
+ *   careers            the application form, the departments, the hero numbers
  *   career-jobs        everything that shows a job (the website puts it on every job fetch too)
  *   career-job:<slug>  one job page
  * Applications change nothing a website shows.
@@ -39,8 +39,8 @@ export async function refreshCareers(reason: string, ...targets: RevalTarget[]) 
   Revalidation.dispatch(Revalidation.merge(...targets), reason);
 }
 
-/** A website's careers page or application form */
-export const refreshCareerPage = (siteId: string, reason: string) =>
+/** A website's application form */
+export const refreshCareerForm = (siteId: string, reason: string) =>
   refreshCareers(reason, { siteIds: [siteId], tags: ['careers'] });
 
 /** Departments are shared by every website with careers, and their labels are on the job cards */

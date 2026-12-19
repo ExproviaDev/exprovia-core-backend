@@ -95,7 +95,7 @@ beforeEach(() => {
 afterAll(async () => {
   await db.delete(careerJobs).where(like(careerJobs.slug, 'qa-creval-%'));
   await db.delete(careerDepartments).where(eq(careerDepartments.id, dept));
-  await db.delete(sites).where(inArray(sites.id, Object.values(id))); // careers page and logs cascade
+  await db.delete(sites).where(inArray(sites.id, Object.values(id))); // the form and logs cascade
   await new Promise<void>((ok) => server.close(() => ok()));
 });
 
@@ -142,16 +142,16 @@ describe('careers revalidation', () => {
     expect(await callsOf(0, closeExpired)).toEqual([]);
   });
 
-  it('a page or form change refreshes only that website', async () => {
+  it('a form change refreshes only that website', async () => {
     const only = [{ site: 'careers', tags: ['careers'] }];
-    const page = () => adminReq(hr, 'PATCH', `/careers/page/${id.careers}`, { heroTitle: 'QA' });
-    expect(await callsOf(1, page)).toEqual(only);
+    const texts = () => adminReq(hr, 'PATCH', `/careers/form/${id.careers}`, { cvLabel: 'QA' });
+    expect(await callsOf(1, texts)).toEqual(only);
     const consent = () => adminReq(hr, 'POST', `/careers/form/${id.careers}/consent`, { text: 'QA' });
     expect(await callsOf(1, consent)).toEqual(only);
   });
 
   it('a department refreshes every website with careers, never one without', async () => {
-    // "careers" has a careers page now, "second" has the job
+    // "careers" has an application form now, "second" has the job
     const rename = () => adminReq(hr, 'PATCH', `/careers/departments/${dept}`, { label: 'QA New' });
     expect(await callsOf(2, rename)).toEqual([
       { site: 'careers', tags: ['career-jobs', 'careers'] },

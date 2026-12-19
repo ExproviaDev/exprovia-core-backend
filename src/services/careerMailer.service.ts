@@ -2,12 +2,12 @@ import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import { db } from '../config/db';
 import { env } from '../config/env';
 import { resend } from '../config/resend';
-import { careerApplications, careerPages, sites, type CareerApplication } from '../db/schema';
+import { careerApplications, careerFormSettings, sites, type CareerApplication } from '../db/schema';
 import { escapeHtml } from '../lib/html';
 
 /*
  * The two emails of a new application, sent after the response (the applicant never waits for Resend):
- *   - the applicant: "we got it", with the reference. Reply-to = the careers page's hiring email
+ *   - the applicant: "we got it", with the reference. Reply-to = the form's hiring email
  *   - the team: name, job, reference and a link to the application in the dashboard. Never the CV
  * Each is sent once (candidate_notified_at / team_notified_at). One that failed is tried again by the
  * 15-minute loop in index.ts, for a day. Without a Resend key production leaves them unsent.
@@ -93,10 +93,10 @@ const split = (s: string | null | undefined) =>
 
 async function processOnce(id: string) {
   const [row] = await db
-    .select({ a: careerApplications, siteName: sites.name, hiringEmail: careerPages.hiringEmail })
+    .select({ a: careerApplications, siteName: sites.name, hiringEmail: careerFormSettings.hiringEmail })
     .from(careerApplications)
     .innerJoin(sites, eq(sites.id, careerApplications.siteId))
-    .leftJoin(careerPages, eq(careerPages.siteId, careerApplications.siteId))
+    .leftJoin(careerFormSettings, eq(careerFormSettings.siteId, careerApplications.siteId))
     .where(eq(careerApplications.id, id));
   if (!row) return;
   const { a, siteName, hiringEmail } = row;

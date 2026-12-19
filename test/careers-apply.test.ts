@@ -9,14 +9,14 @@ import {
   careerDepartments,
   careerJobs,
   careerJobSites,
-  careerPages,
+  careerFormSettings,
   careerQuestionOptions,
   careerQuestions,
   sites,
 } from '../src/db/schema';
 import { app } from '../src/app';
 import { checkCv, cleanCvName, zipEntryNames } from '../src/lib/careerFile';
-import { replaceFormFields, DEFAULT_FORM_FIELDS } from '../src/services/careerPage.service';
+import { replaceFormFields, DEFAULT_FORM_FIELDS } from '../src/services/careerForm.service';
 import { memoryStorage, setCvStorage, diskStorage } from '../src/services/cvStorage.service';
 import {
   clamav,
@@ -188,7 +188,10 @@ afterAll(async () => {
   await db.delete(careerApplications).where(like(careerApplications.emailKey, 'qa-%'));
   await db.delete(careerJobs).where(like(careerJobs.slug, 'qa-apply-%'));
   await db.delete(careerDepartments).where(eq(careerDepartments.slug, 'qa-apply-dept'));
-  await db.update(careerPages).set({ openAppEnabled: true }).where(eq(careerPages.siteId, mainId));
+  await db
+    .update(careerFormSettings)
+    .set({ openApplications: true })
+    .where(eq(careerFormSettings.siteId, mainId));
   await replaceFormFields(db, mainId, DEFAULT_FORM_FIELDS);
   setCvStorage(undefined);
   setVirusScanner(undefined);
@@ -270,15 +273,21 @@ describe('a good application', () => {
     expect(n(two.data.reference)).toBe(n(one.data.reference) + 1);
   });
 
-  it('an open application: open-application or no job, while the careers page allows it', async () => {
+  it('an open application: open-application or no job, while the form allows it', async () => {
     const a = await expectStatus(await apply(base('open-application')), 201);
     expect(await rowOf(a.data.id)).toMatchObject({ kind: 'open', jobId: null, jobTitleAtApply: null });
     await expectStatus(await apply(base(null)), 201);
 
-    await db.update(careerPages).set({ openAppEnabled: false }).where(eq(careerPages.siteId, mainId));
+    await db
+      .update(careerFormSettings)
+      .set({ openApplications: false })
+      .where(eq(careerFormSettings.siteId, mainId));
     expect((await body(await apply(base('open-application')))).error.code).toBe('JOB_CLOSED');
     expect((await apply(base(null))).status).toBe(404);
-    await db.update(careerPages).set({ openAppEnabled: true }).where(eq(careerPages.siteId, mainId));
+    await db
+      .update(careerFormSettings)
+      .set({ openApplications: true })
+      .where(eq(careerFormSettings.siteId, mainId));
   });
 
   it('a Word file: DOCX and DOC, typed from their bytes', async () => {

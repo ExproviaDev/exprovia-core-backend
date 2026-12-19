@@ -5,9 +5,8 @@ import {
   careerApplicationAnswers,
   careerApplicationEvents,
   careerApplications,
-  careerFormSettings,
   careerJobs,
-  careerPages,
+  careerFormSettings,
   careerQuestionOptions,
   careerQuestions,
   type CareerJob,
@@ -23,14 +22,14 @@ import {
   type ApplicationFields,
 } from '../validators/careerApplication.validator';
 import { jobOpenOn } from './careerOpen';
-import { currentConsent, formFields } from './careerPage.service';
+import { currentConsent, formFields } from './careerForm.service';
 import { cvStorage } from './cvStorage.service';
 import { ScanUnavailableError, virusScanner } from './virusScan.service';
 
 /*
  * Taking an application (POST /public/careers/applications), in this order:
  *   1. the job: open on this website (the one rule in careerOpen.ts), or an open application when the
- *      careers page allows it. Anything else is 404 JOB_CLOSED, the same answer for every reason
+ *      form allows it. Anything else is 404 JOB_CLOSED, the same answer for every reason
  *   2. the fields against the website's form settings, and the answers against the questions
  *   3. the CV: its bytes say what it is, then ClamAV scans it, then it is written to disk
  *   4. one transaction: the job again, locked (FOR SHARE) so HR closing it waits for us or wins;
@@ -58,9 +57,9 @@ async function findTarget(
 ): Promise<Target | null> {
   if (!slug || slug === OPEN_APPLICATION) {
     const [p] = await tx
-      .select({ on: careerPages.openAppEnabled })
-      .from(careerPages)
-      .where(eq(careerPages.siteId, siteId));
+      .select({ on: careerFormSettings.openApplications })
+      .from(careerFormSettings)
+      .where(eq(careerFormSettings.siteId, siteId));
     return p?.on ? { kind: 'open' } : null;
   }
   const q = tx
