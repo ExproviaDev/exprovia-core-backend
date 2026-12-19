@@ -10,6 +10,7 @@ import {
   careerJobSkills,
   type CareerJob,
 } from '../db/schema';
+import { timeZoneLabel } from '../lib/timeZones';
 import { EMPLOYMENT_LABEL, WORKPLACE_LABEL } from '../validators/career.validator';
 
 /*
@@ -82,6 +83,7 @@ export function jobCard(j: CareerJob, lists: CardLists) {
       : null,
     jobLocation: hasPlace ? { city: j.jobCity, region: j.jobRegion, country: j.jobCountry } : null,
     remoteCountries: texts(lists.countries, j.id),
+    timeZone: j.timeZone ? { id: j.timeZone, label: timeZoneLabel(j.timeZone) } : null,
     postedAt: j.postedAt ?? (j.publishedAt ?? j.createdAt).toISOString().slice(0, 10),
     closesAt: j.closesAt,
     urgent: j.urgent,

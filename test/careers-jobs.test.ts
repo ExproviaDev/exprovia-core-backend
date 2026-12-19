@@ -32,6 +32,7 @@ const cardShape = {
     .object({ city: z.string().nullable(), region: z.string().nullable(), country: z.string().nullable() })
     .strict()
     .nullable(),
+  timeZone: z.object({ id: z.string(), label: z.string() }).strict().nullable(),
   remoteCountries: z.array(z.string().length(2)),
   postedAt: day,
   closesAt: day.nullable(),
@@ -401,6 +402,15 @@ describe('careers: job lifecycle in the dashboard', () => {
     const austin = { city: 'Austin', region: 'TX', country: 'US' };
     expect((await ok(patch({ workplace: 'on_site', place: austin }))).data.location).toBe('Austin, TX');
 
+    // the time zone is part of the line, and goes with it
+    const zoned = (await ok(patch({ timeZone: 'America/Chicago' }))).data;
+    expect(zoned.location).toBe('Austin, TX (US Central Time, UTC-6/-5)');
+    await ok(patch({ workplace: 'remote', timeZone: 'Asia/Dhaka' }));
+    expect((await read()).location).toBe('Anywhere (Bangladesh Time, UTC+6)');
+    const cleared = await ok(patch({ workplace: 'on_site', place: austin, timeZone: '' }));
+    expect(cleared.data).toMatchObject({ location: 'Austin, TX', timeZone: null });
+    expect(await pathsOf(await patch({ timeZone: 'Mars/Base' }))).toEqual(['timeZone']);
+
     expect(await pathsOf(await patch({ place: { city: 'Nowhere', region: null, country: 'US' } }))).toEqual([
       'place',
     ]);
@@ -439,6 +449,9 @@ describe('careers: job lifecycle in the dashboard', () => {
     jobPageSchema.parse(page);
     expect(page).toMatchObject({ workplace: 'On-site', employment: 'Contract', department: 'qa-dept' });
     expect((await job(KEY_P1)).status).toBe(404);
+
+    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { timeZone: 'Asia/Dhaka' }));
+    expect((await ok(job())).data.timeZone).toEqual({ id: 'Asia/Dhaka', label: 'Bangladesh Time, UTC+6' });
 
     // a save clears the cache at once
     await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { title: 'QA Engineer II' }));

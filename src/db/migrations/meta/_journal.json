@@ -386,6 +386,13 @@
       "when": 1797662933934,
       "tag": "0054_career_salary_type",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797663995382,
+      "tag": "0055_career_time_zone",
+      "breakpoints": true
     }
   ]
 }

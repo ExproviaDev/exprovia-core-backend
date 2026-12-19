@@ -1944,7 +1944,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'One open job (the job page)',
     description:
-      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
+      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), timeZone { id, label } or null (the hours people work in; the location line already says it), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
     ...site,
   },
 
@@ -2051,7 +2051,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: careers',
     summary: 'Change a job (only the fields sent)',
     description:
-      'The location line (from workplace, place and remoteCountries) and the salary line (from salaryType and the four baseSalary fields: all of them with amount and amount_negotiable, none with none, negotiable and competitive) are made by the server and cannot be sent; nor can postedAt, the day the job is published. place is a city from /careers/places.',
+      'The location line (from workplace, place, remoteCountries and timeZone) and the salary line (from salaryType and the four baseSalary fields: all of them with amount and amount_negotiable, none with none, negotiable and competitive) are made by the server and cannot be sent; nor can postedAt, the day the job is published. place is a city from /careers/places.',
     body: updateJobSchema,
     ...hr,
   },

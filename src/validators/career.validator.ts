@@ -9,6 +9,7 @@ import {
 import { cursorParam, UUID_RE } from '../lib/cursor';
 import { isRealDate } from '../lib/keyset';
 import { paginationQuery, searchQuery } from '../lib/pagination';
+import { TIME_ZONE_IDS } from '../lib/timeZones';
 import { isCountry, isKnownPlace } from '../services/careerPlaces.service';
 import { slugSchema } from './common.validator';
 
@@ -111,6 +112,8 @@ const jobFields = {
     .array(countryCode)
     .max(250)
     .refine((v) => new Set(v).size === v.length, 'Each country only once'),
+  /** the time zone people work in; null = any */
+  timeZone: opt(z.enum(TIME_ZONE_IDS, 'Pick a time zone from the list')),
   closesAt: opt(dayString),
   urgent: z.boolean(),
   seoTitle: opt(plain(120)),

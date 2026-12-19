@@ -214,7 +214,7 @@ export async function seedCareers() {
           title: j.title,
           departmentId: deptId.get(j.department)!,
           summary: j.summary,
-          location: locationText(j.workplace, j.place ?? null, j.countries ?? []),
+          location: locationText(j.workplace, j.place ?? null, j.countries ?? [], null),
           workplace: j.workplace,
           employment: j.employment,
           level: j.level,

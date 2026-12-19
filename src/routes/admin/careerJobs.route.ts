@@ -115,8 +115,8 @@ function salaryChange(before: CareerJob, patch: UpdateJobInput) {
  * countries (or none: anywhere) and no city. The location line is made again from them.
  */
 async function locationChange(before: CareerJob, patch: UpdateJobInput) {
-  if (patch.workplace === undefined && patch.place === undefined && patch.remoteCountries === undefined)
-    return null;
+  const sent = [patch.workplace, patch.place, patch.remoteCountries, patch.timeZone];
+  if (sent.every((x) => x === undefined)) return null;
   const workplace = patch.workplace ?? before.workplace;
   const remote = workplace === 'remote';
   const place = remote ? null : patch.place === undefined ? placeOf(before) : patch.place;
@@ -138,7 +138,12 @@ async function locationChange(before: CareerJob, patch: UpdateJobInput) {
       jobCity: place?.city ?? null,
       jobRegion: place?.region ?? null,
       jobCountry: place?.country ?? null,
-      location: locationText(workplace, place, countries),
+      location: locationText(
+        workplace,
+        place,
+        countries,
+        patch.timeZone === undefined ? before.timeZone : patch.timeZone,
+      ),
     },
   };
 }
@@ -225,7 +230,12 @@ r.post('/', validate('json', createJobSchema), async (c) => {
   const [row] = await db
     .insert(careerJobs)
     // a new job is remote, open to everywhere, until the editor says otherwise
-    .values({ ...body, location: locationText('remote', null, []), createdBy: user.id, updatedBy: user.id })
+    .values({
+      ...body,
+      location: locationText('remote', null, [], null),
+      createdBy: user.id,
+      updatedBy: user.id,
+    })
     .returning();
   return c.json({ success: true, data: await forEditor(row!) }, 201);
 });
