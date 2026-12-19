@@ -1,3 +1,4 @@
+import type { CAREER_MAIL_MIMES } from '../db/schema/careerApplications';
 import { CAREER_CV_MIMES } from '../db/schema/careerApplications';
 
 /*
@@ -13,6 +14,16 @@ export type CvType = keyof typeof CAREER_CV_MIMES;
 const PDF = Buffer.from('%PDF-');
 const OLE2 = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 const ZIP = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const JPG = Buffer.from([0xff, 0xd8, 0xff]);
+
+export type MailFileType = keyof typeof CAREER_MAIL_MIMES;
+
+/** What HR may attach to an email: a PDF or a picture, by its bytes. null = anything else */
+export function mailFileType(bytes: Buffer): MailFileType | null {
+  const starts = (sig: Buffer) => bytes.subarray(0, sig.length).equals(sig);
+  return starts(PDF) ? 'pdf' : starts(PNG) ? 'png' : starts(JPG) ? 'jpg' : null;
+}
 
 export type CvCheck = { ok: true; type: CvType; mime: string } | { ok: false; reason: string };
 
@@ -65,16 +76,17 @@ export function zipEntryNames(buf: Buffer): string[] | null {
 }
 
 /**
- * The applicant's file name, kept only for the download: no path, no control or odd characters, short,
+ * The file name a person gave, kept only for the download and the email: no path, no control or odd characters, short,
  * and ending in the extension its bytes showed.
  */
-export function cleanCvName(name: string, type: CvType): string {
+export function cleanFileName(name: string, type: CvType | MailFileType, fallback: string): string {
   const base = (name.split(/[\\/]/).pop() ?? '')
     .replace(/\.[^.]*$/, '')
     .normalize('NFKC')
-    .replace(/[^\p{L}\p{N} ._()-]+/gu, '')
+    .replace(/[^\p{L}\p{M}\p{N} ._()-]+/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 120);
-  return `${base || 'cv'}.${type}`;
+  return `${base || fallback}.${type}`;
 }
+export const cleanCvName = (name: string, type: CvType) => cleanFileName(name, type, 'cv');

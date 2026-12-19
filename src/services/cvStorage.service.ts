@@ -4,8 +4,9 @@ import { env } from '../config/env';
 
 /*
  * Where CVs are kept: files on the server's disk under CV_STORAGE_DIR (in production a Docker volume,
- * so a redeploy keeps them). The DB only has the key, cv/<uuid>.<ext>. Files are never served
- * straight from disk: HR downloads one through the admin API, which checks the login first.
+ * so a redeploy keeps them), and the files HR sends with an email beside them. The DB only has the key,
+ * cv/<uuid>.<ext> or mail/<uuid>.<ext>. Files are never served straight from disk: HR downloads one
+ * through the admin API, which checks the login first.
  *
  * Tests use the memory driver (setCvStorage), so they never write to a real folder.
  */
@@ -20,7 +21,8 @@ export interface CvStorage {
 }
 
 // .part: a file whose writing was cut off by a crash (only list() and remove() ever meet one)
-const KEY_RE = /^cv\/[0-9a-f-]{36}\.(pdf|doc|docx)(\.part)?$/;
+const FOLDERS = ['cv', 'mail'] as const;
+const KEY_RE = /^(cv\/[0-9a-f-]{36}\.(pdf|doc|docx)|mail\/[0-9a-f-]{36}\.(pdf|png|jpg))(\.part)?$/;
 /** Only our own keys reach the disk, so a key can never point outside the folder */
 function safeKey(key: string) {
   if (!KEY_RE.test(key)) throw new Error(`Bad CV key: ${key}`);
@@ -59,19 +61,21 @@ export function diskStorage(root: string): CvStorage {
       }
     },
     async list() {
-      let names: string[];
-      try {
-        names = await readdir(join(base, 'cv'));
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; // no CV yet
-        throw e;
-      }
       const files: { key: string; writtenAt: Date }[] = [];
-      for (const name of names) {
-        const key = `cv/${name}`;
-        if (!KEY_RE.test(key)) continue; // not ours: never touched
-        const info = await stat(path(key)).catch(() => null); // removed meanwhile
-        if (info) files.push({ key, writtenAt: info.mtime });
+      for (const folder of FOLDERS) {
+        let names: string[];
+        try {
+          names = await readdir(join(base, folder));
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; // no file yet
+          throw e;
+        }
+        for (const name of names) {
+          const key = `${folder}/${name}`;
+          if (!KEY_RE.test(key)) continue; // not ours: never touched
+          const info = await stat(path(key)).catch(() => null); // removed meanwhile
+          if (info) files.push({ key, writtenAt: info.mtime });
+        }
       }
       return files;
     },

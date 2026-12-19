@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
 import { db } from '../../config/db';
 import {
+  careerApplicationEmailFiles,
   careerApplicationEmails,
   careerApplicationEvents,
   careerApplicationNotes,
@@ -11,14 +12,15 @@ import {
   users,
 } from '../../db/schema';
 import { toCsv } from '../../lib/csv';
-import { AppError, notFound } from '../../lib/errors';
+import { AppError, badRequest, notFound } from '../../lib/errors';
 import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { likePattern } from '../../lib/pagination';
-import { validate } from '../../lib/validate';
+import { parseOr400, validate } from '../../lib/validate';
 import { toXlsx } from '../../lib/xlsx';
 import { requireRole } from '../../middlewares/rbac';
-import { careerTemplates, fillTemplate, mailHtml } from '../../services/careerEmailTemplate.service';
+import { careerTemplate, fillTemplate, mailHtml } from '../../services/careerEmailTemplate.service';
 import { deleteApplication } from '../../services/careerMaintenance.service';
+import { dropMailFiles, keepMailFiles } from '../../services/careerMailFiles.service';
 import { careersReplyTo, deliver } from '../../services/careerMailer.service';
 import { cvStorage } from '../../services/cvStorage.service';
 import { idParam } from '../../validators/common.validator';
@@ -27,6 +29,8 @@ import {
   applicationListQuery,
   applicationNoteSchema,
   emailDraftQuery,
+  emailFileParam,
+  emailPreviewSchema,
   updateApplicationSchema,
   type ApplicationFilter,
 } from '../../validators/careerApplication.validator';
@@ -203,7 +207,7 @@ async function load(id: string) {
 
 async function detail(id: string) {
   const { app, siteName, assignedName } = await load(id);
-  const [events, notes, emails] = await Promise.all([
+  const [events, notes, emails, files] = await Promise.all([
     db
       .select({
         id: careerApplicationEvents.id,
@@ -244,6 +248,18 @@ async function detail(id: string) {
       .leftJoin(users, eq(users.id, careerApplicationEmails.sentBy))
       .where(eq(careerApplicationEmails.applicationId, id))
       .orderBy(desc(careerApplicationEmails.sentAt), desc(careerApplicationEmails.id)),
+    db
+      .select({
+        id: careerApplicationEmailFiles.id,
+        emailId: careerApplicationEmailFiles.emailId,
+        name: careerApplicationEmailFiles.name,
+        mime: careerApplicationEmailFiles.mime,
+        size: careerApplicationEmailFiles.size,
+      })
+      .from(careerApplicationEmailFiles)
+      .innerJoin(careerApplicationEmails, eq(careerApplicationEmails.id, careerApplicationEmailFiles.emailId))
+      .where(eq(careerApplicationEmails.applicationId, id))
+      .orderBy(asc(careerApplicationEmailFiles.position)),
   ]);
   return {
     id: app.id,
@@ -271,7 +287,10 @@ async function detail(id: string) {
     createdAt: app.createdAt,
     events,
     notes,
-    emails,
+    emails: emails.map((m) => ({
+      ...m,
+      files: files.filter((f) => f.emailId === m.id).map(({ emailId: _, ...f }) => f),
+    })),
   };
 }
 
@@ -334,14 +353,38 @@ r.post('/:id/notes', validate('param', idParam), validate('json', applicationNot
   return c.json({ success: true, data: await detail(id) }, 201);
 });
 
-// GET /admin/careers/applications/:id/cv — the file, always as a download (never opened in our origin)
+const fileStorage = () => {
+  const storage = cvStorage();
+  if (!storage)
+    throw new AppError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'File storage is not set up on the server (CV_STORAGE_DIR)',
+    );
+  return storage;
+};
+/** Always a download, never opened in our origin */
+function download(file: Buffer, mime: string, name: string) {
+  // the plain name for old clients, the real one (Bangla, accents …) beside it (RFC 5987)
+  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const utf8 = encodeURIComponent(name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16)}`);
+  return {
+    bytes: new Uint8Array(file),
+    headers: {
+      'Content-Type': mime,
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`,
+      'Content-Length': String(file.length),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    },
+  };
+}
+
+// GET /admin/careers/applications/:id/cv
 r.get('/:id/cv', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   const { app } = await load(id);
-  const storage = cvStorage();
-  if (!storage)
-    throw new AppError(503, 'SERVICE_UNAVAILABLE', 'CV storage is not set up on the server (CV_STORAGE_DIR)');
-  const file = await storage.get(app.cvStorageKey);
+  const file = await fileStorage().get(app.cvStorageKey);
   if (!file) {
     console.error('[careers] CV file missing', app.reference, app.cvStorageKey);
     throw new AppError(404, 'CV_MISSING', 'The CV file is not on the server any more');
@@ -349,28 +392,38 @@ r.get('/:id/cv', validate('param', idParam), async (c) => {
   await db
     .insert(careerApplicationEvents)
     .values({ applicationId: id, actorId: c.get('user').id, kind: 'cv_downloaded' });
-  // the plain name for old clients, the real one (Bangla, accents …) beside it (RFC 5987)
-  const name = `${app.reference} ${app.cvOriginalName}`;
-  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
-  const utf8 = encodeURIComponent(name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16)}`);
-  return c.body(new Uint8Array(file), 200, {
-    'Content-Type': app.cvMime,
-    'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`,
-    'Content-Length': String(file.length),
-    'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': 'no-store',
-  });
+  const d = download(file, app.cvMime, `${app.reference} ${app.cvOriginalName}`);
+  return c.body(d.bytes, 200, d.headers);
 });
 
-// GET /admin/careers/applications/:id/email-draft?status=interview
+// GET /admin/careers/applications/:id/email-files/:fileId — a file that went with one of its emails
+r.get('/:id/email-files/:fileId', validate('param', emailFileParam), async (c) => {
+  const { id, fileId } = c.req.valid('param');
+  const f = careerApplicationEmailFiles;
+  const [row] = await db
+    .select({ key: f.storageKey, name: f.name, mime: f.mime })
+    .from(f)
+    .innerJoin(careerApplicationEmails, eq(careerApplicationEmails.id, f.emailId))
+    .where(and(eq(f.id, fileId), eq(careerApplicationEmails.applicationId, id)));
+  if (!row) throw notFound('File');
+  const file = await fileStorage().get(row.key);
+  if (!file) {
+    console.error('[careers] email file missing', row.key);
+    throw new AppError(404, 'FILE_MISSING', 'The file is not on the server any more');
+  }
+  const d = download(file, row.mime, row.name);
+  return c.body(d.bytes, 200, d.headers);
+});
+
+// GET /admin/careers/applications/:id/email-draft?template=interview (or a template's id)
 r.get('/:id/email-draft', validate('param', idParam), validate('query', emailDraftQuery), async (c) => {
   const { app, siteName } = await load(c.req.valid('param').id);
-  const status = c.req.valid('query').status ?? app.status;
-  const t = (await careerTemplates()).find((x) => x.status === status)!;
+  const t = await careerTemplate(c.req.valid('query').template ?? app.status);
+  if (!t) throw notFound('Template');
   return c.json({
     success: true,
     data: {
-      template: status,
+      template: t.key,
       to: app.email,
       replyTo: careersReplyTo(),
       ...fillTemplate(t, { ...app, siteName }),
@@ -378,28 +431,68 @@ r.get('/:id/email-draft', validate('param', idParam), validate('query', emailDra
   });
 });
 
-// POST /admin/careers/applications/:id/email { subject, body, template? }
-r.post('/:id/email', validate('param', idParam), validate('json', applicationEmailSchema), async (c) => {
+const oneLine = (s: string) => s.replace(/\s+/g, ' ');
+
+// POST /admin/careers/applications/:id/email-preview { subject, body } → the email exactly as it would
+// go out. Nothing is sent or kept
+r.post('/:id/email-preview', validate('param', idParam), validate('json', emailPreviewSchema), async (c) => {
+  const { app, siteName } = await load(c.req.valid('param').id);
+  const { subject, body } = c.req.valid('json');
+  return c.json({
+    success: true,
+    data: {
+      to: app.email,
+      replyTo: careersReplyTo(),
+      subject: oneLine(subject),
+      html: mailHtml(body, { siteName, reference: app.reference }),
+    },
+  });
+});
+
+// POST /admin/careers/applications/:id/email — multipart: subject, body, template?, files (PDF, PNG, JPG)
+r.post('/:id/email', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
-  const { body, template, ...rest } = c.req.valid('json');
-  const subject = rest.subject.replace(/\s+/g, ' ');
+  if (!(c.req.header('content-type') ?? '').toLowerCase().startsWith('multipart/form-data'))
+    throw badRequest('Send the email as multipart/form-data');
+  const form = await c.req.formData().catch(() => {
+    throw badRequest('The form could not be read');
+  });
+  const { body, template, ...rest } = parseOr400(applicationEmailSchema, {
+    subject: form.get('subject'),
+    body: form.get('body'),
+    template: form.get('template') ?? undefined,
+  });
+  const subject = oneLine(rest.subject);
   const actorId = c.get('user').id;
-  const { app } = await load(id);
-  const sent = await deliver([app.email], subject, mailHtml(body), careersReplyTo()).catch((e) => {
+  const { app, siteName } = await load(id);
+  const templateName = template ? (await careerTemplate(template))?.name : undefined;
+  const files = await keepMailFiles(
+    form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0),
+  );
+  const html = mailHtml(body, { siteName, reference: app.reference });
+  const sent = await deliver([app.email], subject, html, careersReplyTo(), files).catch((e) => {
     console.error('[careers] email failed', id, e);
     return { ok: false as const, error: 'The email service did not answer' };
   });
+  if (!sent.ok) await dropMailFiles(files);
   await db.transaction(async (tx) => {
-    await tx.insert(careerApplicationEmails).values({
-      applicationId: id,
-      template,
-      to: app.email,
-      subject,
-      body,
-      sentBy: actorId,
-      resendId: sent.ok ? sent.id : null,
-      error: sent.ok ? null : sent.error.slice(0, 500),
-    });
+    const [mail] = await tx
+      .insert(careerApplicationEmails)
+      .values({
+        applicationId: id,
+        template: templateName,
+        to: app.email,
+        subject,
+        body,
+        sentBy: actorId,
+        resendId: sent.ok ? sent.id : null,
+        error: sent.ok ? null : sent.error.slice(0, 500),
+      })
+      .returning({ id: careerApplicationEmails.id });
+    if (sent.ok && files.length)
+      await tx
+        .insert(careerApplicationEmailFiles)
+        .values(files.map(({ bytes: _, ...f }, position) => ({ ...f, emailId: mail!.id, position })));
     if (sent.ok)
       await tx
         .insert(careerApplicationEvents)
