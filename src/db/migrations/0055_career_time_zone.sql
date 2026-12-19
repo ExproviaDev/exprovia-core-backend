@@ -1,0 +1,1 @@
+ALTER TABLE "career_jobs" ADD COLUMN "time_zone" varchar(40);
