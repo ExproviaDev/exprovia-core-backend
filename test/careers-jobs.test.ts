@@ -511,6 +511,9 @@ describe('careers: job lifecycle in the dashboard', () => {
     const res = await publish();
     expect(res.status).toBe(400);
     expect(await pathsOf(res)).toEqual(['summary', 'level', 'experience']); // remote: anywhere
+    // an old remote draft without a location line is not stuck: the line is made now
+    await db.update(careerJobs).set({ location: '' }).where(eq(careerJobs.id, bare.data.id));
+    expect(await pathsOf(await publish())).toEqual(['summary', 'level', 'experience']);
     await ok(adminReq(hr, 'PATCH', `/careers/jobs/${bare.data.id}`, { workplace: 'hybrid' }));
     expect(await pathsOf(await publish())).toEqual(['summary', 'place', 'level', 'experience']);
     // a never-published draft can be deleted
