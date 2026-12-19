@@ -1,19 +1,29 @@
-import { and, asc, count, desc, eq, exists, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, exists, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../config/db';
 import { careerDepartments, careerJobs, careerJobSkills } from '../db/schema';
 import { encodeCursor } from '../lib/cursor';
 import { likePattern } from '../lib/pagination';
-import type { PublicJobsQuery } from '../validators/career.validator';
+import type { CareerJobSort, PublicJobsQuery } from '../validators/career.validator';
 import { jobOpenOn } from './careerOpen';
 import { cardLists, jobCard, jobDetail } from './careerJobPage.service';
 
 /*
- * The website's job board, done on the server: only open jobs of this website, newest posted first,
- * filtered and searched here, a page at a time after ?cursor=.
+ * The website's job board, done on the server: only open jobs of this website, filtered,
+ * searched and sorted here, a page at a time after ?cursor=.
  */
 
-/** The posted day used for order and cursor: a published job always has one, the fallback is defensive */
-const postedKey = sql<string>`coalesce(${careerJobs.postedAt}, ${careerJobs.createdAt}::date)`;
+/**
+ * ?sort=: the key to order by, as SQL of one type (the cursor holds its text), and the direction. The
+ * id breaks ties the same way. A published job always has a posted day, the fallback is defensive; a
+ * job with no closing day comes last in "closing".
+ */
+const postedKey = sql`coalesce(${careerJobs.postedAt}, ${careerJobs.createdAt}::date)`;
+const SORT: Record<CareerJobSort, { key: SQL; type: SQL; desc: boolean }> = {
+  newest: { key: postedKey, type: sql`date`, desc: true },
+  oldest: { key: postedKey, type: sql`date`, desc: false },
+  closing: { key: sql`coalesce(${careerJobs.closesAt}, '9999-12-31'::date)`, type: sql`date`, desc: false },
+  title: { key: sql`lower(${careerJobs.title})`, type: sql`text`, desc: false },
+};
 
 /** ?q=: the title, or one of its skills */
 const search = (q: string): SQL => {
@@ -48,16 +58,18 @@ export async function jobBoardPage(siteId: string, q: PublicJobsQuery) {
   if (q.q) conds.push(search(q.q));
   if (q.exclude) conds.push(ne(careerJobs.slug, q.exclude));
   const where = and(...conds);
+  const { key, type, desc: down } = SORT[q.sort];
+  const dir = down ? desc : asc;
   const after = q.cursor
-    ? sql`(${postedKey}, ${careerJobs.id}) < (${q.cursor.postedAt}::date, ${q.cursor.id}::uuid)`
+    ? sql`(${key}, ${careerJobs.id}) ${down ? sql`<` : sql`>`} (${q.cursor.key}::${type}, ${q.cursor.id}::uuid)`
     : undefined;
 
   const [rows, [total]] = await Promise.all([
     db
-      .select({ job: careerJobs, postedKey: sql<string>`${postedKey}::text` })
+      .select({ job: careerJobs, key: sql<string>`(${key})::text` })
       .from(careerJobs)
       .where(and(where, after))
-      .orderBy(desc(postedKey), desc(careerJobs.id))
+      .orderBy(dir(key), dir(careerJobs.id))
       .limit(q.limit + 1),
     db.select({ total: count() }).from(careerJobs).where(where),
   ]);
@@ -66,8 +78,25 @@ export async function jobBoardPage(siteId: string, q: PublicJobsQuery) {
   const lists = await cardLists(page.map((r) => r.job.id));
   return {
     items: page.map((r) => jobCard(r.job, lists)),
-    nextCursor: rows.length > q.limit && last ? encodeCursor([last.postedKey, last.job.id]) : null,
+    nextCursor: rows.length > q.limit && last ? encodeCursor([q.sort, last.key, last.job.id]) : null,
     total: Number(total?.total ?? 0),
+  };
+}
+
+/** GET /careers/stats: open jobs, the departments hiring, and the remote ones */
+export async function careerStats(siteId: string) {
+  const [row] = await db
+    .select({
+      openJobs: count(),
+      hiringTeams: countDistinct(careerJobs.departmentId),
+      remoteJobs: sql<number>`count(*) FILTER (WHERE ${careerJobs.workplace} = 'remote')::int`,
+    })
+    .from(careerJobs)
+    .where(jobOpenOn(siteId));
+  return {
+    openJobs: Number(row?.openJobs ?? 0),
+    hiringTeams: Number(row?.hiringTeams ?? 0),
+    remoteJobs: Number(row?.remoteJobs ?? 0),
   };
 }
 
