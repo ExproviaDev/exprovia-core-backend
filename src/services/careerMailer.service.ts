@@ -2,12 +2,12 @@ import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import { db } from '../config/db';
 import { env } from '../config/env';
 import { resend } from '../config/resend';
-import { careerApplications, careerFormSettings, sites, type CareerApplication } from '../db/schema';
+import { careerApplications, sites, type CareerApplication } from '../db/schema';
 import { escapeHtml } from '../lib/html';
 
 /*
  * The two emails of a new application, sent after the response (the applicant never waits for Resend):
- *   - the applicant: "we got it", with the reference. Reply-to = the form's hiring email
+ *   - the applicant: "we got it", with the reference. Reply-to = the first CAREERS_NOTIFY_TO
  *   - the team: name, job, reference and a link to the application in the dashboard. Never the CV
  * Each is sent once (candidate_notified_at / team_notified_at). One that failed is tried again by the
  * 15-minute loop in index.ts, for a day. Without a Resend key production leaves them unsent.
@@ -91,26 +91,28 @@ const split = (s: string | null | undefined) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
+/** Where an applicant's reply goes: the first address of CAREERS_NOTIFY_TO */
+export const careersReplyTo = () => split(env.CAREERS_NOTIFY_TO)[0] ?? null;
+
 async function processOnce(id: string) {
   const [row] = await db
-    .select({ a: careerApplications, siteName: sites.name, hiringEmail: careerFormSettings.hiringEmail })
+    .select({ a: careerApplications, siteName: sites.name })
     .from(careerApplications)
     .innerJoin(sites, eq(sites.id, careerApplications.siteId))
-    .leftJoin(careerFormSettings, eq(careerFormSettings.siteId, careerApplications.siteId))
     .where(eq(careerApplications.id, id));
   if (!row) return;
-  const { a, siteName, hiringEmail } = row;
+  const { a, siteName } = row;
 
   if (!a.candidateNotifiedAt) {
     const m = candidateEmail(a, siteName);
-    if (await send([a.email], m.subject, m.html, hiringEmail))
+    if (await send([a.email], m.subject, m.html, careersReplyTo()))
       await db
         .update(careerApplications)
         .set({ candidateNotifiedAt: new Date() })
         .where(eq(careerApplications.id, id));
   }
   if (!a.teamNotifiedAt) {
-    const to = hiringEmail ? [hiringEmail] : split(env.CAREERS_NOTIFY_TO);
+    const to = split(env.CAREERS_NOTIFY_TO);
     const m = teamEmail(a, siteName);
     // nobody to tell is not a failure to retry: the application is in the inbox either way
     const sent = to.length ? await send(to, m.subject, m.html, a.email) : true;

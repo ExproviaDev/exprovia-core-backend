@@ -2,35 +2,37 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, count, eq, gt, inArray, isNull, min, sql } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
+  CAREER_CV,
   careerApplicationAnswers,
   careerApplicationEvents,
   careerApplications,
   careerJobs,
-  careerFormSettings,
+  careerJobSites,
   careerQuestionOptions,
   careerQuestions,
   type CareerJob,
   type CareerQuestionType,
 } from '../db/schema';
-import { CAREER_CV } from '../lib/careerCv';
 import { checkCv, cleanCvName } from '../lib/careerFile';
 import { AppError } from '../lib/errors';
+import { careerSlug } from '../validators/career.validator';
 import {
+  hasControlChars,
+  isWebLink,
   answersObject,
   OPEN_APPLICATION,
   type AnswerValue,
   type ApplicationFields,
 } from '../validators/careerApplication.validator';
 import { jobOpenOn } from './careerOpen';
-import { currentConsent, formFields } from './careerForm.service';
 import { cvStorage } from './cvStorage.service';
 import { ScanUnavailableError, virusScanner } from './virusScan.service';
 
 /*
  * Taking an application (POST /public/careers/applications), in this order:
- *   1. the job: open on this website (the one rule in careerOpen.ts), or an open application when the
- *      form allows it. Anything else is 404 JOB_CLOSED, the same answer for every reason
- *   2. the fields against the website's form settings, and the answers against the questions
+ *   1. the job: open on this website (the one rule in careerOpen.ts), or an open application on a
+ *      website with careers. Anything else is 404 JOB_CLOSED, the same answer for every reason
+ *   2. the fields against applicationFieldsSchema, and the answers against the job's questions
  *   3. the CV: its bytes say what it is, then ClamAV scans it, then it is written to disk
  *   4. one transaction: the job again, locked (FOR SHARE) so HR closing it waits for us or wins;
  *      one lock per email, so two identical requests give one 201 and one 409, and applications to
@@ -56,12 +58,14 @@ async function findTarget(
   lock = false,
 ): Promise<Target | null> {
   if (!slug || slug === OPEN_APPLICATION) {
-    const [p] = await tx
-      .select({ on: careerFormSettings.openApplications })
-      .from(careerFormSettings)
-      .where(eq(careerFormSettings.siteId, siteId));
-    return p?.on ? { kind: 'open' } : null;
+    const [site] = await tx
+      .select({ id: careerJobSites.siteId })
+      .from(careerJobSites)
+      .where(eq(careerJobSites.siteId, siteId))
+      .limit(1);
+    return site ? { kind: 'open' } : null;
   }
+  if (!careerSlug.safeParse(slug).success) return null;
   const q = tx
     .select()
     .from(careerJobs)
@@ -79,14 +83,14 @@ type Question = {
   options: string[];
 };
 
-/** The website's questions first, then the job's own; a key asked twice counts once */
-async function questionsFor(siteId: string, jobId: string | null): Promise<Question[]> {
-  const owners = [eq(careerQuestions.siteId, siteId), ...(jobId ? [eq(careerQuestions.jobId, jobId)] : [])];
+/** The job's own questions (an open application has none) */
+async function questionsFor(jobId: string | null): Promise<Question[]> {
+  if (!jobId) return [];
   const rows = await db
     .select()
     .from(careerQuestions)
-    .where(sql.join(owners, sql` OR `))
-    .orderBy(sql`${careerQuestions.jobId} IS NOT NULL`, asc(careerQuestions.position));
+    .where(eq(careerQuestions.jobId, jobId))
+    .orderBy(asc(careerQuestions.position));
   const options = rows.length
     ? await db
         .select()
@@ -99,17 +103,14 @@ async function questionsFor(siteId: string, jobId: string | null): Promise<Quest
         )
         .orderBy(asc(careerQuestionOptions.position))
     : [];
-  const seen = new Set<string>();
-  return rows
-    .filter((r) => !seen.has(r.key) && seen.add(r.key))
-    .map((r) => ({
-      key: r.key,
-      label: r.label,
-      type: r.type,
-      required: r.required,
-      maxLength: r.maxLength,
-      options: options.filter((o) => o.questionId === r.id).map((o) => o.label),
-    }));
+  return rows.map((r) => ({
+    key: r.key,
+    label: r.label,
+    type: r.type,
+    required: r.required,
+    maxLength: r.maxLength,
+    options: options.filter((o) => o.questionId === r.id).map((o) => o.label),
+  }));
 }
 
 /** The longest answer when the question sets none */
@@ -137,10 +138,10 @@ export function checkAnswers(questions: Question[], raw: Record<string, AnswerVa
       case 'url': {
         if (typeof v !== 'string') return fail('Enter text');
         const text = v.trim();
+        if (hasControlChars(text)) return fail('Remove the characters that cannot be shown');
         const most = q.maxLength ?? ANSWER_MAX[q.type]!;
         if (text.length > most) return fail(`At most ${most} characters`);
-        if (q.type === 'url' && !(/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(text) && URL.canParse(text)))
-          return fail('Enter a full link (https://…)');
+        if (q.type === 'url' && !isWebLink(text)) return fail('Enter a full link (https://…)');
         return add(text);
       }
       case 'number': {
@@ -171,26 +172,6 @@ export function checkAnswers(questions: Question[], raw: Record<string, AnswerVa
   return { rows, errors };
 }
 
-type Usual = 'fullName' | 'email' | 'phone' | 'location' | 'linkedinUrl' | 'portfolioUrl' | 'coverLetter';
-
-/**
- * The website's own field settings, on the text as sent: required means required, and the max length.
- * Returns the fields that are on; a field that is off is dropped whatever was sent.
- */
-async function checkUsualFields(siteId: string, raw: Record<string, string | undefined>, taken: Set<string>) {
-  const settings = await formFields(siteId);
-  const errors: FieldError[] = [];
-  for (const s of settings) {
-    if (!s.enabled || taken.has(s.name)) continue;
-    const value = raw[s.name]?.trim();
-    if (!value) {
-      if (s.required) errors.push({ path: s.name, message: 'Fill this in' });
-    } else if (value.length > s.maxLength)
-      errors.push({ path: s.name, message: `At most ${s.maxLength} characters` });
-  }
-  return { on: new Set(settings.filter((s) => s.enabled).map((s) => s.name as Usual)), errors };
-}
-
 export type IncomingCv = { name: string; bytes: Buffer };
 
 /** The answers field: a JSON object, else one error at "answers" */
@@ -207,7 +188,7 @@ function parseAnswers(text: string | undefined) {
 
 export async function submitApplication(input: {
   siteId: string;
-  /** the text fields as sent (for the settings check, which runs even when the shape check failed) */
+  /** the text fields as sent: the job and the answers are checked even when the shape check failed */
   raw: Record<string, string | undefined>;
   /** the shape check's result: null when it failed (its errors are in fieldErrors) */
   fields: ApplicationFields | null;
@@ -219,12 +200,6 @@ export async function submitApplication(input: {
   const { siteId, raw, cv } = input;
   const slug = raw.job?.trim() || undefined;
 
-  const [form] = await db
-    .select({ id: careerFormSettings.siteId })
-    .from(careerFormSettings)
-    .where(eq(careerFormSettings.siteId, siteId));
-  if (!form) throw new AppError(404, 'NOT_FOUND', 'This website takes no applications');
-
   // 1. the job (checked again, locked, in the transaction)
   const target = await findTarget(siteId, slug);
   if (!target) throw jobClosed();
@@ -232,13 +207,11 @@ export async function submitApplication(input: {
 
   // 2. every field problem in one answer
   const errors = [...input.fieldErrors];
-  const usual = await checkUsualFields(siteId, raw, new Set(errors.map((e) => e.path)));
-  errors.push(...usual.errors);
   const answers = parseAnswers(raw.answers);
   let answerRows: AnswerRow[] = [];
   if (answers.error) errors.push(answers.error);
   else {
-    const checked = checkAnswers(await questionsFor(siteId, jobId), answers.raw);
+    const checked = checkAnswers(await questionsFor(jobId), answers.raw);
     answerRows = checked.rows;
     errors.push(...checked.errors);
   }
@@ -279,7 +252,6 @@ export async function submitApplication(input: {
   // 4. the transaction
   const email = fields.email;
   const emailKey = email.trim().toLowerCase();
-  const consent = await currentConsent(siteId);
   try {
     return await db.transaction(async (tx) => {
       const locked = await findTarget(siteId, slug, tx, true);
@@ -330,7 +302,6 @@ export async function submitApplication(input: {
       );
       const reference = `EXP-${year}-${String(Number(counter[0]!.last_value)).padStart(5, '0')}`;
 
-      const v = (name: Usual) => (usual.on.has(name) ? (fields[name] ?? null) : null);
       const [row] = await tx
         .insert(careerApplications)
         .values({
@@ -343,12 +314,11 @@ export async function submitApplication(input: {
           fullName: fields.fullName,
           email,
           emailKey,
-          phone: v('phone'),
-          location: v('location'),
-          linkedinUrl: v('linkedinUrl'),
-          portfolioUrl: v('portfolioUrl'),
-          coverLetter: v('coverLetter'),
-          consentVersionId: consent?.id ?? null,
+          phone: fields.phone ?? null,
+          location: fields.location ?? null,
+          linkedinUrl: fields.linkedinUrl ?? null,
+          portfolioUrl: fields.portfolioUrl ?? null,
+          coverLetter: fields.coverLetter ?? null,
           consentAt: new Date(),
           cvStorageKey: key,
           cvOriginalName: cleanCvName(cv.name, file.type),

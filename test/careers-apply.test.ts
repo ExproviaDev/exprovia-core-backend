@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:net';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, like, sql } from 'drizzle-orm';
 import { db } from '../src/config/db';
+import { devKey } from '../src/db/seed';
 import {
   careerApplicationAnswers,
   careerApplicationEvents,
@@ -9,14 +10,12 @@ import {
   careerDepartments,
   careerJobs,
   careerJobSites,
-  careerFormSettings,
   careerQuestionOptions,
   careerQuestions,
   sites,
 } from '../src/db/schema';
 import { app } from '../src/app';
 import { checkCv, cleanCvName, zipEntryNames } from '../src/lib/careerFile';
-import { replaceFormFields, DEFAULT_FORM_FIELDS } from '../src/services/careerForm.service';
 import { memoryStorage, setCvStorage, diskStorage } from '../src/services/cvStorage.service';
 import {
   clamav,
@@ -32,6 +31,7 @@ import { KEY_MAIN, KEY_P1, adminReq, loginAs } from './helpers';
  * (the clamd protocol itself is tested against a tiny fake server at the end).
  */
 
+const KEY_P2 = devKey('portfolio-2'); // a website with no jobs
 const storage = memoryStorage();
 let scanResult: ScanResult | 'down' = { clean: true };
 const scanned: number[] = [];
@@ -188,11 +188,6 @@ afterAll(async () => {
   await db.delete(careerApplications).where(like(careerApplications.emailKey, 'qa-%'));
   await db.delete(careerJobs).where(like(careerJobs.slug, 'qa-apply-%'));
   await db.delete(careerDepartments).where(eq(careerDepartments.slug, 'qa-apply-dept'));
-  await db
-    .update(careerFormSettings)
-    .set({ openApplications: true })
-    .where(eq(careerFormSettings.siteId, mainId));
-  await replaceFormFields(db, mainId, DEFAULT_FORM_FIELDS);
   setCvStorage(undefined);
   setVirusScanner(undefined);
 });
@@ -216,7 +211,6 @@ describe('a good application', () => {
           stack: ['Go', 'Node'],
           relocate: true,
           'not-a-question': 'x',
-          'how-heard': 'A friend',
         }),
       },
       { cv: { bytes: PDF, name: '../../etc/My  CV<>.exe.pdf' }, extra: { salary: 'lots', role: 'admin' } },
@@ -240,16 +234,15 @@ describe('a good application', () => {
     expect(a.cvOriginalName).toBe('My CV.exe.pdf');
     expect(a.cvStorageKey).toMatch(/^cv\/[0-9a-f-]{36}\.pdf$/);
     expect(storage.files.get(a.cvStorageKey)?.equals(PDF)).toBe(true);
-    expect(a.consentVersionId).not.toBeNull();
+    expect(a.consentAt).toBeInstanceOf(Date);
 
     const answers = await db
       .select()
       .from(careerApplicationAnswers)
       .where(eq(careerApplicationAnswers.applicationId, data.id))
       .orderBy(careerApplicationAnswers.position, careerApplicationAnswers.value);
-    // the website's question first, then the job's; checkbox: one row per option, in the options' order
+    // the job's questions; checkbox: one row per option, in the options' order
     expect(answers.map((r) => [r.questionKey, r.value])).toEqual([
-      ['how-heard', 'A friend'],
       ['years', '4'],
       ['stack', 'Go'],
       ['stack', 'Node'],
@@ -273,21 +266,27 @@ describe('a good application', () => {
     expect(n(two.data.reference)).toBe(n(one.data.reference) + 1);
   });
 
-  it('an open application: open-application or no job, while the form allows it', async () => {
+  it('an open application: open-application or no job, only on a website with careers', async () => {
     const a = await expectStatus(await apply(base('open-application')), 201);
     expect(await rowOf(a.data.id)).toMatchObject({ kind: 'open', jobId: null, jobTitleAtApply: null });
     await expectStatus(await apply(base(null)), 201);
+    expect((await body(await apply(base(null), { key: KEY_P2 }))).error.code).toBe('JOB_CLOSED');
+  });
 
-    await db
-      .update(careerFormSettings)
-      .set({ openApplications: false })
-      .where(eq(careerFormSettings.siteId, mainId));
-    expect((await body(await apply(base('open-application')))).error.code).toBe('JOB_CLOSED');
-    expect((await apply(base(null))).status).toBe(404);
-    await db
-      .update(careerFormSettings)
-      .set({ openApplications: true })
-      .where(eq(careerFormSettings.siteId, mainId));
+  it('every field at its longest, and the longest job slug, fit the columns', async () => {
+    const slug = `qa-apply-${'s'.repeat(151)}`;
+    await addJob(slug, { title: 'T'.repeat(200) }, [mainId]);
+    const url = `https://example.com/${'u'.repeat(480)}`;
+    const sent = {
+      fullName: 'ñ'.repeat(255),
+      phone: '+'.padEnd(30, '1'),
+      location: 'ঢ'.repeat(255),
+      linkedinUrl: url,
+      portfolioUrl: url,
+      coverLetter: 'Line one\nLine two 🙂 '.padEnd(5000, 'x'),
+    };
+    const { data } = await expectStatus(await apply({ ...base(slug), ...sent }), 201);
+    expect(await rowOf(data.id)).toMatchObject({ ...sent, jobSlugAtApply: slug });
   });
 
   it('a Word file: DOCX and DOC, typed from their bytes', async () => {
@@ -324,10 +323,9 @@ describe('the job must be open here', () => {
     await expectStatus(await apply(base('qa-apply-today')), 201);
   });
 
-  it('a website with no application form → 404', async () => {
-    const res = await apply(base('qa-apply-p1'), { key: KEY_P1 });
-    expect(res.status).toBe(404);
-    expect((await body(res)).error.code).toBe('NOT_FOUND');
+  it('a job of another website → 404 there too', async () => {
+    const res = await apply(base('qa-apply-open'), { key: KEY_P1 });
+    expect((await body(res)).error.code).toBe('JOB_CLOSED');
   });
 
   it('a wrong site key → 403', async () => {
@@ -526,36 +524,76 @@ describe('the fields', () => {
   });
 
   it('answers: wrong option, not a number, unreadable JSON', async () => {
-    const pick = await apply({ ...base(null), answers: JSON.stringify({ 'how-heard': 'TV' }) });
-    expect((await body(pick)).error.fields).toEqual({ 'answers.how-heard': 'Pick one of the options' });
+    const pick = await apply({
+      ...base('qa-apply-quiz'),
+      answers: JSON.stringify({ years: 1, stack: ['TV'] }),
+    });
+    expect((await body(pick)).error.fields).toEqual({ 'answers.stack': 'Pick from the options' });
     const num = await apply({ ...base('qa-apply-quiz'), answers: JSON.stringify({ years: 'many' }) });
     expect((await body(num)).error.fields).toEqual({ 'answers.years': 'Enter a number' });
     const bad = await apply({ ...base(null), answers: '{nope' });
     expect((await body(bad)).error.fields).toEqual({ answers: expect.any(String) });
   });
 
-  it("the website's field settings: a field that is off is dropped, required is required", async () => {
-    await replaceFormFields(
-      db,
-      mainId,
-      DEFAULT_FORM_FIELDS.map((f) =>
-        f.name === 'phone'
-          ? { ...f, enabled: false }
-          : f.name === 'location'
-            ? { ...f, required: true, maxLength: 10 }
-            : f,
-      ),
-    );
-    const missing = await apply({ ...base('qa-apply-open'), phone: '+1 555 1234' });
-    expect((await body(missing)).error.fields).toEqual({ location: 'Fill this in' });
-    const long = await apply({ ...base('qa-apply-open'), location: 'A very long place name' });
-    expect((await body(long)).error.fields).toEqual({ location: 'At most 10 characters' });
-    const ok = await expectStatus(
-      await apply({ ...base('qa-apply-open'), phone: '+1 555 1234', location: 'Dhaka' }),
+  it('too long, one by one', async () => {
+    const tooLong = {
+      fullName: 'a'.repeat(256),
+      email: `${'a'.repeat(250)}@example.test`,
+      phone: '1'.repeat(31),
+      location: 'a'.repeat(256),
+      linkedinUrl: `https://example.com/${'a'.repeat(481)}`,
+      portfolioUrl: `https://example.com/${'a'.repeat(481)}`,
+      coverLetter: 'a'.repeat(5001),
+    };
+    const res = await apply({ ...base('qa-apply-open'), ...tooLong });
+    expect(res.status).toBe(400);
+    expect(Object.keys((await body(res)).error.fields).sort()).toEqual(Object.keys(tooLong).sort());
+  });
+
+  it('SQL in any field is only text: kept as typed, or refused, and nothing in the DB moves', async () => {
+    const before = await db.select({ n: sql<number>`count(*)::int` }).from(sites);
+    const bad = "Robert'); DROP TABLE career_applications; --";
+    const { data } = await expectStatus(
+      await apply({
+        ...base('qa-apply-open'),
+        fullName: bad,
+        location: "' OR '1'='1",
+        linkedinUrl: "https://example.com/?id=1'%20OR%201=1--",
+        coverLetter: "'; UPDATE users SET role = 'SUPER_ADMIN'; --\n$1 ${bad} \\x27",
+      }),
       201,
     );
-    expect(await rowOf(ok.data.id)).toMatchObject({ phone: null, location: 'Dhaka' });
-    await replaceFormFields(db, mainId, DEFAULT_FORM_FIELDS);
+    expect(await rowOf(data.id)).toMatchObject({
+      fullName: bad,
+      location: "' OR '1'='1",
+      linkedinUrl: "https://example.com/?id=1'%20OR%201=1--",
+      coverLetter: "'; UPDATE users SET role = 'SUPER_ADMIN'; --\n$1 ${bad} \\x27",
+    });
+    for (const job of ["' OR '1'='1", "qa-apply-open' --", "x'; DROP TABLE sites; --", 'qa-apply-open\0'])
+      expect((await body(await apply(base(job)))).error.code, job).toBe('JOB_CLOSED');
+    const fields = { email: "a'--", phone: "1' OR 1=1" };
+    const refused = await apply({ ...base('qa-apply-open'), ...fields });
+    expect(Object.keys((await body(refused)).error.fields).sort()).toEqual(['email', 'phone']);
+    const answer = await apply({
+      ...base('qa-apply-quiz'),
+      answers: JSON.stringify({ years: '1; DROP TABLE sites', stack: ["Go' OR '1'='1"] }),
+    });
+    expect(Object.keys((await body(answer)).error.fields).sort()).toEqual(['answers.stack', 'answers.years']);
+    expect(await db.select({ n: sql<number>`count(*)::int` }).from(sites)).toEqual(before);
+  });
+
+  it('a NUL or another hidden character is 400 on that field, never a 500', async () => {
+    const odd = {
+      fullName: 'Qa\0 Applicant',
+      location: 'Dha\u0007ka',
+      linkedinUrl: 'https://example.com/\0',
+      coverLetter: 'Hello\0',
+    };
+    const res = await apply({ ...base('qa-apply-open'), ...odd });
+    expect(res.status).toBe(400);
+    expect(Object.keys((await body(res)).error.fields).sort()).toEqual(Object.keys(odd).sort());
+    const lines = await apply({ ...base('qa-apply-open'), fullName: 'Qa\r\nBcc: x@example.test' });
+    expect((await body(lines)).error.fields).toEqual({ fullName: 'Use one line' });
   });
 
   it('the honeypot: looks like a 201, keeps nothing', async () => {

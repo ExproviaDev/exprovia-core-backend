@@ -1,54 +1,48 @@
 import { z } from 'zod';
 import { CAREER_APPLICATION_KINDS, CAREER_APPLICATION_STATUSES } from '../db/schema/careerApplications';
-import { CAREER_FORM_FIELD_MAX } from '../db/schema/careerForm';
 import { paginationQuery, searchQuery } from '../lib/pagination';
 import { CAREER_PLACEHOLDER_RE, CAREER_PLACEHOLDERS } from '../services/careerEmailTemplate.service';
 
 /*
- * POST /public/careers/applications (multipart). Only the known keys are read: anything else the form
- * sends is ignored. jobTitle is read by nobody: the job's title always comes from the DB.
- * An empty text box counts as not sent.
+ * What POST /public/careers/applications (multipart) takes, all of it here in code: nobody can change it
+ * from the dashboard. Only these keys are read, anything else the form sends is ignored (jobTitle too:
+ * the job's title always comes from the DB). An empty text box counts as not sent. The limits are the
+ * website form's own (its jobApplication.schema.ts), and the columns'.
  */
 
 export const OPEN_APPLICATION = 'open-application';
 
+/** Characters no keyboard types: Postgres refuses a NUL, and the others can hide text */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+export const hasControlChars = (v: string) => CONTROL.test(v);
+const ODD = 'Remove the characters that cannot be shown';
+
 const blank = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 const opt = <T extends z.ZodType>(schema: T) => z.preprocess(blank, schema.optional());
-const max = (n: number) => `At most ${n} characters`;
-const link = (n: number) =>
+/** A text of several lines */
+const text = (max: number) =>
   z
-    .string()
+    .string({ error: 'Fill this in' })
     .trim()
-    .max(n, max(n))
-    .refine(
-      (v) => /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(v) && URL.canParse(v),
-      'Enter a full link (https://…)',
-    );
+    .overwrite((v) => v.replace(/\r\n?/g, '\n')) // a multipart form sends every line break as \r\n
+    .max(max, `At most ${max} characters`)
+    .refine((v) => !hasControlChars(v), ODD);
+/** A text of one line */
+const line = (max: number) => text(max).refine((v) => !/[\n\t]/.test(v), 'Use one line');
+export const isWebLink = (v: string) => /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(v) && URL.canParse(v);
+const link = line(500).refine(isWebLink, 'Enter a full link (https://…)');
 
-const M = CAREER_FORM_FIELD_MAX;
 export const applicationFieldsSchema = z.object({
   /** a job's slug, or open-application, or none (= open application). Checked against the DB */
   job: z.string().optional(),
-  fullName: z
-    .string({ error: 'Fill this in' })
-    .trim()
-    .min(2, 'Enter your full name')
-    .max(M.fullName, max(M.fullName)),
-  email: z
-    .string({ error: 'Fill this in' })
-    .trim()
-    .max(M.email, max(M.email))
-    .email('Enter a valid email address'),
-  phone: opt(
-    z
-      .string()
-      .trim()
-      .regex(/^[+0-9 ()-]{6,30}$/, 'Enter a phone number: digits, spaces, + ( ) and -'),
-  ),
-  location: opt(z.string().trim().max(M.location, max(M.location))),
-  linkedinUrl: opt(link(M.linkedinUrl)),
-  portfolioUrl: opt(link(M.portfolioUrl)),
-  coverLetter: opt(z.string().trim().max(M.coverLetter, max(M.coverLetter))),
+  fullName: line(255).min(2, 'Enter your full name'),
+  email: line(254).email('Enter a valid email address'),
+  phone: opt(line(30).regex(/^[+0-9 ()-]{6,30}$/, 'Enter a phone number: digits, spaces, + ( ) and -')),
+  location: opt(line(255)),
+  linkedinUrl: opt(link),
+  portfolioUrl: opt(link),
+  coverLetter: opt(text(5000)),
   consent: z.literal('true', { error: 'Agree to this to apply' }),
   /** a JSON object: { "<question key>": "…" | ["…"] | number | boolean } */
   answers: opt(z.string().max(100_000)),
@@ -103,11 +97,11 @@ export const updateApplicationSchema = z
   .refine((v) => Object.keys(v).length > 0, 'Send at least one field');
 
 export const applicationNoteSchema = z.object({
-  body: z.string().trim().min(1, 'Write a note').max(5000, max(5000)),
+  body: text(5000).min(1, 'Write a note'),
 });
 
-const mailSubject = z.string().trim().min(1, 'Fill this in').max(200, max(200));
-const mailBody = z.string().trim().min(1, 'Fill this in').max(10_000, max(10_000));
+const mailSubject = text(200).min(1, 'Fill this in');
+const mailBody = text(10_000).min(1, 'Fill this in');
 /** Sent as it is: a {{word}} still in it would reach the applicant like that */
 const filledIn = (v: string) => !/\{\{|\}\}/.test(v);
 const LEFTOVER = 'Replace the {{…}} words before sending';

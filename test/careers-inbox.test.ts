@@ -20,6 +20,7 @@ vi.mock('../src/config/resend', () => ({
 }));
 
 import { db } from '../src/config/db';
+import { env } from '../src/config/env';
 import {
   careerApplicationAnswers,
   careerApplicationEmails,
@@ -29,7 +30,6 @@ import {
   careerDepartments,
   careerEmailTemplates,
   careerJobs,
-  careerFormSettings,
   sites,
   users,
 } from '../src/db/schema';
@@ -47,7 +47,7 @@ let mainId = '';
 let p1Id = '';
 let jobId = '';
 let otherJobId = '';
-let hiringEmail: string | null = null;
+const notifyTo = env.CAREERS_NOTIFY_TO;
 const ids: Record<'mina' | 'rafi' | 'open', string> = { mina: '', rafi: '', open: '' };
 
 const ok = async (p: Response | Promise<Response>, status = 200) => {
@@ -99,12 +99,7 @@ beforeAll(async () => {
   const all = await db.select().from(sites);
   mainId = all.find((s) => s.slug === 'exprovia-main')!.id;
   p1Id = all.find((s) => s.slug === 'portfolio-1')!.id;
-  const [page] = await db.select().from(careerFormSettings).where(eq(careerFormSettings.siteId, mainId));
-  hiringEmail = page!.hiringEmail;
-  await db
-    .update(careerFormSettings)
-    .set({ hiringEmail: 'hiring@example.test' })
-    .where(eq(careerFormSettings.siteId, mainId));
+  env.CAREERS_NOTIFY_TO = 'hiring@example.test, second@example.test';
   const [d] = await db
     .insert(careerDepartments)
     .values({ slug: 'qa-inbox-dept', label: 'QA Inbox' })
@@ -182,7 +177,7 @@ afterAll(async () => {
   await db.delete(careerJobs).where(like(careerJobs.slug, 'qa-inbox-%'));
   await db.delete(careerDepartments).where(eq(careerDepartments.slug, 'qa-inbox-dept'));
   await db.delete(careerEmailTemplates);
-  await db.update(careerFormSettings).set({ hiringEmail }).where(eq(careerFormSettings.siteId, mainId));
+  env.CAREERS_NOTIFY_TO = notifyTo;
   setCvStorage(undefined);
 });
 

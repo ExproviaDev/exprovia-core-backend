@@ -130,7 +130,6 @@ import {
   publicInsightsQuery,
   updateInsightCategorySchema,
 } from '../validators/insight.validator';
-import { consentSchema, formFieldsSchema, formSettingsSchema } from '../validators/careerForm.validator';
 import {
   applicationEmailSchema,
   applicationListQuery,
@@ -1966,15 +1965,6 @@ export const DOC_ROUTES: DocRoute[] = [
       '`{ openJobs, hiringTeams, remoteJobs }`: open jobs of this site, the departments that have one, and the remote ones. All 0 when nothing is open. Tag: `careers`. Cached for 5 minutes.',
     ...site,
   },
-  {
-    method: 'get',
-    path: `${P}/careers/application-form`,
-    tag: 'Public: careers',
-    summary: 'The application form: fields, questions, CV rules, consent',
-    description:
-      "fields [{ name, label, placeholder, required, enabled, maxLength }] for fullName, email, phone, location, linkedinUrl, portfolioUrl, coverLetter (in the order to show; fullName and email are always required), questions [{ id, label, type, required, options?, maxLength? }] (on every application of this website, before the job's own), cv { label, required: true, maxBytes: 5242880, types: [pdf, doc, docx], hint }, consent { text, version } | null, openApplications (false: an application without a job is refused), success { title, text }. 404 NOT_FOUND: this website has no form. Tag: `careers`. Cached for 5 minutes.",
-    ...site,
-  },
 
   {
     method: 'post',
@@ -1982,7 +1972,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'Send an application (multipart, from the website server)',
     description:
-      'multipart/form-data, sent by the website\'s server (never the browser: the site key stays secret), with x-forwarded-for = the applicant\'s IP and user-agent. Fields: job (a job slug, open-application, or none = open application), fullName, email, phone, location, linkedinUrl, portfolioUrl, coverLetter, answers (a JSON object: question id → text, number, true/false, or a list for checkboxes), consent = "true", cv (the file: PDF, DOC or DOCX, at most 5 MB; its bytes decide the type, a Word file with macros is refused, ClamAV scans it), website (hidden bot trap, keep empty). Other keys and jobTitle are ignored. 201 { id, reference }. Errors: 400 VALIDATION_ERROR with details and fields (by path: fullName, answers.<id>, cv); 404 JOB_CLOSED (closed, past its day, not on this site, or open applications are off); 409 DUPLICATE_APPLICATION (same email and job within 30 days); 413 / 415 INVALID_FILE; 429 RATE_LIMITED + Retry-After (5 an hour per applicant IP, 3 a day per email); 503 SERVICE_UNAVAILABLE (CV storage or virus scan down: try again later).',
+      'multipart/form-data, sent by the website\'s server (never the browser: the site key stays secret), with x-forwarded-for = the applicant\'s IP and user-agent. Fields: job (a job slug; open-application or none = an open application), fullName (required, 2–255), email (required, at most 254), phone (6–30: digits, spaces, + ( ) -), location (at most 255), linkedinUrl and portfolioUrl (http or https, at most 500), coverLetter (at most 5000), answers (a JSON object for the questions of the job page: question id → text, number, true/false, or a list for checkboxes), consent = "true", cv (the file: PDF, DOC or DOCX, at most 5 MB; its bytes decide the type, a Word file with macros is refused, ClamAV scans it), website (hidden bot trap, keep empty). Other keys and jobTitle are ignored. 201 { id, reference }. Errors: 400 VALIDATION_ERROR with details and fields (by path: fullName, answers.<id>, cv); 404 JOB_CLOSED (closed, past its day, or not on this site); 409 DUPLICATE_APPLICATION (same email and job within 30 days); 413 / 415 INVALID_FILE; 429 RATE_LIMITED + Retry-After (5 an hour per applicant IP, 3 a day per email); 503 SERVICE_UNAVAILABLE (CV storage or virus scan down: try again later).',
     ...site,
     ok: 201,
   },
@@ -2138,54 +2128,6 @@ export const DOC_ROUTES: DocRoute[] = [
   },
   {
     method: 'get',
-    path: `${A}/careers/form/:siteId`,
-    tag: 'Admin: careers',
-    summary: "A website's application form: texts, 7 fields, questions, CV rules, consent and its history",
-    ...hr,
-  },
-  {
-    method: 'patch',
-    path: `${A}/careers/form/:siteId`,
-    tag: 'Admin: careers',
-    summary:
-      'Change the CV and thank-you texts, open applications and the hiring email (never sent to the website)',
-    body: formSettingsSchema,
-    ...hr,
-  },
-  {
-    method: 'put',
-    path: `${A}/careers/form/:siteId/fields`,
-    tag: 'Admin: careers',
-    summary: 'Save the 7 usual fields (each once, in order); full name and email stay on and required',
-    body: formFieldsSchema,
-    ...hr,
-  },
-  {
-    method: 'put',
-    path: `${A}/careers/form/:siteId/questions`,
-    tag: 'Admin: careers',
-    summary: 'Save the questions on every application of this website',
-    body: questionsSchema,
-    ...hr,
-  },
-  {
-    method: 'get',
-    path: `${A}/careers/form/:siteId/consent`,
-    tag: 'Admin: careers',
-    summary: 'Every consent version, newest first',
-    ...hr,
-  },
-  {
-    method: 'post',
-    path: `${A}/careers/form/:siteId/consent`,
-    tag: 'Admin: careers',
-    summary: 'A new consent version (400 when the text is the same as now)',
-    body: consentSchema,
-    ok: 201,
-    ...hr,
-  },
-  {
-    method: 'get',
     path: `${A}/careers/applications`,
     tag: 'Admin: careers',
     summary: 'The applications inbox, newest first',
@@ -2269,7 +2211,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: careers',
     summary: 'Send the applicant an email, as plain text',
     description:
-      'Sent once, now, with reply-to the hiring email of the form. A {{word}} left in it is 400. 502 EMAIL_FAILED: not sent (the try is in the emails of the application).',
+      'Sent once, now, with reply-to CAREERS_NOTIFY_TO. A {{word}} left in it is 400. 502 EMAIL_FAILED: not sent (the try is in the emails of the application).',
     body: applicationEmailSchema,
     ok: 201,
     ...hr,

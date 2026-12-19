@@ -204,6 +204,45 @@ describe('careers: public job board', () => {
     expect(await pathsOf(other)).toContain('cursor');
   });
 
+  it('GET /careers/stats counts the open jobs of this website, and is all 0 without any', async () => {
+    const all = await board('?limit=100');
+    expect((await ok(publicGet('/careers/stats', KEY_MAIN))).data).toEqual({
+      openJobs: all.total,
+      hiringTeams: new Set(all.items.map((j: { department: string }) => j.department)).size,
+      remoteJobs: all.items.filter((j: { workplace: string }) => j.workplace === 'Remote').length,
+    });
+    expect((await ok(publicGet('/careers/stats', KEY_P1))).data).toEqual({
+      openJobs: 0,
+      hiringTeams: 0,
+      remoteJobs: 0,
+    });
+  });
+
+  it('SQL in a filter or the search is only text, and a NUL character is 400, never a 500', async () => {
+    for (const bad of [
+      "' OR '1'='1",
+      "x'; DROP TABLE career_jobs; --",
+      "%' UNION SELECT email FROM users --",
+    ]) {
+      const found = await ok(publicGet(`/careers/jobs?q=${encodeURIComponent(bad)}`, KEY_MAIN));
+      expect(found.data.total, bad).toBe(0);
+      for (const key of ['department', 'workplace', 'employment', 'sort', 'exclude', 'cursor'])
+        expect(
+          (await publicGet(`/careers/jobs?${key}=${encodeURIComponent(bad)}`, KEY_MAIN)).status,
+          `${key}=${bad}`,
+        ).toBe(400);
+      const page = await publicGet(`/careers/jobs/${encodeURIComponent(bad)}`, KEY_MAIN);
+      expect([400, 404]).toContain(page.status);
+    }
+    expect((await board('?q=%25%25')).total).toBe(0); // % is not a wildcard
+    expect((await publicGet('/careers/jobs?q=ab%00', KEY_MAIN)).status).toBe(400);
+    const nul = Buffer.from(
+      JSON.stringify(['title', 'a\u0000', '00000000-0000-4000-8000-000000000000']),
+    ).toString('base64url');
+    expect((await publicGet(`/careers/jobs?sort=title&cursor=${nul}`, KEY_MAIN)).status).toBe(400);
+    expect((await board()).total).toBe(7);
+  });
+
   it('refuses a wrong filter, limit or cursor with 400 on that field', async () => {
     for (const [q, field] of [
       ['?workplace=remote', 'workplace'],
