@@ -34,7 +34,7 @@ export async function deleteApplication(a: { id: string; cvStorageKey: string })
   const storage = cvStorage();
   if (!storage) throw new Error('CV storage is not set up');
   await storage.remove(a.cvStorageKey);
-  // answers, history, notes and emails go with it (cascade)
+  // history, notes and emails go with it (cascade)
   await db.delete(careerApplications).where(eq(careerApplications.id, a.id));
 }
 

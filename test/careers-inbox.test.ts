@@ -22,7 +22,6 @@ vi.mock('../src/config/resend', () => ({
 import { db } from '../src/config/db';
 import { env } from '../src/config/env';
 import {
-  careerApplicationAnswers,
   careerApplicationEmails,
   careerApplicationEvents,
   careerApplicationNotes,
@@ -139,32 +138,6 @@ beforeAll(async () => {
       jobSlugAtApply: null,
     })
   ).id;
-  await db.insert(careerApplicationAnswers).values([
-    {
-      applicationId: ids.mina,
-      position: 0,
-      questionKey: 'years',
-      questionLabel: 'Years',
-      questionType: 'number',
-      value: '7',
-    },
-    {
-      applicationId: ids.mina,
-      position: 1,
-      questionKey: 'stack',
-      questionLabel: 'Stack',
-      questionType: 'checkbox',
-      value: 'Node',
-    },
-    {
-      applicationId: ids.mina,
-      position: 1,
-      questionKey: 'stack',
-      questionLabel: 'Stack',
-      questionType: 'checkbox',
-      value: 'Go',
-    },
-  ]);
 });
 
 beforeEach(() => {
@@ -289,13 +262,12 @@ describe('the list', () => {
 });
 
 describe('export', () => {
-  it('CSV: the same filters, answers in one cell, and a formula stays text', async () => {
+  it('CSV: the same filters, and a formula stays text', async () => {
     const res = await adminReq(hr, 'GET', `${A}/export.csv?q=qa-inbox&jobId=${jobId}`);
     expect(res.headers.get('content-disposition')).toMatch(/applications-\d{4}-\d\d-\d\d\.csv/);
     const csv = await res.text();
     expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"")"`);
     expect(csv).toContain(`"'+880 1700 000000"`);
-    expect(csv).toContain('"Years: 7\nStack: Node, Go"');
     expect(csv).not.toContain('QA Inbox Designer');
   });
 
@@ -310,13 +282,9 @@ describe('export', () => {
 });
 
 describe('one application', () => {
-  it('its fields, answers grouped by question, and no private fields', async () => {
+  it('its fields, and no private fields', async () => {
     const a = await one(ids.mina);
     expect(a).toMatchObject({ fullName: 'Mina <b>Rahman</b>', cv: { name: 'My CV.pdf', size: 9 } });
-    expect(a.answers).toEqual([
-      { key: 'years', label: 'Years', type: 'number', values: ['7'] },
-      { key: 'stack', label: 'Stack', type: 'checkbox', values: ['Node', 'Go'] },
-    ]);
     expect(JSON.stringify(a)).not.toMatch(/storageKey|sha256|203\.0\.113|emailKey/i);
   });
 

@@ -40,16 +40,6 @@ const cardShape = {
   skills: z.array(z.string()),
 };
 const jobCardSchema = z.object(cardShape).strict();
-const questionSchema = z
-  .object({
-    id: z.string().min(1),
-    label: z.string().min(1),
-    type: z.enum(['text', 'textarea', 'select', 'radio', 'checkbox', 'url', 'number', 'yesno']),
-    required: z.boolean(),
-    options: z.array(z.string()).optional(),
-    maxLength: z.number().int().optional(),
-  })
-  .strict();
 const jobPageSchema = z
   .object({
     ...cardShape,
@@ -57,7 +47,6 @@ const jobPageSchema = z
     responsibilities: z.array(z.string()),
     requirements: z.array(z.string()),
     niceToHave: z.array(z.string()),
-    questions: z.array(questionSchema),
     seo: z.object({ title: z.string(), description: z.string() }).strict(),
   })
   .strict();
@@ -259,16 +248,9 @@ describe('careers: public job board', () => {
     }
   });
 
-  it('the job page: the full shape with its questions; unknown or another site → 404 JOB_NOT_FOUND', async () => {
+  it('the job page: the full shape; unknown or another site → 404 JOB_NOT_FOUND', async () => {
     const page = (await ok(publicGet('/careers/jobs/senior-ai-engineer', KEY_MAIN))).data;
     jobPageSchema.parse(page);
-    expect(page.questions[0]).toEqual({
-      id: 'notice-period',
-      label: 'What is your notice period?',
-      type: 'select',
-      required: true,
-      options: ['Immediately', '2 weeks', '1 month', 'More than 1 month'],
-    });
     expect(page.baseSalary).toEqual({ currency: 'USD', min: 90000, max: 130000, unit: 'YEAR' });
     for (const [path, key] of [
       ['/careers/jobs/no-such-job', KEY_MAIN],
@@ -310,7 +292,7 @@ describe('careers: job lifecycle in the dashboard', () => {
       201,
     );
     id = created.data.id;
-    expect(created.data).toMatchObject({ status: 'draft', siteIds: [], skills: [], questions: [] });
+    expect(created.data).toMatchObject({ status: 'draft', siteIds: [], skills: [] });
 
     const taken = await adminReq(hr, 'POST', '/careers/jobs', {
       title: 'X',
@@ -328,7 +310,7 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect(await pathsOf(noDept)).toEqual(['departmentId']);
   });
 
-  it('saves fields, lists and questions, and checks they fit together', async () => {
+  it('saves fields and lists, and checks they fit together', async () => {
     await ok(
       adminReq(hr, 'PATCH', `/careers/jobs/${id}`, {
         summary: 'Test the careers flow.',
@@ -350,31 +332,12 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect(dupSkill.status).toBe(400);
     expect((await adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/hobbies`, { items: [] })).status).toBe(400);
 
-    const badQ = await adminReq(hr, 'PUT', `/careers/jobs/${id}/questions`, {
-      items: [
-        { key: 'pick', label: 'Pick one', type: 'radio', options: ['Only one'] },
-        { key: 'pick', label: 'Again', type: 'text', options: ['x'] },
-      ],
-    });
-    expect(badQ.status).toBe(400);
-    expect(await pathsOf(badQ)).toEqual(
-      expect.arrayContaining(['items.0.options', 'items.1.key', 'items.1.options']),
-    );
-    await ok(
-      adminReq(hr, 'PUT', `/careers/jobs/${id}/questions`, {
-        items: [
-          { key: 'stack', label: 'Your favourite stack?', type: 'text', required: true, maxLength: 200 },
-          { key: 'yes', label: 'Can you start soon?', type: 'yesno' },
-        ],
-      }),
-    );
     const full = (await ok(adminReq(hr, 'GET', `/careers/jobs/${id}`))).data;
     expect(full).toMatchObject({
       skills: ['Vitest', 'Playwright'],
       about: ['Line one.', 'Line two.'],
       workplace: 'on_site',
     });
-    expect(full.questions.map((q: { key: string }) => q.key)).toEqual(['stack', 'yes']);
   });
 
   it('makes the salary and location lines from what was picked', async () => {
@@ -455,13 +418,6 @@ describe('careers: job lifecycle in the dashboard', () => {
     const page = (await ok(job())).data;
     jobPageSchema.parse(page);
     expect(page).toMatchObject({ workplace: 'On-site', employment: 'Contract', department: 'qa-dept' });
-    expect(page.questions[0]).toEqual({
-      id: 'stack',
-      label: 'Your favourite stack?',
-      type: 'text',
-      required: true,
-      maxLength: 200,
-    });
     expect((await job(KEY_P1)).status).toBe(404);
 
     // a save clears the cache at once
@@ -520,7 +476,7 @@ describe('careers: job lifecycle in the dashboard', () => {
     await ok(adminReq(hr, 'DELETE', `/careers/jobs/${bare.data.id}`));
   });
 
-  it('duplicates a job as a draft with its lists and questions, but no websites', async () => {
+  it('duplicates a job as a draft with its lists, but no websites', async () => {
     const copy = await ok(adminReq(hr, 'POST', `/careers/jobs/${id}/duplicate`, {}), 201);
     expect(copy.data).toMatchObject({
       slug: `${SLUG}-copy`,
@@ -530,7 +486,6 @@ describe('careers: job lifecycle in the dashboard', () => {
       skills: ['Vitest', 'Playwright'],
       postedAt: null,
     });
-    expect(copy.data.questions).toHaveLength(2);
     const again = await ok(adminReq(hr, 'POST', `/careers/jobs/${id}/duplicate`, {}), 201);
     expect(again.data.slug).toBe(`${SLUG}-copy-2`);
   });

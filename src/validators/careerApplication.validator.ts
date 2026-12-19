@@ -15,7 +15,7 @@ export const OPEN_APPLICATION = 'open-application';
 /** Characters no keyboard types: Postgres refuses a NUL, and the others can hide text */
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-export const hasControlChars = (v: string) => CONTROL.test(v);
+const hasControlChars = (v: string) => CONTROL.test(v);
 const ODD = 'Remove the characters that cannot be shown';
 
 const blank = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
@@ -30,7 +30,7 @@ const text = (max: number) =>
     .refine((v) => !hasControlChars(v), ODD);
 /** A text of one line */
 const line = (max: number) => text(max).refine((v) => !/[\n\t]/.test(v), 'Use one line');
-export const isWebLink = (v: string) => /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(v) && URL.canParse(v);
+const isWebLink = (v: string) => /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(v) && URL.canParse(v);
 const link = line(500).refine(isWebLink, 'Enter a full link (https://…)');
 
 export const applicationFieldsSchema = z.object({
@@ -44,8 +44,6 @@ export const applicationFieldsSchema = z.object({
   portfolioUrl: opt(link),
   coverLetter: opt(text(5000)),
   consent: z.literal('true', { error: 'Agree to this to apply' }),
-  /** a JSON object: { "<question key>": "…" | ["…"] | number | boolean } */
-  answers: opt(z.string().max(100_000)),
   /** honeypot: a person never sees it, so anything here is a bot */
   website: z.string().optional(),
 });
@@ -53,16 +51,6 @@ export type ApplicationFields = z.infer<typeof applicationFieldsSchema>;
 
 /** The keys read from the multipart body; the rest is ignored */
 export const APPLICATION_KEYS = [...Object.keys(applicationFieldsSchema.shape), 'cv'] as const;
-
-export const answerValue = z.union([
-  z.string().max(10_000),
-  z.array(z.string().max(500)).max(50),
-  z.number(),
-  z.boolean(),
-  z.null(),
-]);
-export const answersObject = z.record(z.string().max(60), answerValue);
-export type AnswerValue = z.infer<typeof answerValue>;
 
 // ───────── Admin: the inbox ─────────
 
