@@ -383,8 +383,15 @@
     {
       "idx": 54,
       "version": "7",
-      "when": 1797661922098,
-      "tag": "0054_career_applications",
+      "when": 1797662933934,
+      "tag": "0054_career_salary_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797663279672,
+      "tag": "0055_career_applications",
       "breakpoints": true
     }
   ]

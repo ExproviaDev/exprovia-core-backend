@@ -2070,7 +2070,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: careers',
     summary: 'Change a job (only the fields sent)',
     description:
-      'The location line (from workplace, place and remoteCountries) and the salary line (from the four baseSalary fields, all or none) are made by the server and cannot be sent; nor can postedAt, the day the job is published. place is a city from /careers/places.',
+      'The location line (from workplace, place and remoteCountries) and the salary line (from salaryType and the four baseSalary fields: all of them with amount and amount_negotiable, none with none, negotiable and competitive) are made by the server and cannot be sent; nor can postedAt, the day the job is published. place is a city from /careers/places.',
     body: updateJobSchema,
     ...hr,
   },
