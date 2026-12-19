@@ -23,7 +23,7 @@ export type KeysetSpec = {
 };
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const isRealDate = (v: string) => {
+export const isRealDate = (v: string) => {
   const p = DATE_RE.exec(v);
   if (!p) return false;
   const [, y, m, d] = p.map(Number);

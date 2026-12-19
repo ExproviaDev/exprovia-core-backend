@@ -8,7 +8,7 @@ export default async function setup() {
   assertTestDatabase(process.env.DATABASE_URL);
   await runMigrations();
   await db.execute(sql`TRUNCATE leads, revalidation_logs, content_site_mappings,
-    location_pages, services, case_studies, users, sites, solution_groups
+    location_pages, services, case_studies, users, sites, solution_groups, career_jobs, career_departments
     RESTART IDENTITY CASCADE`);
   await seed();
   await queryClient.end();

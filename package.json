@@ -15,6 +15,7 @@
     "db:seed": "tsx --env-file=.env src/db/seed.ts",
     "db:seed:work-categories": "tsx --env-file=.env src/db/seedWorkCategories.ts",
     "db:seed:work-catalog": "tsx --env-file=.env src/db/seedWorkCatalog.ts",
+    "db:seed:careers": "tsx --env-file=.env src/db/seedCareers.ts",
     "db:studio": "drizzle-kit studio",
     "prepare": "husky",
     "lint": "eslint .",

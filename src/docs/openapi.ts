@@ -8,6 +8,16 @@
 import { z } from 'zod';
 import type { UserRole } from '../db/schema';
 import { paginationQuery } from '../lib/pagination';
+import {
+  adminJobListQuery,
+  createJobSchema,
+  departmentSchema,
+  duplicateJobSchema,
+  publicJobsQuery,
+  questionsSchema,
+  updateDepartmentSchema,
+  updateJobSchema,
+} from '../validators/career.validator';
 import { revalidateBodySchema, revalidationLogsQuery } from '../routes/admin/revalidation.route';
 import { categoryListQuery } from '../routes/public/serviceCategories.route';
 import { solutionGroupsQuery } from '../routes/public/solutions.route';
@@ -149,6 +159,7 @@ const E = '/api/v1/email';
 
 const writer = { auth: 'admin', role: 'CONTENT_WRITER' } as const;
 const leadsMgr = { auth: 'admin', role: 'LEAD_MANAGER' } as const;
+const hr = { auth: 'admin', role: 'HR' } as const;
 const superAdmin = { auth: 'admin', role: 'SUPER_ADMIN' } as const;
 const site = { auth: 'site' } as const;
 
@@ -1906,6 +1917,185 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: reviews',
     summary: 'Delete a review',
     ...writer,
+  },
+  // ───────── Public: careers ─────────
+  {
+    method: 'get',
+    path: `${P}/careers/departments`,
+    tag: 'Public: careers',
+    summary: 'The job board tabs: every department, in order',
+    description:
+      '`{ items: [{ id, label, tone, order }] }`. id is the department slug (the `department` filter of /careers/jobs and the `department` of a job). tone is p, s or t. Tag: `careers`. Cached for 5 minutes.',
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/careers/jobs`,
+    tag: 'Public: careers',
+    summary: 'The job board: open jobs of this site, newest posted first',
+    description:
+      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave, questions and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
+    query: publicJobsQuery,
+    ...site,
+  },
+  {
+    method: 'get',
+    path: `${P}/careers/jobs/:slug`,
+    tag: 'Public: careers',
+    summary: 'One open job (the job page)',
+    description:
+      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], questions [{ id, label, type, required, options?, maxLength? }], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
+    ...site,
+  },
+
+  // ───────── Admin: careers ─────────
+  {
+    method: 'get',
+    path: `${A}/careers/departments`,
+    tag: 'Admin: careers',
+    summary: 'Departments in order, each with jobCount',
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/departments`,
+    tag: 'Admin: careers',
+    summary: 'Add a department (at the end)',
+    body: departmentSchema,
+    ok: 201,
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/departments/reorder`,
+    tag: 'Admin: careers',
+    summary: 'Put the departments in a new order (every id once)',
+    body: reorderIdsSchema,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/departments/:id`,
+    tag: 'Admin: careers',
+    summary: 'One department',
+    ...hr,
+  },
+  {
+    method: 'patch',
+    path: `${A}/careers/departments/:id`,
+    tag: 'Admin: careers',
+    summary: 'Change a department',
+    body: updateDepartmentSchema,
+    ...hr,
+  },
+  {
+    method: 'delete',
+    path: `${A}/careers/departments/:id`,
+    tag: 'Admin: careers',
+    summary: 'Delete a department (409 DEPARTMENT_IN_USE while a job uses it)',
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/jobs`,
+    tag: 'Admin: careers',
+    summary: 'List jobs (archived only with ?status=archived)',
+    query: adminJobListQuery,
+    description: LIST,
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/jobs`,
+    tag: 'Admin: careers',
+    summary: 'Start a job (a draft, on no website yet)',
+    body: createJobSchema,
+    ok: 201,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/jobs/:id`,
+    tag: 'Admin: careers',
+    summary: 'One job with its lists, questions and siteIds',
+    ...hr,
+  },
+  {
+    method: 'patch',
+    path: `${A}/careers/jobs/:id`,
+    tag: 'Admin: careers',
+    summary: 'Change a job (only the fields sent)',
+    body: updateJobSchema,
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/jobs/:id/lists/:list`,
+    tag: 'Admin: careers',
+    summary:
+      'Save one list whole: about, responsibilities, requirements, nice-to-have, skills or remote-countries',
+    description: '`{ items: string[] }` in the order to show them. remote-countries: ISO-2 codes.',
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/jobs/:id/questions`,
+    tag: 'Admin: careers',
+    summary: "Save the job's own application questions",
+    body: questionsSchema,
+    ...hr,
+  },
+  {
+    method: 'put',
+    path: `${A}/careers/jobs/:id/sites`,
+    tag: 'Admin: careers',
+    summary: 'The websites that show it (while it is open)',
+    body: siteIdsSchema,
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/jobs/:id/duplicate`,
+    tag: 'Admin: careers',
+    summary: 'Copy a job as a new draft (no websites, no dates)',
+    body: duplicateJobSchema,
+    ok: 201,
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/jobs/:id/publish`,
+    tag: 'Admin: careers',
+    summary: 'Put a job live (posted day: today when empty)',
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/jobs/:id/close`,
+    tag: 'Admin: careers',
+    summary: 'Close a published job: no more applications',
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/jobs/:id/archive`,
+    tag: 'Admin: careers',
+    summary: 'Archive a job',
+    ...hr,
+  },
+  {
+    method: 'post',
+    path: `${A}/careers/jobs/:id/unpublish`,
+    tag: 'Admin: careers',
+    summary: 'Back to draft',
+    ...hr,
+  },
+  {
+    method: 'delete',
+    path: `${A}/careers/jobs/:id`,
+    tag: 'Admin: careers',
+    summary: 'Delete a draft that was never published (409 JOB_NOT_DRAFT otherwise)',
+    ...hr,
   },
 ];
 

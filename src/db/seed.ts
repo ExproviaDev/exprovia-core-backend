@@ -10,6 +10,7 @@ import { seedSolutions } from './seedSolutions';
 import { seedInsights } from './seedInsights';
 import { seedCaseStudies } from './seedCaseStudies';
 import { seedReviews } from './seedReviews';
+import { seedCareers } from './seedCareers';
 
 export const DEV_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'DevPassword!2026';
 export const devKey = (slug: string) => `exp_dev_${slug}`;
@@ -55,6 +56,7 @@ export async function seed() {
       { email: 'admin@exprovia.test', name: 'Super Admin', role: 'SUPER_ADMIN', passwordHash },
       { email: 'writer@exprovia.test', name: 'Content Writer', role: 'CONTENT_WRITER', passwordHash },
       { email: 'leads@exprovia.test', name: 'Lead Manager', role: 'LEAD_MANAGER', passwordHash },
+      { email: 'hr@exprovia.test', name: 'HR Manager', role: 'HR', passwordHash },
     ])
     .onConflictDoNothing();
 
@@ -151,6 +153,7 @@ export async function seed() {
   const insights = await seedInsights(allSites.map((s) => s.id));
   const caseStudies = await seedCaseStudies(allSites.map((s) => s.id));
   const reviewsAdded = await seedReviews(allSites.map((s) => s.id));
+  const careers = await seedCareers();
 
   return {
     sites: allSites.length,
@@ -161,6 +164,7 @@ export async function seed() {
     insights,
     caseStudies,
     reviews: reviewsAdded,
+    careers,
   };
 }
 
