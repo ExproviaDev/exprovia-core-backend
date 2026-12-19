@@ -1,4 +1,5 @@
 import { CITY_LINES, COUNTRY_CODES, US_STATES } from '../lib/cityData';
+import { timeZoneLabel } from '../lib/timeZones';
 
 /*
  * Where a job is. The dashboard picks a city (or, for a remote job, countries) from these lists, and the
@@ -78,16 +79,24 @@ export const placeOf = (j: {
 }): Place | null =>
   j.jobCity && j.jobCountry ? { city: j.jobCity, region: j.jobRegion, country: j.jobCountry } : null;
 
-/** The location line of the website; '' while an office job has no city yet */
+/**
+ * The location line of the website, with the time zone when the job asks for one:
+ * "Anywhere (Bangladesh Time, UTC+6)". '' while an office job has no city yet.
+ */
 export function locationText(
   workplace: 'remote' | 'hybrid' | 'on_site',
   place: Place | null,
   countries: string[],
+  timeZone: string | null,
 ) {
-  if (workplace !== 'remote') {
-    if (!place) return '';
-    return `${place.city}, ${place.country === 'US' && place.region ? place.region : countryName(place.country)}`;
-  }
+  const where = workplace === 'remote' ? countriesText(countries) : place ? cityText(place) : '';
+  return where && timeZone ? `${where} (${timeZoneLabel(timeZone)})` : where;
+}
+
+const cityText = (p: Place) =>
+  `${p.city}, ${p.country === 'US' && p.region ? p.region : countryName(p.country)}`;
+
+function countriesText(countries: string[]) {
   if (!countries.length) return 'Anywhere';
   const shown = countries.map(countryName);
   return shown.length <= 3

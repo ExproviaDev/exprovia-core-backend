@@ -93,6 +93,7 @@ export const careerJobs = pgTable(
     jobCity: varchar('job_city', { length: 120 }),
     jobRegion: varchar('job_region', { length: 120 }),
     jobCountry: char('job_country', { length: 2 }), // ISO 3166-1 alpha-2
+    timeZone: varchar('time_zone', { length: 40 }), // the hours people work in (lib/timeZones.ts); null = any
     postedAt: date('posted_at', { mode: 'string' }), // set at the first publish when empty
     closesAt: date('closes_at', { mode: 'string' }), // open through this day (UTC); null = no end
     urgent: boolean('urgent').notNull().default(false), // "Hiring fast"
