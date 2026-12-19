@@ -1,9 +1,28 @@
-import { and, asc, count, countDistinct, desc, eq, exists, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  exists,
+  ilike,
+  inArray,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { db } from '../config/db';
 import { careerDepartments, careerJobs, careerJobSkills } from '../db/schema';
 import { encodeCursor } from '../lib/cursor';
 import { likePattern } from '../lib/pagination';
-import type { CareerJobSort, PublicJobsQuery } from '../validators/career.validator';
+import {
+  EMPLOYMENT_LABEL,
+  WORKPLACE_LABEL,
+  type CareerJobSort,
+  type PublicJobsQuery,
+} from '../validators/career.validator';
 import { jobOpenOn, jobShownOn, jobTimeOver } from './careerOpen';
 import { cardLists, jobCard, jobDetail } from './careerJobPage.service';
 
@@ -26,11 +45,25 @@ const SORT: Record<CareerJobSort, { key: SQL; type: SQL; desc: boolean }> = {
   title: { key: sql`lower(${careerJobs.title})`, type: sql`text`, desc: false },
 };
 
-/** ?q=: the title, or one of its skills */
-const search = (q: string): SQL => {
-  const like = likePattern(q);
+/** The values whose label has this word in it ("site" finds on_site) */
+const labelled = <K extends string>(map: Record<K, string>, word: string) =>
+  (Object.keys(map) as K[]).filter((k) => map[k].toLowerCase().includes(word));
+
+/** One word of ?q=: anywhere in what the card shows (title, team, place, type, level, skills) */
+const hasWord = (word: string): SQL => {
+  const like = likePattern(word);
   return or(
     ilike(careerJobs.title, like),
+    ilike(careerJobs.location, like),
+    ilike(careerJobs.level, like),
+    inArray(careerJobs.workplace, labelled(WORKPLACE_LABEL, word)),
+    inArray(careerJobs.employment, labelled(EMPLOYMENT_LABEL, word)),
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(careerDepartments)
+        .where(and(eq(careerDepartments.id, careerJobs.departmentId), ilike(careerDepartments.label, like))),
+    ),
     exists(
       db
         .select({ one: sql`1` })
@@ -39,6 +72,9 @@ const search = (q: string): SQL => {
     ),
   )!;
 };
+
+/** ?q=: every word has to be there, in any order ("remote python") */
+const search = (q: string): SQL => and(...[...new Set(q.toLowerCase().split(/\s+/))].map(hasWord))!;
 
 /** GET /careers/jobs: one page of cards, how many match in all, and the cursor of the next page */
 export async function jobBoardPage(siteId: string, q: PublicJobsQuery) {
@@ -88,20 +124,35 @@ export async function jobBoardPage(siteId: string, q: PublicJobsQuery) {
   };
 }
 
-/** GET /careers/stats: open jobs, the departments hiring, and the remote ones */
+/** The "Popular" searches under the hero */
+const TOP_SKILLS = 4;
+
+/** GET /careers/stats: open jobs, the departments hiring, the remote ones, and the skills asked for most */
 export async function careerStats(siteId: string) {
-  const [row] = await db
-    .select({
-      openJobs: count(),
-      hiringTeams: countDistinct(careerJobs.departmentId),
-      remoteJobs: sql<number>`count(*) FILTER (WHERE ${careerJobs.workplace} = 'remote')::int`,
-    })
-    .from(careerJobs)
-    .where(jobOpenOn(siteId));
+  const skill = sql`lower(${careerJobSkills.text})`;
+  const [[row], skills] = await Promise.all([
+    db
+      .select({
+        openJobs: count(),
+        hiringTeams: countDistinct(careerJobs.departmentId),
+        remoteJobs: sql<number>`count(*) FILTER (WHERE ${careerJobs.workplace} = 'remote')::int`,
+      })
+      .from(careerJobs)
+      .where(jobOpenOn(siteId)),
+    db
+      .select({ text: sql<string>`min(${careerJobSkills.text})` })
+      .from(careerJobSkills)
+      .innerJoin(careerJobs, eq(careerJobs.id, careerJobSkills.jobId))
+      .where(jobOpenOn(siteId))
+      .groupBy(skill)
+      .orderBy(desc(count()), asc(skill))
+      .limit(TOP_SKILLS),
+  ]);
   return {
     openJobs: Number(row?.openJobs ?? 0),
     hiringTeams: Number(row?.hiringTeams ?? 0),
     remoteJobs: Number(row?.remoteJobs ?? 0),
+    topSkills: skills.map((s) => s.text),
   };
 }
 
@@ -114,11 +165,26 @@ export async function jobPage(siteId: string, slug: string) {
   return job ? jobDetail(job) : null;
 }
 
-/** GET /careers/departments: every department, in the dashboard's order */
-export async function departmentList() {
+/** GET /careers/departments: every department, in the dashboard's order, with its open jobs on this website */
+export async function departmentList(siteId: string) {
   const rows = await db
-    .select()
+    .select({
+      slug: careerDepartments.slug,
+      label: careerDepartments.label,
+      tone: careerDepartments.tone,
+      openJobs: count(careerJobs.id),
+    })
     .from(careerDepartments)
+    .leftJoin(careerJobs, and(eq(careerJobs.departmentId, careerDepartments.id), jobOpenOn(siteId)))
+    .groupBy(careerDepartments.id)
     .orderBy(asc(careerDepartments.position), asc(careerDepartments.label));
-  return { items: rows.map((d, i) => ({ id: d.slug, label: d.label, tone: d.tone, order: i + 1 })) };
+  return {
+    items: rows.map((d, i) => ({
+      id: d.slug,
+      label: d.label,
+      tone: d.tone,
+      order: i + 1,
+      openJobs: Number(d.openJobs),
+    })),
+  };
 }

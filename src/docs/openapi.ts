@@ -1933,7 +1933,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'The job board tabs: every department, in order',
     description:
-      '`{ items: [{ id, label, tone, order }] }`. id is the department slug (the `department` filter of /careers/jobs and the `department` of a job). tone is p, s or t. Tag: `careers`. Cached for 5 minutes.',
+      '`{ items: [{ id, label, tone, order, openJobs }] }`. id is the department slug (the `department` filter of /careers/jobs and the `department` of a job). tone is p, s or t. openJobs: its open jobs on this site (0 = hide the tab). Tag: `careers`. Cached for 5 minutes.',
     ...site,
   },
   {
@@ -1942,7 +1942,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'The job board: open jobs of this site',
     description:
-      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"), closed=true (also the jobs whose closing day passed in the last 30 days, always after the open ones; total counts them too). status is open or closed, daysLeft the days left to apply (0 on the last day and after it, null without a closing day). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
+      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters; every word has to be in the title, a skill, the department, location, workplace, employment or level), exclude (a job slug, for "Other open positions"), closed=true (also the jobs whose closing day passed in the last 30 days, always after the open ones; total counts them too). status is open or closed, daysLeft the days left to apply (0 on the last day and after it, null without a closing day). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 12); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
     query: publicJobsQuery,
     ...site,
   },
@@ -1962,7 +1962,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'The numbers of the careers hero, counted from the open jobs',
     description:
-      '`{ openJobs, hiringTeams, remoteJobs }`: open jobs of this site, the departments that have one, and the remote ones. All 0 when nothing is open. Tag: `careers`. Cached for 5 minutes.',
+      '`{ openJobs, hiringTeams, remoteJobs, topSkills }`: open jobs of this site, the departments that have one, the remote ones, and the up to 4 skills most jobs ask for. 0 and [] when nothing is open. Tag: `careers`. Cached for 5 minutes.',
     ...site,
   },
 

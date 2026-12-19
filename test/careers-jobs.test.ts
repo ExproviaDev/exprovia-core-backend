@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, like, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../src/config/db';
-import { careerDepartments, careerJobs, sites } from '../src/db/schema';
+import { careerDepartments, careerJobs, careerJobSites, sites } from '../src/db/schema';
+import { devKey } from '../src/db/seed';
 import { KEY_MAIN, KEY_P1, adminReq, loginAs, publicGet } from './helpers';
 
 /*
@@ -57,7 +58,13 @@ const departmentsSchema = z
   .object({
     items: z.array(
       z
-        .object({ id: z.string(), label: z.string(), tone: z.enum(['p', 's', 't']), order: z.number().int() })
+        .object({
+          id: z.string(),
+          label: z.string(),
+          tone: z.enum(['p', 's', 't']),
+          order: z.number().int(),
+          openJobs: z.number().int().min(0),
+        })
         .strict(),
     ),
   })
@@ -128,6 +135,12 @@ describe('careers: public job board', () => {
       expect.arrayContaining(['ai-engineering', 'engineering', 'design', 'delivery']),
     );
     expect(data.items[0].order).toBe(1);
+    // openJobs is what the same filter finds, on each website
+    for (const d of data.items as { id: string; openJobs: number }[])
+      expect(d.openJobs, d.id).toBe((await board(`?department=${d.id}`)).total);
+    const other = (await ok(publicGet('/careers/departments', KEY_P1))).data.items;
+    expect(other.length).toBe(data.items.length);
+    expect(other.every((d: { openJobs: number }) => d.openJobs === 0)).toBe(true);
   });
 
   it('lists the 7 demo jobs on exprovia-main, newest posted first, and none on portfolio-1', async () => {
@@ -154,6 +167,69 @@ describe('careers: public job board', () => {
       'senior-ai-engineer',
     ]);
     expect((await board('?exclude=product-designer')).total).toBe(6);
+  });
+
+  it('q looks in everything the card shows, word by word', async () => {
+    type Card = Record<'title' | 'location' | 'workplace' | 'employment' | 'level' | 'department', string> & {
+      slug: string;
+      skills: string[];
+    };
+    const all: Card[] = (await board('?limit=100')).items;
+    const labels = new Map(
+      (await ok(publicGet('/careers/departments', KEY_MAIN))).data.items.map(
+        (d: { id: string; label: string }) => [d.id, d.label],
+      ),
+    );
+    const shown = (j: Card) =>
+      [j.title, j.location, j.workplace, j.employment, j.level, labels.get(j.department), ...j.skills]
+        .join(' | ')
+        .toLowerCase();
+    for (const q of [
+      'remote',
+      'on-site',
+      'internship',
+      'senior',
+      'delivery',
+      'python  REMOTE',
+      'design figma',
+    ]) {
+      const want = all.filter((j) =>
+        q
+          .toLowerCase()
+          .split(/\s+/)
+          .every((w) => shown(j).includes(w)),
+      );
+      const found: Card[] = (await board(`?q=${encodeURIComponent(q)}`)).items;
+      expect(
+        found.map((j) => j.slug),
+        q,
+      ).toEqual(want.map((j) => j.slug));
+    }
+    expect((await board('?q=figma%20python')).total).toBe(0); // every word, not any
+  });
+
+  it('loads 12 at a time without a limit', async () => {
+    const [job] = await db.select().from(careerJobs).where(eq(careerJobs.slug, 'product-designer'));
+    const [site] = await db.select().from(sites).where(eq(sites.slug, 'portfolio-2'));
+    const { id: _, ...row } = job!;
+    const made = await db
+      .insert(careerJobs)
+      .values(
+        Array.from({ length: 13 }, (_v, i) => ({ ...row, slug: `qa-page-${i}`, title: `QA Page ${i}` })),
+      )
+      .returning({ id: careerJobs.id });
+    try {
+      await db.insert(careerJobSites).values(made.map((j) => ({ jobId: j.id, siteId: site!.id })));
+      const key = devKey('portfolio-2');
+      const first = await board('?q=qa%20page', key);
+      expect([first.items.length, first.total]).toEqual([12, 13]);
+      const rest = await board(`?q=qa%20page&cursor=${first.nextCursor}`, key);
+      expect([rest.items.length, rest.nextCursor]).toEqual([1, null]);
+      const slugs = [...first.items, ...rest.items].map((j: { slug: string }) => j.slug);
+      expect(new Set(slugs).size).toBe(13);
+    } finally {
+      await db.delete(careerJobs).where(like(careerJobs.slug, 'qa-page-%'));
+    }
   });
 
   it('pages with a cursor: no job lost or repeated', async () => {
@@ -198,7 +274,14 @@ describe('careers: public job board', () => {
 
   it('GET /careers/stats counts the open jobs of this website, and is all 0 without any', async () => {
     const all = await board('?limit=100');
+    const uses = new Map<string, number>();
+    for (const s of all.items.flatMap((j: { skills: string[] }) => j.skills))
+      uses.set(s, (uses.get(s) ?? 0) + 1);
+    const top = [...uses]
+      .sort((a, b) => b[1] - a[1] || (a[0].toLowerCase() < b[0].toLowerCase() ? -1 : 1))
+      .slice(0, 4);
     expect((await ok(publicGet('/careers/stats', KEY_MAIN))).data).toEqual({
+      topSkills: top.map(([s]) => s),
       openJobs: all.total,
       hiringTeams: new Set(all.items.map((j: { department: string }) => j.department)).size,
       remoteJobs: all.items.filter((j: { workplace: string }) => j.workplace === 'Remote').length,
@@ -207,6 +290,7 @@ describe('careers: public job board', () => {
       openJobs: 0,
       hiringTeams: 0,
       remoteJobs: 0,
+      topSkills: [],
     });
   });
 
