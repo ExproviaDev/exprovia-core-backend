@@ -14,7 +14,6 @@ import {
   departmentSchema,
   duplicateJobSchema,
   publicJobsQuery,
-  questionsSchema,
   updateDepartmentSchema,
   updateJobSchema,
   placesQuery,
@@ -1935,7 +1934,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'The job board: open jobs of this site',
     description:
-      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave, questions and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
+      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
     query: publicJobsQuery,
     ...site,
   },
@@ -1945,7 +1944,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'One open job (the job page)',
     description:
-      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], questions [{ id, label, type, required, options?, maxLength? }], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
+      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
     ...site,
   },
 
@@ -2043,7 +2042,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${A}/careers/jobs/:id`,
     tag: 'Admin: careers',
-    summary: 'One job with its lists, questions and siteIds',
+    summary: 'One job with its lists and siteIds',
     ...hr,
   },
   {
@@ -2062,14 +2061,6 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Admin: careers',
     summary: 'Save one list whole: about, responsibilities, requirements, nice-to-have or skills',
     description: '`{ items: string[] }` in the order to show them.',
-    ...hr,
-  },
-  {
-    method: 'put',
-    path: `${A}/careers/jobs/:id/questions`,
-    tag: 'Admin: careers',
-    summary: "Save the job's own application questions",
-    body: questionsSchema,
     ...hr,
   },
   {

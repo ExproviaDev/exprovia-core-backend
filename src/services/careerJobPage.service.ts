@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, inArray } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
   careerDepartments,
@@ -8,16 +8,13 @@ import {
   careerJobRequirements,
   careerJobResponsibilities,
   careerJobSkills,
-  careerQuestionOptions,
-  careerQuestions,
-  CAREER_CHOICE_TYPES,
   type CareerJob,
 } from '../db/schema';
 import { EMPLOYMENT_LABEL, WORKPLACE_LABEL } from '../validators/career.validator';
 
 /*
  * Rows → the website's shape (the careers spec, 2.3 and 2.4). A card carries every field of the job page
- * except about, responsibilities, requirements, niceToHave, questions and seo.
+ * except about, responsibilities, requirements, niceToHave and seo.
  */
 
 type Line = { jobId: string; position: number; text: string };
@@ -94,50 +91,15 @@ export function jobCard(j: CareerJob, lists: CardLists) {
 }
 export type JobCard = ReturnType<typeof jobCard>;
 
-/** The application form's extra questions, in order: options only on select, radio and checkbox */
-export async function publicQuestions(owner: { jobId: string } | { siteId: string }) {
-  const rows = await db
-    .select()
-    .from(careerQuestions)
-    .where(
-      'jobId' in owner ? eq(careerQuestions.jobId, owner.jobId) : eq(careerQuestions.siteId, owner.siteId),
-    )
-    .orderBy(asc(careerQuestions.position));
-  const options = rows.length
-    ? await db
-        .select()
-        .from(careerQuestionOptions)
-        .where(
-          inArray(
-            careerQuestionOptions.questionId,
-            rows.map((r) => r.id),
-          ),
-        )
-        .orderBy(asc(careerQuestionOptions.position))
-    : [];
-  return rows.map((q) => ({
-    id: q.key,
-    label: q.label,
-    type: q.type,
-    required: q.required,
-    ...(CAREER_CHOICE_TYPES.includes(q.type)
-      ? { options: options.filter((o) => o.questionId === q.id).map((o) => o.label) }
-      : {}),
-    ...(q.maxLength != null ? { maxLength: q.maxLength } : {}),
-  }));
-}
-export type PublicQuestion = Awaited<ReturnType<typeof publicQuestions>>[number];
-
 /** The job page (2.4) */
 export async function jobDetail(j: CareerJob) {
   const ids = [j.id];
-  const [lists, about, responsibilities, requirements, niceToHave, questions] = await Promise.all([
+  const [lists, about, responsibilities, requirements, niceToHave] = await Promise.all([
     cardLists(ids),
     linesOf(careerJobAbout, ids),
     linesOf(careerJobResponsibilities, ids),
     linesOf(careerJobRequirements, ids),
     linesOf(careerJobNiceToHave, ids),
-    publicQuestions({ jobId: j.id }),
   ]);
   return {
     ...jobCard(j, lists),
@@ -145,7 +107,6 @@ export async function jobDetail(j: CareerJob) {
     responsibilities: texts(responsibilities, j.id),
     requirements: texts(requirements, j.id),
     niceToHave: texts(niceToHave, j.id),
-    questions,
     seo: { title: j.seoTitle ?? j.title, description: j.seoDescription ?? j.summary },
   };
 }

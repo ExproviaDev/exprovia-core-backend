@@ -1,11 +1,10 @@
 import { eq, inArray } from 'drizzle-orm';
 import { db, queryClient } from '../config/db';
 import { isMain } from '../lib/isMain';
-import { replaceJobLines, replaceQuestions, replaceRemoteCountries } from '../services/careerJobRows.service';
+import { replaceJobLines, replaceRemoteCountries } from '../services/careerJobRows.service';
 import { careerDepartments, careerJobs, careerJobSites, sites } from './schema';
 import { locationText, type Place } from '../services/careerPlaces.service';
 import { salaryText } from '../lib/salaryText';
-import type { QuestionInput } from '../validators/career.validator';
 
 /*
  * Careers demo data (dev, test, staging): departments and the 7 demo jobs of the careers spec, published
@@ -40,7 +39,6 @@ type DemoJob = {
   closesInDays: number | null;
   summary: string;
   skills: string[];
-  questions?: QuestionInput[];
 };
 
 const DEMO_JOBS: DemoJob[] = [
@@ -58,15 +56,6 @@ const DEMO_JOBS: DemoJob[] = [
     closesInDays: 60,
     summary: 'Design and ship LLM agents that do real work for our clients.',
     skills: ['Python', 'LLMs', 'RAG', 'TypeScript'],
-    questions: [
-      {
-        key: 'notice-period',
-        label: 'What is your notice period?',
-        type: 'select',
-        required: true,
-        options: ['Immediately', '2 weeks', '1 month', 'More than 1 month'],
-      },
-    ],
   },
   {
     slug: 'full-stack-engineer',
@@ -242,7 +231,6 @@ export async function seedCareers() {
       await replaceJobLines(tx, id, 'nice-to-have', DEMO_LINES.niceToHave);
       await replaceJobLines(tx, id, 'skills', j.skills);
       if (j.countries) await replaceRemoteCountries(tx, id, j.countries);
-      if (j.questions) await replaceQuestions(tx, { jobId: id }, j.questions);
       if (main) await tx.insert(careerJobSites).values({ jobId: id, siteId: main.id });
     });
     added++;

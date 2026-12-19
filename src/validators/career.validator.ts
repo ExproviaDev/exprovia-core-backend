@@ -1,9 +1,7 @@
 import { z } from 'zod';
 import {
-  CAREER_CHOICE_TYPES,
   CAREER_EMPLOYMENTS,
   CAREER_JOB_STATUSES,
-  CAREER_QUESTION_TYPES,
   CAREER_SALARY_UNITS,
   CAREER_WORKPLACES,
 } from '../db/schema';
@@ -14,7 +12,7 @@ import { isCountry, isKnownPlace } from '../services/careerPlaces.service';
 import { slugSchema } from './common.validator';
 
 /*
- * Careers: departments, job posts and their questions (dashboard → /admin/careers/*), and the job board
+ * Careers: departments and job posts (dashboard → /admin/careers/*), and the job board
  * queries of the website (/public/careers/*). Plain text only: no HTML, no markup.
  */
 
@@ -87,7 +85,7 @@ const placeSchema = z
   .refine(isKnownPlace, 'Pick a city from the list');
 
 /**
- * The job's own fields (its lists and questions are saved apart). Not here, because the server makes them:
+ * The job's own fields (its lists are saved apart). Not here, because the server makes them:
  * the location and salary lines of the website, and the posted date (the day it is published).
  */
 const jobFields = {
@@ -156,55 +154,6 @@ export const JOB_LIST_BODY: Record<JobLineList, z.ZodType<{ items: string[] }>> 
       .refine((v) => new Set(v.map((s) => s.toLowerCase())).size === v.length, 'Each skill only once'),
   }),
 };
-
-/** One extra question of the application form (a job's own or the site's) */
-export const questionSchema = z
-  .object({
-    /** what the website sends the answer under: lowercase letters, numbers and hyphens */
-    key: z
-      .string()
-      .trim()
-      .regex(/^[a-z][a-z0-9-]{0,59}$/, 'Use lowercase letters, numbers and hyphens, starting with a letter'),
-    label: text(300),
-    type: z.enum(CAREER_QUESTION_TYPES),
-    required: z.boolean().default(false),
-    maxLength: opt(z.number().int().min(1).max(5000)),
-    options: z.array(text(200)).max(30, 'At most 30 options').default([]),
-  })
-  .superRefine((q, ctx) => {
-    const choice = CAREER_CHOICE_TYPES.includes(q.type);
-    if (choice && q.options.length < 2)
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'Add at least two options' });
-    if (!choice && q.options.length)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['options'],
-        message: 'Only select, radio and checkbox questions have options',
-      });
-    if (new Set(q.options.map((o) => o.toLowerCase())).size !== q.options.length)
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'Each option only once' });
-    if (q.maxLength != null && !['text', 'textarea'].includes(q.type))
-      ctx.addIssue({
-        code: 'custom',
-        path: ['maxLength'],
-        message: 'Only text and textarea questions have a length limit',
-      });
-  });
-export type QuestionInput = z.infer<typeof questionSchema>;
-
-export const questionsSchema = z.object({
-  items: z
-    .array(questionSchema)
-    .max(20, 'At most 20 questions')
-    .superRefine((items, ctx) => {
-      const seen = new Set<string>();
-      items.forEach((q, i) => {
-        if (seen.has(q.key))
-          ctx.addIssue({ code: 'custom', path: [i, 'key'], message: 'Each key only once' });
-        seen.add(q.key);
-      });
-    }),
-});
 
 export const adminJobListQuery = paginationQuery.extend({
   q: z.string().trim().max(100).optional(),
