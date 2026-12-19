@@ -12,6 +12,7 @@ import {
 } from '../db/schema';
 import { timeZoneLabel } from '../lib/timeZones';
 import { EMPLOYMENT_LABEL, WORKPLACE_LABEL } from '../validators/career.validator';
+import { daysLeft, utcTodayString } from './careerOpen';
 
 /*
  * Rows → the website's shape (the careers spec, 2.3 and 2.4). A card carries every field of the job page
@@ -86,6 +87,9 @@ export function jobCard(j: CareerJob, lists: CardLists) {
     timeZone: j.timeZone ? { id: j.timeZone, label: timeZoneLabel(j.timeZone) } : null,
     postedAt: j.postedAt ?? (j.publishedAt ?? j.createdAt).toISOString().slice(0, 10),
     closesAt: j.closesAt,
+    // only jobs a website shows come here, so a passed day is the one reason to be closed
+    status: j.closesAt !== null && j.closesAt < utcTodayString() ? ('closed' as const) : ('open' as const),
+    daysLeft: daysLeft(j.closesAt),
     urgent: j.urgent,
     summary: j.summary,
     skills: texts(lists.skills, j.id),
