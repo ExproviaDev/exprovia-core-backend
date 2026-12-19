@@ -32,6 +32,7 @@ const cardShape = {
     .object({ city: z.string().nullable(), region: z.string().nullable(), country: z.string().nullable() })
     .strict()
     .nullable(),
+  timeZone: z.object({ id: z.string(), label: z.string() }).strict().nullable(),
   remoteCountries: z.array(z.string().length(2)),
   postedAt: day,
   closesAt: day.nullable(),
@@ -40,16 +41,6 @@ const cardShape = {
   skills: z.array(z.string()),
 };
 const jobCardSchema = z.object(cardShape).strict();
-const questionSchema = z
-  .object({
-    id: z.string().min(1),
-    label: z.string().min(1),
-    type: z.enum(['text', 'textarea', 'select', 'radio', 'checkbox', 'url', 'number', 'yesno']),
-    required: z.boolean(),
-    options: z.array(z.string()).optional(),
-    maxLength: z.number().int().optional(),
-  })
-  .strict();
 const jobPageSchema = z
   .object({
     ...cardShape,
@@ -57,7 +48,6 @@ const jobPageSchema = z
     responsibilities: z.array(z.string()),
     requirements: z.array(z.string()),
     niceToHave: z.array(z.string()),
-    questions: z.array(questionSchema),
     seo: z.object({ title: z.string(), description: z.string() }).strict(),
   })
   .strict();
@@ -179,6 +169,70 @@ describe('careers: public job board', () => {
     expect(new Set(seen).size).toBe(7);
   });
 
+  it('sorts by newest, oldest, closing day and title, and pages the same way', async () => {
+    type Card = { slug: string; title: string; postedAt: string; closesAt: string | null };
+    for (const sort of ['newest', 'oldest', 'closing', 'title']) {
+      const all: Card[] = (await board(`?sort=${sort}`)).items;
+      const key = (j: Card) =>
+        sort === 'title' ? j.title.toLowerCase() : sort === 'closing' ? (j.closesAt ?? '9999') : j.postedAt;
+      const want = all.map(key).sort();
+      expect(all.map(key), sort).toEqual(sort === 'newest' ? want.reverse() : want);
+      const paged: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const data: { items: Card[]; nextCursor: string | null } = await board(
+          `?sort=${sort}&limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+        );
+        paged.push(...data.items.map((j) => j.slug));
+        cursor = data.nextCursor;
+      } while (cursor);
+      expect(paged, sort).toEqual(all.map((j) => j.slug));
+    }
+    const { nextCursor } = await board('?limit=2');
+    const other = await publicGet(`/careers/jobs?sort=title&cursor=${nextCursor}`, KEY_MAIN);
+    expect(other.status).toBe(400);
+    expect(await pathsOf(other)).toContain('cursor');
+  });
+
+  it('GET /careers/stats counts the open jobs of this website, and is all 0 without any', async () => {
+    const all = await board('?limit=100');
+    expect((await ok(publicGet('/careers/stats', KEY_MAIN))).data).toEqual({
+      openJobs: all.total,
+      hiringTeams: new Set(all.items.map((j: { department: string }) => j.department)).size,
+      remoteJobs: all.items.filter((j: { workplace: string }) => j.workplace === 'Remote').length,
+    });
+    expect((await ok(publicGet('/careers/stats', KEY_P1))).data).toEqual({
+      openJobs: 0,
+      hiringTeams: 0,
+      remoteJobs: 0,
+    });
+  });
+
+  it('SQL in a filter or the search is only text, and a NUL character is 400, never a 500', async () => {
+    for (const bad of [
+      "' OR '1'='1",
+      "x'; DROP TABLE career_jobs; --",
+      "%' UNION SELECT email FROM users --",
+    ]) {
+      const found = await ok(publicGet(`/careers/jobs?q=${encodeURIComponent(bad)}`, KEY_MAIN));
+      expect(found.data.total, bad).toBe(0);
+      for (const key of ['department', 'workplace', 'employment', 'sort', 'exclude', 'cursor'])
+        expect(
+          (await publicGet(`/careers/jobs?${key}=${encodeURIComponent(bad)}`, KEY_MAIN)).status,
+          `${key}=${bad}`,
+        ).toBe(400);
+      const page = await publicGet(`/careers/jobs/${encodeURIComponent(bad)}`, KEY_MAIN);
+      expect([400, 404]).toContain(page.status);
+    }
+    expect((await board('?q=%25%25')).total).toBe(0); // % is not a wildcard
+    expect((await publicGet('/careers/jobs?q=ab%00', KEY_MAIN)).status).toBe(400);
+    const nul = Buffer.from(
+      JSON.stringify(['title', 'a\u0000', '00000000-0000-4000-8000-000000000000']),
+    ).toString('base64url');
+    expect((await publicGet(`/careers/jobs?sort=title&cursor=${nul}`, KEY_MAIN)).status).toBe(400);
+    expect((await board()).total).toBe(7);
+  });
+
   it('refuses a wrong filter, limit or cursor with 400 on that field', async () => {
     for (const [q, field] of [
       ['?workplace=remote', 'workplace'],
@@ -186,6 +240,7 @@ describe('careers: public job board', () => {
       ['?limit=101', 'limit'],
       ['?limit=0', 'limit'],
       ['?cursor=nope', 'cursor'],
+      ['?sort=salary', 'sort'],
       ['?q=a', 'q'],
     ] as const) {
       const res = await publicGet(`/careers/jobs${q}`, KEY_MAIN);
@@ -194,16 +249,9 @@ describe('careers: public job board', () => {
     }
   });
 
-  it('the job page: the full shape with its questions; unknown or another site → 404 JOB_NOT_FOUND', async () => {
+  it('the job page: the full shape; unknown or another site → 404 JOB_NOT_FOUND', async () => {
     const page = (await ok(publicGet('/careers/jobs/senior-ai-engineer', KEY_MAIN))).data;
     jobPageSchema.parse(page);
-    expect(page.questions[0]).toEqual({
-      id: 'notice-period',
-      label: 'What is your notice period?',
-      type: 'select',
-      required: true,
-      options: ['Immediately', '2 weeks', '1 month', 'More than 1 month'],
-    });
     expect(page.baseSalary).toEqual({ currency: 'USD', min: 90000, max: 130000, unit: 'YEAR' });
     for (const [path, key] of [
       ['/careers/jobs/no-such-job', KEY_MAIN],
@@ -245,7 +293,7 @@ describe('careers: job lifecycle in the dashboard', () => {
       201,
     );
     id = created.data.id;
-    expect(created.data).toMatchObject({ status: 'draft', siteIds: [], skills: [], questions: [] });
+    expect(created.data).toMatchObject({ status: 'draft', siteIds: [], skills: [] });
 
     const taken = await adminReq(hr, 'POST', '/careers/jobs', {
       title: 'X',
@@ -263,62 +311,131 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect(await pathsOf(noDept)).toEqual(['departmentId']);
   });
 
-  it('saves fields, lists and questions, and checks they fit together', async () => {
+  it('saves fields and lists, and checks they fit together', async () => {
     await ok(
       adminReq(hr, 'PATCH', `/careers/jobs/${id}`, {
         summary: 'Test the careers flow.',
-        location: 'Anywhere',
         level: 'Mid-level',
         experience: '2+ years',
         workplace: 'on_site',
         employment: 'contract',
-        salary: '$50 / hour',
       }),
     );
-    const half = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { baseSalaryCurrency: 'usd' });
-    expect(half.status).toBe(400);
-    expect(await pathsOf(half)).toEqual(['baseSalaryCurrency']);
-    const dates = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, {
-      postedAt: '2027-02-10',
-      closesAt: '2027-02-01',
+    const half = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, {
+      salaryType: 'amount',
+      baseSalaryCurrency: 'USD',
     });
-    expect(await pathsOf(dates)).toEqual(['closesAt']);
+    expect(half.status).toBe(400);
+    expect(await pathsOf(half)).toEqual(['baseSalaryUnit', 'baseSalaryMin', 'baseSalaryMax']);
     const fake = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { closesAt: '2027-02-30' });
     expect(await pathsOf(fake)).toEqual(['closesAt']);
 
     await ok(adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/skills`, { items: ['Vitest', 'Playwright'] }));
     await ok(adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/about`, { items: ['Line one.', 'Line two.'] }));
-    await ok(adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/remote-countries`, { items: ['us', 'bd'] }));
     const dupSkill = await adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/skills`, { items: ['Go', 'go'] });
     expect(dupSkill.status).toBe(400);
     expect((await adminReq(hr, 'PUT', `/careers/jobs/${id}/lists/hobbies`, { items: [] })).status).toBe(400);
 
-    const badQ = await adminReq(hr, 'PUT', `/careers/jobs/${id}/questions`, {
-      items: [
-        { key: 'pick', label: 'Pick one', type: 'radio', options: ['Only one'] },
-        { key: 'pick', label: 'Again', type: 'text', options: ['x'] },
-      ],
-    });
-    expect(badQ.status).toBe(400);
-    expect(await pathsOf(badQ)).toEqual(
-      expect.arrayContaining(['items.0.options', 'items.1.key', 'items.1.options']),
-    );
-    await ok(
-      adminReq(hr, 'PUT', `/careers/jobs/${id}/questions`, {
-        items: [
-          { key: 'stack', label: 'Your favourite stack?', type: 'text', required: true, maxLength: 200 },
-          { key: 'yes', label: 'Can you start soon?', type: 'yesno' },
-        ],
-      }),
-    );
     const full = (await ok(adminReq(hr, 'GET', `/careers/jobs/${id}`))).data;
     expect(full).toMatchObject({
       skills: ['Vitest', 'Playwright'],
       about: ['Line one.', 'Line two.'],
-      remoteCountries: ['US', 'BD'],
       workplace: 'on_site',
     });
-    expect(full.questions.map((q: { key: string }) => q.key)).toEqual(['stack', 'yes']);
+  });
+
+  it('makes the salary and location lines from what was picked', async () => {
+    const patch = (body: object) => adminReq(hr, 'PATCH', `/careers/jobs/${id}`, body);
+    const pay = {
+      salaryType: 'amount',
+      baseSalaryCurrency: 'USD',
+      baseSalaryUnit: 'YEAR',
+      baseSalaryMin: 90000,
+      baseSalaryMax: 130000,
+    };
+    expect((await ok(patch(pay))).data.salary).toBe('$90k – $130k / year');
+    const hourly = { baseSalaryUnit: 'HOUR', baseSalaryMin: 50, baseSalaryMax: 50 };
+    expect((await ok(patch(hourly))).data.salary).toBe('$50 / hour');
+    const bdt = {
+      baseSalaryCurrency: 'BDT',
+      baseSalaryUnit: 'MONTH',
+      baseSalaryMin: 50500,
+      baseSalaryMax: 80000,
+    };
+    expect((await ok(patch(bdt))).data.salary).toBe('BDT 50,500 – BDT 80,000 / month');
+    expect(await pathsOf(await patch({ baseSalaryMin: 90000 }))).toEqual(['baseSalaryMax']);
+    expect(await pathsOf(await patch({ baseSalaryCurrency: 'XXX' }))).toEqual(['baseSalaryCurrency']);
+    const open = (await ok(patch({ salaryType: 'amount_negotiable' }))).data;
+    expect(open.salary).toBe('BDT 50,500 – BDT 80,000 / month (negotiable)');
+    expect(await pathsOf(await patch({ baseSalaryMin: null }))).toEqual(['baseSalaryMin']);
+    // no amount: the numbers go
+    const empty = {
+      baseSalaryCurrency: null,
+      baseSalaryUnit: null,
+      baseSalaryMin: null,
+      baseSalaryMax: null,
+    };
+    for (const [salaryType, salary] of [
+      ['negotiable', 'Negotiable salary'],
+      ['competitive', 'Competitive salary'],
+      ['none', null],
+    ])
+      expect((await ok(patch({ salaryType }))).data).toMatchObject({ salaryType, salary, ...empty });
+    expect(await pathsOf(await patch({ baseSalaryMin: 5 }))).toEqual(['salaryType']);
+    expect(await pathsOf(await patch({ salaryType: 'huge' }))).toEqual(['salaryType']);
+
+    const read = async () => (await ok(adminReq(hr, 'GET', `/careers/jobs/${id}`))).data;
+    const dhaka = { city: 'Dhaka', region: 'Dhaka Division', country: 'BD' };
+    await ok(patch({ workplace: 'remote', remoteCountries: ['us', 'bd'] }));
+    expect(await read()).toMatchObject({
+      location: 'United States, Bangladesh',
+      remoteCountries: ['US', 'BD'],
+      place: null,
+    });
+    await ok(patch({ remoteCountries: ['US', 'CA', 'GB', 'BD'] }));
+    expect((await read()).location).toBe('United States, Canada and 2 more');
+    // an office job has a city and no countries
+    await ok(patch({ workplace: 'hybrid', place: dhaka }));
+    expect(await read()).toMatchObject({ location: 'Dhaka, Bangladesh', remoteCountries: [], place: dhaka });
+    await ok(patch({ workplace: 'remote' }));
+    expect(await read()).toMatchObject({ location: 'Anywhere', place: null });
+    const austin = { city: 'Austin', region: 'TX', country: 'US' };
+    expect((await ok(patch({ workplace: 'on_site', place: austin }))).data.location).toBe('Austin, TX');
+
+    // the time zone is part of the line, and goes with it
+    const zoned = (await ok(patch({ timeZone: 'America/Chicago' }))).data;
+    expect(zoned.location).toBe('Austin, TX (US Central Time, UTC-6/-5)');
+    await ok(patch({ workplace: 'remote', timeZone: 'Asia/Dhaka' }));
+    expect((await read()).location).toBe('Anywhere (Bangladesh Time, UTC+6)');
+    const cleared = await ok(patch({ workplace: 'on_site', place: austin, timeZone: '' }));
+    expect(cleared.data).toMatchObject({ location: 'Austin, TX', timeZone: null });
+    expect(await pathsOf(await patch({ timeZone: 'Mars/Base' }))).toEqual(['timeZone']);
+
+    expect(await pathsOf(await patch({ place: { city: 'Nowhere', region: null, country: 'US' } }))).toEqual([
+      'place',
+    ]);
+    expect(await pathsOf(await patch({ remoteCountries: ['ZZ'] }))).toEqual(['remoteCountries.0']);
+    expect(await pathsOf(await patch({ level: 'Wizard' }))).toEqual(['level']);
+    // made by the server: sending them alone changes nothing
+    for (const body of [{ location: 'x' }, { salary: 'x' }, { postedAt: '2020-01-01' }])
+      expect((await patch(body)).status).toBe(400);
+  });
+
+  it('searches cities and lists countries for the picker, for HR only', async () => {
+    const find = async (q: string) =>
+      (await ok(adminReq(hr, 'GET', `/careers/places?q=${encodeURIComponent(q)}`))).data as {
+        label: string;
+      }[];
+    expect((await find('aus'))[0]).toBeDefined();
+    expect((await find('austin'))[0]!.label).toBe('Austin, TX, United States');
+    expect((await find('austin texas'))[0]!.label).toBe('Austin, TX, United States');
+    expect((await find('dhaka'))[0]!.label).toBe('Dhaka, Dhaka Division, Bangladesh');
+    expect((await find('SÃO paulo'))[0]!.label).toContain('São Paulo');
+    expect(await find("' OR 1=1 --")).toEqual([]);
+    const countries = (await ok(adminReq(hr, 'GET', '/careers/places/countries'))).data;
+    expect(countries).toContainEqual({ code: 'BD', name: 'Bangladesh' });
+    const writer = await loginAs('writer@exprovia.test');
+    expect((await adminReq(writer, 'GET', '/careers/places?q=dhaka')).status).toBe(403);
   });
 
   it('is on the website only while published, on its site and not past its closing day', async () => {
@@ -331,25 +448,21 @@ describe('careers: job lifecycle in the dashboard', () => {
     const page = (await ok(job())).data;
     jobPageSchema.parse(page);
     expect(page).toMatchObject({ workplace: 'On-site', employment: 'Contract', department: 'qa-dept' });
-    expect(page.questions[0]).toEqual({
-      id: 'stack',
-      label: 'Your favourite stack?',
-      type: 'text',
-      required: true,
-      maxLength: 200,
-    });
     expect((await job(KEY_P1)).status).toBe(404);
+
+    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { timeZone: 'Asia/Dhaka' }));
+    expect((await ok(job())).data.timeZone).toEqual({ id: 'Asia/Dhaka', label: 'Bangladesh Time, UTC+6' });
 
     // a save clears the cache at once
     await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { title: 'QA Engineer II' }));
     expect((await ok(job())).data.title).toBe('QA Engineer II');
 
     // open through its closing day (UTC), gone the day after
-    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { postedAt: utcDay(-3), closesAt: utcDay() }));
+    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { closesAt: utcDay() }));
     expect((await job()).status).toBe(200);
     await db
       .update(careerJobs)
-      .set({ closesAt: utcDay(-1) })
+      .set({ postedAt: utcDay(-3), closesAt: utcDay(-1) })
       .where(eq(careerJobs.id, id));
     await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { urgent: true }); // clears the cache
     expect((await job()).status).toBe(404);
@@ -364,6 +477,18 @@ describe('careers: job lifecycle in the dashboard', () => {
     expect(closed.data).toMatchObject({ status: 'closed', closedReason: 'manual' });
     expect((await job()).status).toBe(404);
     expect((await adminReq(hr, 'POST', `/careers/jobs/${id}/close`)).status).toBe(409);
+
+    // the posted date is the day it is published: again live after closing, it is posted today
+    await db
+      .update(careerJobs)
+      .set({ postedAt: utcDay(-30) })
+      .where(eq(careerJobs.id, id));
+    const reopened = await ok(adminReq(hr, 'POST', `/careers/jobs/${id}/publish`));
+    expect(reopened.data.postedAt).toBe(utcDay());
+    // a live job needs its city
+    const noCity = await adminReq(hr, 'PATCH', `/careers/jobs/${id}`, { place: null });
+    expect(await pathsOf(noCity)).toEqual(['place']);
+    await ok(adminReq(hr, 'POST', `/careers/jobs/${id}/close`));
   });
 
   it('publishing needs the basic fields', async () => {
@@ -371,14 +496,20 @@ describe('careers: job lifecycle in the dashboard', () => {
       adminReq(hr, 'POST', '/careers/jobs', { title: 'QA Bare', slug: 'qa-bare-job', departmentId: deptId }),
       201,
     );
-    const res = await adminReq(hr, 'POST', `/careers/jobs/${bare.data.id}/publish`);
+    const publish = () => adminReq(hr, 'POST', `/careers/jobs/${bare.data.id}/publish`);
+    const res = await publish();
     expect(res.status).toBe(400);
-    expect(await pathsOf(res)).toEqual(['summary', 'location', 'level', 'experience']);
+    expect(await pathsOf(res)).toEqual(['summary', 'level', 'experience']); // remote: anywhere
+    // an old remote draft without a location line is not stuck: the line is made now
+    await db.update(careerJobs).set({ location: '' }).where(eq(careerJobs.id, bare.data.id));
+    expect(await pathsOf(await publish())).toEqual(['summary', 'level', 'experience']);
+    await ok(adminReq(hr, 'PATCH', `/careers/jobs/${bare.data.id}`, { workplace: 'hybrid' }));
+    expect(await pathsOf(await publish())).toEqual(['summary', 'place', 'level', 'experience']);
     // a never-published draft can be deleted
     await ok(adminReq(hr, 'DELETE', `/careers/jobs/${bare.data.id}`));
   });
 
-  it('duplicates a job as a draft with its lists and questions, but no websites', async () => {
+  it('duplicates a job as a draft with its lists, but no websites', async () => {
     const copy = await ok(adminReq(hr, 'POST', `/careers/jobs/${id}/duplicate`, {}), 201);
     expect(copy.data).toMatchObject({
       slug: `${SLUG}-copy`,
@@ -388,7 +519,6 @@ describe('careers: job lifecycle in the dashboard', () => {
       skills: ['Vitest', 'Playwright'],
       postedAt: null,
     });
-    expect(copy.data.questions).toHaveLength(2);
     const again = await ok(adminReq(hr, 'POST', `/careers/jobs/${id}/duplicate`, {}), 201);
     expect(again.data.slug).toBe(`${SLUG}-copy-2`);
   });

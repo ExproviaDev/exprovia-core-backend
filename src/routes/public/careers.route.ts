@@ -3,7 +3,7 @@ import { AppError } from '../../lib/errors';
 import { validate } from '../../lib/validate';
 import { jobSlugParam, publicJobsQuery } from '../../validators/career.validator';
 import { careerCached } from '../../services/careerCache';
-import { departmentList, jobBoardPage, openJobPage } from '../../services/careerJobList.service';
+import { careerStats, departmentList, jobBoardPage, openJobPage } from '../../services/careerJobList.service';
 import type { AppEnv } from '../../types';
 
 // The website's /careers and /careers/<slug> (the careers spec, part 2). Only open jobs of this website.
@@ -15,7 +15,7 @@ r.get('/departments', async (c) => {
   return c.json({ success: true, data: await careerCached(site.id, ['departments'], departmentList) });
 });
 
-// GET /careers/jobs?department=&workplace=&employment=&q=&exclude=&limit=&cursor= — newest posted first
+// GET /careers/jobs?department=&workplace=&employment=&q=&exclude=&sort=&limit=&cursor=
 r.get('/jobs', validate('query', publicJobsQuery), async (c) => {
   const site = c.get('site');
   const q = c.req.valid('query');
@@ -26,6 +26,7 @@ r.get('/jobs', validate('query', publicJobsQuery), async (c) => {
     `e=${q.employment ?? ''}`,
     `q=${(q.q ?? '').toLowerCase()}`,
     `x=${q.exclude ?? ''}`,
+    `s=${q.sort}`,
     String(q.limit),
     c.req.query('cursor') ?? 'first',
   ];
@@ -39,6 +40,13 @@ r.get('/jobs/:slug', validate('param', jobSlugParam), async (c) => {
   const { slug } = c.req.valid('param');
   const data = await careerCached(site.id, ['job', slug], () => openJobPage(site.id, slug), true);
   if (!data) throw new AppError(404, 'JOB_NOT_FOUND', 'This job is not open');
+  return c.json({ success: true, data });
+});
+
+// GET /careers/stats — the numbers of the hero, counted from the open jobs (so daily)
+r.get('/stats', async (c) => {
+  const site = c.get('site');
+  const data = await careerCached(site.id, ['stats'], () => careerStats(site.id), true);
   return c.json({ success: true, data });
 });
 

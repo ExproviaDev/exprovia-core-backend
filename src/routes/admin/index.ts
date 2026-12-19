@@ -30,6 +30,7 @@ import {
 import reviewsRoute from './reviews.route';
 import careerDepartmentsRoute from './careerDepartments.route';
 import careerJobsRoute from './careerJobs.route';
+import careerPlacesRoute from './careerPlaces.route';
 
 const admin = new Hono<AppEnv>();
 
@@ -80,6 +81,7 @@ secured.route('/work-integrations', workIntegrationsRoute);
 secured.route('/reviews', reviewsRoute);
 secured.route('/careers/departments', careerDepartmentsRoute);
 secured.route('/careers/jobs', careerJobsRoute);
+secured.route('/careers/places', careerPlacesRoute);
 secured.route('/mappings', mappingsRoute);
 secured.route('/leads', leadsRoute);
 secured.route('/email', emailRoute);

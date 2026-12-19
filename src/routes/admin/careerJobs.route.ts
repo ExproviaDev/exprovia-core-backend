@@ -1,10 +1,18 @@
 import { Hono, type Context } from 'hono';
 import { and, count, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
-import { careerDepartments, careerJobs, careerJobSites, sites, type CareerJob } from '../../db/schema';
+import {
+  careerDepartments,
+  careerJobRemoteCountries,
+  careerJobs,
+  careerJobSites,
+  sites,
+  type CareerJob,
+} from '../../db/schema';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { keyOf, keysetPage, keysOf } from '../../lib/keyset';
 import { likePattern } from '../../lib/pagination';
+import { salaryText } from '../../lib/salaryText';
 import { validate } from '../../lib/validate';
 import { requireRole } from '../../middlewares/rbac';
 import { clearCareersCache } from '../../services/careerCache';
@@ -13,8 +21,9 @@ import {
   duplicateJob,
   jobListsForAdmin,
   replaceJobLines,
-  replaceQuestions,
+  replaceRemoteCountries,
 } from '../../services/careerJobRows.service';
+import { locationText, placeOf } from '../../services/careerPlaces.service';
 import { idParam } from '../../validators/common.validator';
 import {
   adminJobListQuery,
@@ -22,7 +31,6 @@ import {
   duplicateJobSchema,
   JOB_LIST_BODY,
   jobListParam,
-  questionsSchema,
   updateJobSchema,
   type UpdateJobInput,
 } from '../../validators/career.validator';
@@ -61,20 +69,88 @@ async function assertDepartment(id: string) {
   if (!hit) throw fieldError(400, 'VALIDATION_ERROR', 'departmentId', 'Pick a department from the list');
 }
 
-/** The job after this change must still fit together: base salary all or none, dates in order */
-function assertFits(before: CareerJob, patch: UpdateJobInput) {
-  const v = { ...before, ...patch };
-  const base = [v.baseSalaryCurrency, v.baseSalaryMin, v.baseSalaryMax, v.baseSalaryUnit];
-  const filled = base.filter((x) => x != null).length;
-  if (filled !== 0 && filled !== 4)
-    throw fieldError(
+const SALARY_FIELDS = ['baseSalaryCurrency', 'baseSalaryUnit', 'baseSalaryMin', 'baseSalaryMax'] as const;
+
+/**
+ * The salary columns and line, made again when any of them is sent. A type with an amount needs all four
+ * base fields; any other type has none, so they are emptied.
+ */
+function salaryChange(before: CareerJob, patch: UpdateJobInput) {
+  if (patch.salaryType === undefined && SALARY_FIELDS.every((k) => patch[k] === undefined)) return {};
+  const v = {
+    salaryType: patch.salaryType ?? before.salaryType,
+    baseSalaryCurrency: patch.baseSalaryCurrency ?? before.baseSalaryCurrency,
+    baseSalaryUnit: patch.baseSalaryUnit ?? before.baseSalaryUnit,
+    baseSalaryMin: patch.baseSalaryMin ?? before.baseSalaryMin,
+    baseSalaryMax: patch.baseSalaryMax ?? before.baseSalaryMax,
+  };
+  if (v.salaryType !== 'amount' && v.salaryType !== 'amount_negotiable') {
+    if (SALARY_FIELDS.some((k) => patch[k] != null))
+      throw fieldError(400, 'VALIDATION_ERROR', 'salaryType', 'Pick a type with an amount for these numbers');
+    const none = {
+      ...v,
+      baseSalaryCurrency: null,
+      baseSalaryUnit: null,
+      baseSalaryMin: null,
+      baseSalaryMax: null,
+    };
+    return { ...none, salary: salaryText(none) };
+  }
+  // null = emptied in the form: missing, even when the job had one
+  const empty = SALARY_FIELDS.filter((k) => patch[k] === null || v[k] == null);
+  if (empty.length)
+    throw new AppError(
       400,
       'VALIDATION_ERROR',
-      'baseSalaryCurrency',
-      'Fill in currency, minimum, maximum and unit together, or leave all four empty',
+      'The salary is not complete',
+      empty.map((path) => ({ path, message: 'Fill this in' })),
     );
-  if (filled === 4 && v.baseSalaryMin! > v.baseSalaryMax!)
-    throw fieldError(400, 'VALIDATION_ERROR', 'baseSalaryMax', 'The maximum must not be below the minimum');
+  if (v.baseSalaryMin! > v.baseSalaryMax!)
+    throw fieldError(400, 'VALIDATION_ERROR', 'baseSalaryMax', 'This must not be below the first amount');
+  return { ...v, salary: salaryText(v) };
+}
+
+/**
+ * Workplace, city and countries are one thing: an office job has a city and no countries, a remote job has
+ * countries (or none: anywhere) and no city. The location line is made again from them.
+ */
+async function locationChange(before: CareerJob, patch: UpdateJobInput) {
+  const sent = [patch.workplace, patch.place, patch.remoteCountries, patch.timeZone];
+  if (sent.every((x) => x === undefined)) return null;
+  const workplace = patch.workplace ?? before.workplace;
+  const remote = workplace === 'remote';
+  const place = remote ? null : patch.place === undefined ? placeOf(before) : patch.place;
+  const countries = !remote
+    ? []
+    : (patch.remoteCountries ??
+      (
+        await db
+          .select({ country: careerJobRemoteCountries.country })
+          .from(careerJobRemoteCountries)
+          .where(eq(careerJobRemoteCountries.jobId, before.id))
+          .orderBy(careerJobRemoteCountries.position)
+      ).map((r) => r.country));
+  if (!remote && !place && before.status === 'published')
+    throw fieldError(400, 'VALIDATION_ERROR', 'place', 'Pick the city: the job is live');
+  return {
+    countries,
+    fields: {
+      jobCity: place?.city ?? null,
+      jobRegion: place?.region ?? null,
+      jobCountry: place?.country ?? null,
+      location: locationText(
+        workplace,
+        place,
+        countries,
+        patch.timeZone === undefined ? before.timeZone : patch.timeZone,
+      ),
+    },
+  };
+}
+
+/** The job after this change must still fit together: dates in order */
+function assertFits(before: CareerJob, patch: UpdateJobInput) {
+  const v = { ...before, ...patch };
   if (v.postedAt && v.closesAt && v.closesAt < v.postedAt)
     throw fieldError(
       400,
@@ -138,6 +214,13 @@ r.get('/', validate('query', adminJobListQuery), async (c) => {
   });
 });
 
+/** A job as the editor reads it */
+const forEditor = async (job: CareerJob) => ({
+  ...job,
+  place: placeOf(job),
+  ...(await jobListsForAdmin(job.id)),
+});
+
 // POST /admin/careers/jobs { title, slug, departmentId } — a draft, on no website yet
 r.post('/', validate('json', createJobSchema), async (c) => {
   const body = c.req.valid('json');
@@ -146,30 +229,48 @@ r.post('/', validate('json', createJobSchema), async (c) => {
   const user = c.get('user');
   const [row] = await db
     .insert(careerJobs)
-    .values({ ...body, createdBy: user.id, updatedBy: user.id })
+    // a new job is remote, open to everywhere, until the editor says otherwise
+    .values({
+      ...body,
+      location: locationText('remote', null, [], null),
+      createdBy: user.id,
+      updatedBy: user.id,
+    })
     .returning();
-  return c.json({ success: true, data: { ...row, ...(await jobListsForAdmin(row!.id)) } }, 201);
+  return c.json({ success: true, data: await forEditor(row!) }, 201);
 });
 
-// GET /admin/careers/jobs/:id — the job, its lists, questions and websites
+// GET /admin/careers/jobs/:id — the job, its lists and websites
 r.get('/:id', validate('param', idParam), async (c) => {
   const job = await current(c.req.valid('param').id);
-  return c.json({ success: true, data: { ...job, ...(await jobListsForAdmin(job.id)) } });
+  return c.json({ success: true, data: await forEditor(job) });
 });
 
-// PATCH /admin/careers/jobs/:id — only the fields sent change
+// PATCH /admin/careers/jobs/:id — only the fields sent change. The location and salary lines follow from them.
 r.patch('/:id', validate('param', idParam), validate('json', updateJobSchema), async (c) => {
   const { id } = c.req.valid('param');
-  const body = c.req.valid('json');
+  const { place, remoteCountries, ...body } = c.req.valid('json');
   const before = await current(id);
   if (body.slug && body.slug !== before.slug) await assertSlugFree(body.slug, id);
   if (body.departmentId) await assertDepartment(body.departmentId);
   assertFits(before, body);
-  const [row] = await db
-    .update(careerJobs)
-    .set({ ...body, updatedBy: c.get('user').id, updatedAt: new Date() })
-    .where(eq(careerJobs.id, id))
-    .returning();
+  const salary = salaryChange(before, body);
+  const where = await locationChange(before, { ...body, place, remoteCountries });
+  const row = await db.transaction(async (tx) => {
+    if (where) await replaceRemoteCountries(tx, id, where.countries);
+    const [saved] = await tx
+      .update(careerJobs)
+      .set({
+        ...body,
+        ...salary,
+        ...where?.fields,
+        updatedBy: c.get('user').id,
+        updatedAt: new Date(),
+      })
+      .where(eq(careerJobs.id, id))
+      .returning();
+    return saved;
+  });
   await clearCareersCache();
   return c.json({ success: true, data: row });
 });
@@ -195,22 +296,6 @@ r.put('/:id/lists/:list', validate('param', jobListParam), async (c) => {
   });
   await clearCareersCache();
   return c.json({ success: true, data: { items: parsed.data.items } });
-});
-
-// PUT /admin/careers/jobs/:id/questions { items } — the job's own questions on its application form
-r.put('/:id/questions', validate('param', idParam), validate('json', questionsSchema), async (c) => {
-  const { id } = c.req.valid('param');
-  const { items } = c.req.valid('json');
-  await current(id);
-  await db.transaction(async (tx) => {
-    await replaceQuestions(tx, { jobId: id }, items);
-    await tx
-      .update(careerJobs)
-      .set({ updatedBy: c.get('user').id, updatedAt: new Date() })
-      .where(eq(careerJobs.id, id));
-  });
-  await clearCareersCache();
-  return c.json({ success: true, data: { items } });
 });
 
 // PUT /admin/careers/jobs/:id/sites { siteIds } — the websites that show it (while it is open)
@@ -251,7 +336,7 @@ async function copySlug(base: string) {
   for (let i = 2; ; i++) if (!taken.has(`${root}-${i}`)) return `${root}-${i}`;
 }
 
-// POST /admin/careers/jobs/:id/duplicate { slug?, title? } — a new draft with every field, list and question
+// POST /admin/careers/jobs/:id/duplicate { slug?, title? } — a new draft with every field and list
 r.post('/:id/duplicate', validate('param', idParam), validate('json', duplicateJobSchema), async (c) => {
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');
@@ -264,14 +349,20 @@ r.post('/:id/duplicate', validate('param', idParam), validate('json', duplicateJ
     body.title ?? `${src.title} (copy)`.slice(0, 200),
     c.get('user').id,
   );
-  return c.json({ success: true, data: { ...copy!, ...(await jobListsForAdmin(copy!.id)) } }, 201);
+  return c.json({ success: true, data: await forEditor(copy!) }, 201);
 });
 
-// POST /admin/careers/jobs/:id/publish — live (from draft, closed or archived). Posted day: today if empty.
+// POST /admin/careers/jobs/:id/publish — live (from draft, closed or archived). The posted date is the day it goes live.
 r.post('/:id/publish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   const job = await current(id);
-  const missing = (['summary', 'location', 'level', 'experience'] as const).filter((k) => !job[k].trim());
+  // a draft from before the server made this line has none yet
+  const location = job.location || (await locationChange(job, { workplace: job.workplace }))!.fields.location;
+  const ready = { ...job, location };
+  const missing = (['summary', 'location', 'level', 'experience'] as const)
+    .filter((k) => !ready[k].trim())
+    // the location line is made from the city: that is the box to fill in
+    .map((k) => (k === 'location' ? 'place' : k));
   if (missing.length)
     throw new AppError(
       400,
@@ -291,7 +382,8 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
     .update(careerJobs)
     .set({
       status: 'published',
-      postedAt: job.postedAt ?? today,
+      location,
+      postedAt: job.status === 'published' ? (job.postedAt ?? today) : today,
       publishedAt: job.publishedAt ?? new Date(),
       closedAt: null,
       closedReason: null,
@@ -339,7 +431,7 @@ r.delete('/:id', validate('param', idParam), async (c) => {
     throw new AppError(
       409,
       'JOB_NOT_DRAFT',
-      'Only a draft that was never published can be deleted. Archive it instead.',
+      'Only a draft that was never published can be deleted. Close it instead.',
     );
   await db.delete(careerJobs).where(eq(careerJobs.id, id));
   await clearCareersCache();

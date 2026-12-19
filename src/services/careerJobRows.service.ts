@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { db } from '../config/db';
 import {
   careerJobAbout,
@@ -9,10 +9,8 @@ import {
   careerJobs,
   careerJobSites,
   careerJobSkills,
-  careerQuestionOptions,
-  careerQuestions,
 } from '../db/schema';
-import type { JobLineList, QuestionInput } from '../validators/career.validator';
+import type { JobLineList } from '../validators/career.validator';
 
 /*
  * Dashboard form → rows. Every list is saved whole: inside one transaction the old rows go and the new
@@ -32,50 +30,21 @@ const TEXT_TABLES = {
 
 /** Replace one list of a job */
 export async function replaceJobLines(tx: DbOrTx, jobId: string, list: JobLineList, items: string[]) {
-  if (list === 'remote-countries') {
-    await tx.delete(careerJobRemoteCountries).where(eq(careerJobRemoteCountries.jobId, jobId));
-    if (items.length)
-      await tx
-        .insert(careerJobRemoteCountries)
-        .values(items.map((country, position) => ({ jobId, position, country })));
-    return;
-  }
   const table = TEXT_TABLES[list];
   await tx.delete(table).where(eq(table.jobId, jobId));
   if (items.length) await tx.insert(table).values(items.map((text, position) => ({ jobId, position, text })));
 }
 
-/** Replace the extra questions of a job, or of a website's application form */
-export async function replaceQuestions(
-  tx: DbOrTx,
-  owner: { jobId: string } | { siteId: string },
-  items: QuestionInput[],
-) {
-  const mine =
-    'jobId' in owner ? eq(careerQuestions.jobId, owner.jobId) : eq(careerQuestions.siteId, owner.siteId);
-  await tx.delete(careerQuestions).where(mine); // options go with them (cascade)
-  if (!items.length) return;
-  const rows = await tx
-    .insert(careerQuestions)
-    .values(
-      items.map((q, position) => ({
-        ...owner,
-        position,
-        key: q.key,
-        label: q.label,
-        type: q.type,
-        required: q.required,
-        maxLength: q.maxLength ?? null,
-      })),
-    )
-    .returning({ id: careerQuestions.id, position: careerQuestions.position });
-  const options = rows.flatMap((r) =>
-    items[r.position]!.options.map((label, position) => ({ questionId: r.id, position, label })),
-  );
-  if (options.length) await tx.insert(careerQuestionOptions).values(options);
+/** Replace the countries a remote job is open to */
+export async function replaceRemoteCountries(tx: DbOrTx, jobId: string, countries: string[]) {
+  await tx.delete(careerJobRemoteCountries).where(eq(careerJobRemoteCountries.jobId, jobId));
+  if (countries.length)
+    await tx
+      .insert(careerJobRemoteCountries)
+      .values(countries.map((country, position) => ({ jobId, position, country })));
 }
 
-/** A job's lists and questions as the dashboard edits them */
+/** A job's lists as the dashboard edits them */
 export async function jobListsForAdmin(jobId: string) {
   const lines = async (table: (typeof TEXT_TABLES)[keyof typeof TEXT_TABLES]) =>
     (
@@ -85,25 +54,23 @@ export async function jobListsForAdmin(jobId: string) {
         .where(eq(table.jobId, jobId))
         .orderBy(asc(table.position))
     ).map((r) => r.text);
-  const [about, responsibilities, requirements, niceToHave, skills, countries, questions, sites] =
-    await Promise.all([
-      lines(careerJobAbout),
-      lines(careerJobResponsibilities),
-      lines(careerJobRequirements),
-      lines(careerJobNiceToHave),
-      lines(careerJobSkills),
-      db
-        .select({ country: careerJobRemoteCountries.country })
-        .from(careerJobRemoteCountries)
-        .where(eq(careerJobRemoteCountries.jobId, jobId))
-        .orderBy(asc(careerJobRemoteCountries.position)),
-      questionsForAdmin({ jobId }),
-      db
-        .select({ siteId: careerJobSites.siteId })
-        .from(careerJobSites)
-        .where(eq(careerJobSites.jobId, jobId))
-        .orderBy(asc(careerJobSites.siteId)),
-    ]);
+  const [about, responsibilities, requirements, niceToHave, skills, countries, sites] = await Promise.all([
+    lines(careerJobAbout),
+    lines(careerJobResponsibilities),
+    lines(careerJobRequirements),
+    lines(careerJobNiceToHave),
+    lines(careerJobSkills),
+    db
+      .select({ country: careerJobRemoteCountries.country })
+      .from(careerJobRemoteCountries)
+      .where(eq(careerJobRemoteCountries.jobId, jobId))
+      .orderBy(asc(careerJobRemoteCountries.position)),
+    db
+      .select({ siteId: careerJobSites.siteId })
+      .from(careerJobSites)
+      .where(eq(careerJobSites.jobId, jobId))
+      .orderBy(asc(careerJobSites.siteId)),
+  ]);
   return {
     about,
     responsibilities,
@@ -111,44 +78,12 @@ export async function jobListsForAdmin(jobId: string) {
     niceToHave,
     skills,
     remoteCountries: countries.map((c) => c.country),
-    questions,
     siteIds: sites.map((s) => s.siteId),
   };
 }
 
-/** Questions as the dashboard edits them (the same shape PUT …/questions takes) */
-export async function questionsForAdmin(owner: { jobId: string } | { siteId: string }) {
-  const rows = await db
-    .select()
-    .from(careerQuestions)
-    .where(
-      'jobId' in owner ? eq(careerQuestions.jobId, owner.jobId) : eq(careerQuestions.siteId, owner.siteId),
-    )
-    .orderBy(asc(careerQuestions.position));
-  const options = rows.length
-    ? await db
-        .select()
-        .from(careerQuestionOptions)
-        .where(
-          inArray(
-            careerQuestionOptions.questionId,
-            rows.map((r) => r.id),
-          ),
-        )
-        .orderBy(asc(careerQuestionOptions.position))
-    : [];
-  return rows.map((q) => ({
-    key: q.key,
-    label: q.label,
-    type: q.type,
-    required: q.required,
-    maxLength: q.maxLength,
-    options: options.filter((o) => o.questionId === q.id).map((o) => o.label),
-  }));
-}
-
 /**
- * Copy a job as a new draft: every field, list and question, under a new slug and title. Its websites,
+ * Copy a job as a new draft: every field and list, under a new slug and title. Its websites,
  * dates and status are not copied: HR checks it before it goes live.
  */
 export async function duplicateJob(id: string, slug: string, title: string, userId: string) {
@@ -177,12 +112,7 @@ export async function duplicateJob(id: string, slug: string, title: string, user
     await replaceJobLines(tx, copy!.id, 'requirements', lists.requirements);
     await replaceJobLines(tx, copy!.id, 'nice-to-have', lists.niceToHave);
     await replaceJobLines(tx, copy!.id, 'skills', lists.skills);
-    await replaceJobLines(tx, copy!.id, 'remote-countries', lists.remoteCountries);
-    await replaceQuestions(
-      tx,
-      { jobId: copy!.id },
-      lists.questions.map((q) => ({ ...q, maxLength: q.maxLength ?? undefined })),
-    );
+    await replaceRemoteCountries(tx, copy!.id, lists.remoteCountries);
     return copy!;
   });
 }

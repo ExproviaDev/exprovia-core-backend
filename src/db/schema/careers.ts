@@ -41,23 +41,17 @@ export const CAREER_EMPLOYMENTS = ['full_time', 'part_time', 'contract', 'intern
 export const careerEmployment = pgEnum('career_employment', CAREER_EMPLOYMENTS);
 export const CAREER_SALARY_UNITS = ['HOUR', 'DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
 export const careerSalaryUnit = pgEnum('career_salary_unit', CAREER_SALARY_UNITS);
+/** What the page says about pay. The two amount types carry the four base_salary columns, the others none. */
+export const CAREER_SALARY_TYPES = [
+  'none',
+  'amount',
+  'amount_negotiable',
+  'negotiable',
+  'competitive',
+] as const;
+export const careerSalaryType = pgEnum('career_salary_type', CAREER_SALARY_TYPES);
 export const CAREER_CLOSED_REASONS = ['manual', 'expired'] as const;
 export const careerClosedReason = pgEnum('career_closed_reason', CAREER_CLOSED_REASONS);
-
-export const CAREER_QUESTION_TYPES = [
-  'text',
-  'textarea',
-  'select',
-  'radio',
-  'checkbox',
-  'url',
-  'number',
-  'yesno',
-] as const;
-export type CareerQuestionType = (typeof CAREER_QUESTION_TYPES)[number];
-export const careerQuestionType = pgEnum('career_question_type', CAREER_QUESTION_TYPES);
-/** The question types whose answer is one (or, checkbox, several) of its options */
-export const CAREER_CHOICE_TYPES: readonly CareerQuestionType[] = ['select', 'radio', 'checkbox'];
 
 /** A department: the job board's tabs (All teams / AI Engineering / …). One list for every website. */
 export const careerDepartments = pgTable(
@@ -89,6 +83,7 @@ export const careerJobs = pgTable(
     employment: careerEmployment('employment').notNull().default('full_time'),
     level: varchar('level', { length: 100 }).notNull().default(''),
     experience: varchar('experience', { length: 100 }).notNull().default(''),
+    salaryType: careerSalaryType('salary_type').notNull().default('none'),
     salary: varchar('salary', { length: 120 }), // as shown: "$70k – $95k / year"; null = not shown
     // for the search engines' JobPosting: all four or none
     baseSalaryCurrency: char('base_salary_currency', { length: 3 }),
@@ -98,6 +93,7 @@ export const careerJobs = pgTable(
     jobCity: varchar('job_city', { length: 120 }),
     jobRegion: varchar('job_region', { length: 120 }),
     jobCountry: char('job_country', { length: 2 }), // ISO 3166-1 alpha-2
+    timeZone: varchar('time_zone', { length: 40 }), // the hours people work in (lib/timeZones.ts); null = any
     postedAt: date('posted_at', { mode: 'string' }), // set at the first publish when empty
     closesAt: date('closes_at', { mode: 'string' }), // open through this day (UTC); null = no end
     urgent: boolean('urgent').notNull().default(false), // "Hiring fast"
@@ -122,6 +118,10 @@ export const careerJobs = pgTable(
       sql`(${t.baseSalaryCurrency} IS NULL AND ${t.baseSalaryMin} IS NULL AND ${t.baseSalaryMax} IS NULL AND ${t.baseSalaryUnit} IS NULL)
         OR (${t.baseSalaryCurrency} IS NOT NULL AND ${t.baseSalaryMin} IS NOT NULL AND ${t.baseSalaryMax} IS NOT NULL AND ${t.baseSalaryUnit} IS NOT NULL
             AND ${t.baseSalaryMin} >= 0 AND ${t.baseSalaryMin} <= ${t.baseSalaryMax})`,
+    ),
+    check(
+      'chk_career_jobs_salary_type',
+      sql`(${t.salaryType} IN ('amount', 'amount_negotiable')) = (${t.baseSalaryCurrency} IS NOT NULL)`,
     ),
     check(
       'chk_career_jobs_dates',
@@ -191,50 +191,6 @@ export const careerJobRemoteCountries = pgTable(
     country: char('country', { length: 2 }).notNull(),
   },
   (t) => [unique('uq_career_job_remote_country').on(t.jobId, t.country)],
-);
-
-/**
- * The extra questions of the application form: a job's own (job_id) or every application's on one
- * website (site_id, the Application form page). key is what the website sends the answer under.
- */
-export const careerQuestions = pgTable(
-  'career_questions',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    jobId: uuid('job_id').references(() => careerJobs.id, { onDelete: 'cascade' }),
-    siteId: uuid('site_id').references(() => sites.id, { onDelete: 'cascade' }),
-    position: positioned(),
-    key: varchar('key', { length: 60 }).notNull(),
-    label: varchar('label', { length: 300 }).notNull(),
-    type: careerQuestionType('type').notNull(),
-    required: boolean('required').notNull().default(false),
-    maxLength: integer('max_length'),
-  },
-  (t) => [
-    index('idx_career_questions_job').on(t.jobId, t.position),
-    index('idx_career_questions_site').on(t.siteId, t.position),
-    check('chk_career_questions_owner', sql`(${t.jobId} IS NULL) <> (${t.siteId} IS NULL)`),
-    check(
-      'chk_career_questions_max_length',
-      sql`${t.maxLength} IS NULL OR ${t.maxLength} BETWEEN 1 AND 5000`,
-    ),
-  ],
-);
-
-export const careerQuestionOptions = pgTable(
-  'career_question_options',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    questionId: uuid('question_id')
-      .notNull()
-      .references(() => careerQuestions.id, { onDelete: 'cascade' }),
-    position: positioned(),
-    label: varchar('label', { length: 200 }).notNull(), // shown, and sent back as the answer
-  },
-  (t) => [
-    index('idx_career_question_options_question').on(t.questionId, t.position),
-    unique('uq_career_question_option').on(t.questionId, t.label),
-  ],
 );
 
 export type CareerJob = typeof careerJobs.$inferSelect;

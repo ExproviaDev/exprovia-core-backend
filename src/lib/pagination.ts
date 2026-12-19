@@ -15,7 +15,14 @@ export const paginationQuery = z.object({
 
 /* ---------- Search ---------- */
 /** ?q= : ২ থেকে ১০০ অক্ষর (১ অক্ষরে search প্রায় সব row মেলায় — অর্থহীন আর ধীর) */
-export const searchQuery = z.string().trim().min(2).max(100).optional();
+export const searchQuery = z
+  .string()
+  .trim()
+  .min(2)
+  .max(100)
+  // Postgres refuses a NUL in text: a 400 here, not a 500 there
+  .refine((v) => !v.includes('\0'), 'Not a valid search')
+  .optional();
 
 /** user-এর লেখা % আর _ যেন wildcard হিসেবে কাজ না করে → ILIKE '%…%' pattern */
 export const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`;

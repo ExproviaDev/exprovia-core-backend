@@ -14,9 +14,9 @@ import {
   departmentSchema,
   duplicateJobSchema,
   publicJobsQuery,
-  questionsSchema,
   updateDepartmentSchema,
   updateJobSchema,
+  placesQuery,
 } from '../validators/career.validator';
 import { revalidateBodySchema, revalidationLogsQuery } from '../routes/admin/revalidation.route';
 import { categoryListQuery } from '../routes/public/serviceCategories.route';
@@ -1932,9 +1932,9 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${P}/careers/jobs`,
     tag: 'Public: careers',
-    summary: 'The job board: open jobs of this site, newest posted first',
+    summary: 'The job board: open jobs of this site',
     description:
-      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave, questions and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
+      'Open = published, closesAt today or later in UTC (or null), and on this website. `{ items, nextCursor, total }`; each item is a job card (every field of /careers/jobs/:slug except about, responsibilities, requirements, niceToHave and seo). Filters: department (a department id), workplace (Remote | Hybrid | On-site), employment (Full-time | Part-time | Contract | Internship), q (2–100 characters: title or a skill), exclude (a job slug, for "Other open positions"). sort: newest (default), oldest, closing (the first to close first, no closing day last), title. limit 1–100 (default 20); next page: the same query plus &cursor=<nextCursor>. A wrong value is 400 VALIDATION_ERROR on that field. Tags: `career-jobs`. Cached for 5 minutes.',
     query: publicJobsQuery,
     ...site,
   },
@@ -1944,7 +1944,17 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: careers',
     summary: 'One open job (the job page)',
     description:
-      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], questions [{ id, label, type, required, options?, maxLength? }], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
+      'slug, title, department, location, workplace, employment, level, experience, salary (string or null), baseSalary { currency, min, max, unit } or null, jobLocation { city, region, country } or null, remoteCountries (ISO-2), timeZone { id, label } or null (the hours people work in; the location line already says it), postedAt, closesAt (YYYY-MM-DD, null = no end), urgent, summary, about[], responsibilities[], requirements[], niceToHave[], skills[], seo { title, description }. 404 JOB_NOT_FOUND: a draft, closed, archived or unknown job, one past its closing day, or one this website does not show. Tag: `career-job:<slug>`.',
+    ...site,
+  },
+
+  {
+    method: 'get',
+    path: `${P}/careers/stats`,
+    tag: 'Public: careers',
+    summary: 'The numbers of the careers hero, counted from the open jobs',
+    description:
+      '`{ openJobs, hiringTeams, remoteJobs }`: open jobs of this site, the departments that have one, and the remote ones. All 0 when nothing is open. Tag: `careers`. Cached for 5 minutes.',
     ...site,
   },
 
@@ -1997,6 +2007,21 @@ export const DOC_ROUTES: DocRoute[] = [
   },
   {
     method: 'get',
+    path: `${A}/careers/places`,
+    tag: 'Admin: careers',
+    summary: 'Search the cities a job can be in: [{ city, region, country, label }], 12 at most',
+    query: placesQuery,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/places/countries`,
+    tag: 'Admin: careers',
+    summary: 'Every country: [{ code, name }]',
+    ...hr,
+  },
+  {
+    method: 'get',
     path: `${A}/careers/jobs`,
     tag: 'Admin: careers',
     summary: 'List jobs (archived only with ?status=archived)',
@@ -2017,7 +2042,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'get',
     path: `${A}/careers/jobs/:id`,
     tag: 'Admin: careers',
-    summary: 'One job with its lists, questions and siteIds',
+    summary: 'One job with its lists and siteIds',
     ...hr,
   },
   {
@@ -2025,6 +2050,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/careers/jobs/:id`,
     tag: 'Admin: careers',
     summary: 'Change a job (only the fields sent)',
+    description:
+      'The location line (from workplace, place, remoteCountries and timeZone) and the salary line (from salaryType and the four baseSalary fields: all of them with amount and amount_negotiable, none with none, negotiable and competitive) are made by the server and cannot be sent; nor can postedAt, the day the job is published. place is a city from /careers/places.',
     body: updateJobSchema,
     ...hr,
   },
@@ -2032,17 +2059,8 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'put',
     path: `${A}/careers/jobs/:id/lists/:list`,
     tag: 'Admin: careers',
-    summary:
-      'Save one list whole: about, responsibilities, requirements, nice-to-have, skills or remote-countries',
-    description: '`{ items: string[] }` in the order to show them. remote-countries: ISO-2 codes.',
-    ...hr,
-  },
-  {
-    method: 'put',
-    path: `${A}/careers/jobs/:id/questions`,
-    tag: 'Admin: careers',
-    summary: "Save the job's own application questions",
-    body: questionsSchema,
+    summary: 'Save one list whole: about, responsibilities, requirements, nice-to-have or skills',
+    description: '`{ items: string[] }` in the order to show them.',
     ...hr,
   },
   {
@@ -2066,7 +2084,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'post',
     path: `${A}/careers/jobs/:id/publish`,
     tag: 'Admin: careers',
-    summary: 'Put a job live (posted day: today when empty)',
+    summary: 'Put a job live (the posted date is this day)',
     ...hr,
   },
   {
