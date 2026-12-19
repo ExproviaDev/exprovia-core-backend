@@ -347,8 +347,11 @@ r.post('/:id/duplicate', validate('param', idParam), validate('json', duplicateJ
 r.post('/:id/publish', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param');
   const job = await current(id);
+  // a draft from before the server made this line has none yet
+  const location = job.location || (await locationChange(job, { workplace: job.workplace }))!.fields.location;
+  const ready = { ...job, location };
   const missing = (['summary', 'location', 'level', 'experience'] as const)
-    .filter((k) => !job[k].trim())
+    .filter((k) => !ready[k].trim())
     // the location line is made from the city: that is the box to fill in
     .map((k) => (k === 'location' ? 'place' : k));
   if (missing.length)
@@ -371,6 +374,7 @@ r.post('/:id/publish', validate('param', idParam), async (c) => {
     .update(careerJobs)
     .set({
       status: 'published',
+      location,
       postedAt: job.status === 'published' ? (job.postedAt ?? today) : today,
       publishedAt: job.publishedAt ?? new Date(),
       closedAt: null,
