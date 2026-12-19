@@ -10,6 +10,7 @@ import {
 import { cursorParam, UUID_RE } from '../lib/cursor';
 import { isRealDate } from '../lib/keyset';
 import { paginationQuery, searchQuery } from '../lib/pagination';
+import { isCountry, isKnownPlace } from '../services/careerPlaces.service';
 import { slugSchema } from './common.validator';
 
 /*
@@ -31,8 +32,8 @@ export const dayString = z.string().trim().refine(isRealDate, 'Use a real date l
 const countryCode = z
   .string()
   .trim()
-  .regex(/^[A-Za-z]{2}$/, 'Use a two-letter country code like US or BD')
-  .transform((v) => v.toUpperCase());
+  .transform((v) => v.toUpperCase())
+  .refine(isCountry, 'Pick a country from the list');
 
 const careerSlug = slugSchema.max(160, 'At most 160 characters');
 
@@ -49,32 +50,66 @@ export const updateDepartmentSchema = departmentSchema
 
 // ───────── Jobs ─────────
 
-/** The job's own fields (its lists and questions are saved apart). Flat, like its table. */
+/** The levels a job can have, as the website shows them */
+export const JOB_LEVELS = [
+  'Entry level',
+  'Junior',
+  'Mid-level',
+  'Senior',
+  'Lead',
+  'Manager',
+  'Director',
+] as const;
+
+/** The currencies a salary can be in (ISO 4217) */
+export const SALARY_CURRENCIES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'BDT',
+  'INR',
+  'CAD',
+  'AUD',
+  'AED',
+  'SAR',
+  'SGD',
+  'PKR',
+  'MYR',
+  'CHF',
+  'SEK',
+  'JPY',
+] as const;
+
+/** A city from the list (GET /admin/careers/places) */
+const placeSchema = z
+  .object({ city: text(120), region: opt(plain(120)), country: countryCode })
+  .transform((p) => ({ city: p.city, region: p.region ?? null, country: p.country }))
+  .refine(isKnownPlace, 'Pick a city from the list');
+
+/**
+ * The job's own fields (its lists and questions are saved apart). Not here, because the server makes them:
+ * the location and salary lines of the website, and the posted date (the day it is published).
+ */
 const jobFields = {
   title: text(200),
   slug: careerSlug,
   departmentId: z.string().uuid('Pick a department'),
   summary: plain(600),
-  location: plain(200),
   workplace: z.enum(CAREER_WORKPLACES),
   employment: z.enum(CAREER_EMPLOYMENTS),
-  level: plain(100),
+  level: z.union([z.enum(JOB_LEVELS), z.literal('')], 'Pick a level from the list'),
   experience: plain(100),
-  salary: opt(plain(120)),
-  baseSalaryCurrency: opt(
-    z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z]{3}$/, 'Use a three-letter currency code like USD')
-      .transform((v) => v.toUpperCase()),
-  ),
+  baseSalaryCurrency: opt(z.enum(SALARY_CURRENCIES, 'Pick a currency from the list')),
   baseSalaryMin: opt(z.number().int('Use a whole number').min(0).max(100_000_000)),
   baseSalaryMax: opt(z.number().int('Use a whole number').min(0).max(100_000_000)),
   baseSalaryUnit: opt(z.enum(CAREER_SALARY_UNITS)),
-  jobCity: opt(plain(120)),
-  jobRegion: opt(plain(120)),
-  jobCountry: opt(countryCode),
-  postedAt: opt(dayString),
+  /** on-site and hybrid: the city of the office */
+  place: placeSchema.nullable(),
+  /** remote: the countries people can work from; none = anywhere */
+  remoteCountries: z
+    .array(countryCode)
+    .max(250)
+    .refine((v) => new Set(v).size === v.length, 'Each country only once'),
   closesAt: opt(dayString),
   urgent: z.boolean(),
   seoTitle: opt(plain(120)),
@@ -92,6 +127,8 @@ export const updateJobSchema = z
   .refine((v) => Object.keys(v).length > 0, 'Send at least one field');
 export type UpdateJobInput = z.infer<typeof updateJobSchema>;
 
+export const placesQuery = z.object({ q: searchQuery });
+
 /** The lists of lines a job has, by the name in its URL (PUT /admin/careers/jobs/:id/lists/:list) */
 export const JOB_LINE_LISTS = [
   'about',
@@ -99,7 +136,6 @@ export const JOB_LINE_LISTS = [
   'requirements',
   'nice-to-have',
   'skills',
-  'remote-countries',
 ] as const;
 export type JobLineList = (typeof JOB_LINE_LISTS)[number];
 export const jobListParam = z.object({ id: z.string().uuid(), list: z.enum(JOB_LINE_LISTS) });
@@ -118,12 +154,6 @@ export const JOB_LIST_BODY: Record<JobLineList, z.ZodType<{ items: string[] }>> 
       .array(text(60))
       .max(30, 'At most 30 skills')
       .refine((v) => new Set(v.map((s) => s.toLowerCase())).size === v.length, 'Each skill only once'),
-  }),
-  'remote-countries': z.object({
-    items: z
-      .array(countryCode)
-      .max(250)
-      .refine((v) => new Set(v).size === v.length, 'Each country only once'),
   }),
 };
 

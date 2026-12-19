@@ -17,6 +17,7 @@ import {
   questionsSchema,
   updateDepartmentSchema,
   updateJobSchema,
+  placesQuery,
 } from '../validators/career.validator';
 import { revalidateBodySchema, revalidationLogsQuery } from '../routes/admin/revalidation.route';
 import { categoryListQuery } from '../routes/public/serviceCategories.route';
@@ -2007,6 +2008,21 @@ export const DOC_ROUTES: DocRoute[] = [
   },
   {
     method: 'get',
+    path: `${A}/careers/places`,
+    tag: 'Admin: careers',
+    summary: 'Search the cities a job can be in: [{ city, region, country, label }], 12 at most',
+    query: placesQuery,
+    ...hr,
+  },
+  {
+    method: 'get',
+    path: `${A}/careers/places/countries`,
+    tag: 'Admin: careers',
+    summary: 'Every country: [{ code, name }]',
+    ...hr,
+  },
+  {
+    method: 'get',
     path: `${A}/careers/jobs`,
     tag: 'Admin: careers',
     summary: 'List jobs (archived only with ?status=archived)',
@@ -2035,6 +2051,8 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/careers/jobs/:id`,
     tag: 'Admin: careers',
     summary: 'Change a job (only the fields sent)',
+    description:
+      'The location line (from workplace, place and remoteCountries) and the salary line (from the four baseSalary fields, all or none) are made by the server and cannot be sent; nor can postedAt, the day the job is published. place is a city from /careers/places.',
     body: updateJobSchema,
     ...hr,
   },
@@ -2042,9 +2060,8 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'put',
     path: `${A}/careers/jobs/:id/lists/:list`,
     tag: 'Admin: careers',
-    summary:
-      'Save one list whole: about, responsibilities, requirements, nice-to-have, skills or remote-countries',
-    description: '`{ items: string[] }` in the order to show them. remote-countries: ISO-2 codes.',
+    summary: 'Save one list whole: about, responsibilities, requirements, nice-to-have or skills',
+    description: '`{ items: string[] }` in the order to show them.',
     ...hr,
   },
   {
@@ -2076,7 +2093,7 @@ export const DOC_ROUTES: DocRoute[] = [
     method: 'post',
     path: `${A}/careers/jobs/:id/publish`,
     tag: 'Admin: careers',
-    summary: 'Put a job live (posted day: today when empty)',
+    summary: 'Put a job live (the posted date is this day)',
     ...hr,
   },
   {
