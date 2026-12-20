@@ -261,7 +261,6 @@ const sectionSchema = z.object({
   title: text(255),
   intro: maybe(text(5000)),
   aliases: list(anchor, 10, 'aliases'),
-  isDemoTarget: z.boolean().default(false),
   blocks: list(caseStudyBlockSchema, 20, 'blocks in a section'),
 });
 
@@ -278,7 +277,6 @@ export const roadmapSchema = z
   .object({ phases: z.array(phaseSchema).max(10, 'At most 10 phases') })
   .superRefine(({ phases }, ctx) => {
     const seen = new Set<string>();
-    let demos = 0;
     phases.forEach((p, pi) =>
       p.sections.forEach((s, si) => {
         const at = ['phases', pi, 'sections', si];
@@ -291,12 +289,6 @@ export const roadmapSchema = z
             });
           seen.add(a);
         });
-        if (s.isDemoTarget && ++demos > 1)
-          ctx.addIssue({
-            code: 'custom',
-            path: [...at, 'isDemoTarget'],
-            message: 'Only one section can hold the interactive demo',
-          });
         const last = pi === phases.length - 1 && si === p.sections.length - 1;
         s.blocks.forEach((b, bi) => {
           if (b.type === 'cta' && !last)

@@ -182,7 +182,6 @@ export function toRows(caseStudyId: string, { phases }: RoadmapInput) {
       title: string;
       intro: string | null;
       aliases: string[];
-      isDemoTarget: boolean;
     }[],
     blocks: [] as NewCaseStudyBlockRow[],
     items: [] as NewCaseStudyItemRow[],

@@ -173,21 +173,17 @@ export const caseStudySections = pgTable(
     phaseId: uuid('phase_id')
       .notNull()
       .references(() => caseStudyPhases.id, { onDelete: 'cascade' }),
-    caseStudyId: caseStudyId(), // for the unique anchor and the one demo section
+    caseStudyId: caseStudyId(), // for the unique anchor
     position: integer('position').notNull(), // inside its phase
     anchor: varchar('anchor', { length: 80 }).notNull(), // the API's section id
     navLabel: varchar('nav_label', { length: 80 }).notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     intro: text('intro'),
     aliases: textList('aliases'),
-    isDemoTarget: boolean('is_demo_target').notNull().default(false), // hero.demoSectionId
   },
   (t) => [
     index('idx_case_study_sections_order').on(t.phaseId, t.position),
     uniqueIndex('uq_case_study_sections_anchor').on(t.caseStudyId, t.anchor),
-    uniqueIndex('uq_case_study_sections_demo')
-      .on(t.caseStudyId)
-      .where(sql`${t.isDemoTarget}`),
     check('chk_case_study_sections_anchor', sql`${t.anchor} ~ '^[a-z][a-z0-9-]*$'`),
   ],
 );

@@ -140,7 +140,7 @@ function phasesOut(phases: Tree['phases']) {
   }));
 }
 
-/** The roadmap in the editor's shape (sections: anchor, isDemoTarget) */
+/** The roadmap in the editor's shape (a section's id is its anchor) */
 export function roadmapOut(phases: Tree['phases']) {
   return phases.map((p) => ({
     title: p.title,
@@ -151,7 +151,6 @@ export function roadmapOut(phases: Tree['phases']) {
       title: s.title,
       intro: s.intro,
       aliases: s.aliases,
-      isDemoTarget: s.isDemoTarget,
       blocks: s.blocks.map((b) => blockOut(b, b.items)),
     })),
   }));
@@ -206,7 +205,6 @@ export async function caseStudyDetail(siteId: string, slug: string) {
     }),
   });
   if (!cs) return null;
-  const demo = cs.phases.flatMap((p) => p.sections).find((s) => s.isDemoTarget);
   return {
     ...summary(cs, cs.metrics, cs.featured),
     hero: {
@@ -214,7 +212,6 @@ export async function caseStudyDetail(siteId: string, slug: string) {
       headline: cs.heroHeadline,
       coverCaption: cs.coverCaption,
       facts: cs.heroFacts.map((f) => ({ label: f.label, value: f.value })),
-      demoSectionId: demo?.anchor ?? null,
     },
     showcase:
       cs.showcaseTitle && cs.slides.length
