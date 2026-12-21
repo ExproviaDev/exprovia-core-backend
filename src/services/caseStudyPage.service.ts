@@ -124,11 +124,12 @@ async function withMetrics(rows: { cs: typeof caseStudies.$inferSelect; featured
   );
 }
 
-/** The roadmap in the website's shape (sections: id = anchor) */
+/** The roadmap in the website's shape (sections: id = anchor; image: { src, alt } or null) */
 function phasesOut(phases: Tree['phases']) {
   return phases.map((p) => ({
     title: p.title,
     summary: p.summary,
+    image: p.imageUrl ? { src: p.imageUrl, alt: p.imageAlt ?? p.title } : null,
     sections: p.sections.map((s) => ({
       id: s.anchor,
       navLabel: s.navLabel,
@@ -145,6 +146,8 @@ export function roadmapOut(phases: Tree['phases']) {
   return phases.map((p) => ({
     title: p.title,
     summary: p.summary,
+    imageUrl: p.imageUrl,
+    imageAlt: p.imageAlt,
     sections: p.sections.map((s) => ({
       anchor: s.anchor,
       navLabel: s.navLabel,
