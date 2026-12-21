@@ -48,7 +48,6 @@ const pageFile = z.object({
     headline: z.string(),
     coverCaption: z.string().nullish(),
     facts: z.array(z.unknown()).optional(),
-    demoSectionId: z.string().nullish(),
   }),
   showcase: z
     .object({
@@ -92,7 +91,6 @@ export function pageToInput(raw: unknown) {
         sections: ph.sections.map(({ id, ...s }) => ({
           ...s,
           anchor: id,
-          isDemoTarget: id === p.hero.demoSectionId,
         })),
       })),
     }),

@@ -167,7 +167,6 @@ const section = (anchor: string, blocks: unknown[], extra: Record<string, unknow
   title: `Section ${anchor}`,
   intro: null,
   aliases: [],
-  isDemoTarget: false,
   blocks,
   ...extra,
 });
@@ -180,7 +179,7 @@ const ROADMAP = {
       summary: 'What we learned',
       sections: [
         section('overview', ALL_BLOCKS.slice(0, 6), { aliases: ['summary'] }),
-        section('demo', ALL_BLOCKS.slice(6, 12), { isDemoTarget: true, intro: 'Try it out' }),
+        section('demo', ALL_BLOCKS.slice(6, 12), { intro: 'Try it out' }),
       ],
     },
     { title: 'Delivery', summary: null, sections: [section('results', ALL_BLOCKS.slice(12))] },
@@ -354,7 +353,7 @@ describe('public page', () => {
       ROADMAP.phases.map((p) => ({
         title: p.title,
         summary: p.summary,
-        sections: p.sections.map(({ anchor, isDemoTarget: _demo, ...s }) => ({ id: anchor, ...s })),
+        sections: p.sections.map(({ anchor, ...s }) => ({ id: anchor, ...s })),
       })),
     );
     expect(
@@ -368,7 +367,6 @@ describe('public page', () => {
       headline: `H1 all-blocks`,
       coverCaption: null,
       facts: [],
-      demoSectionId: 'demo',
     });
     expect(data.showcase).toBeNull();
   });
@@ -448,17 +446,6 @@ describe('PUT /roadmap refuses a bad tree and changes nothing', () => {
     [
       'an alias that is another section’s anchor',
       { phases: [{ title: 'P', sections: [section('a', []), section('b', [], { aliases: ['a'] })] }] },
-    ],
-    [
-      'two demo sections',
-      {
-        phases: [
-          {
-            title: 'P',
-            sections: [section('a', [], { isDemoTarget: true }), section('b', [], { isDemoTarget: true })],
-          },
-        ],
-      },
     ],
     [
       'a table row with too few cells',
