@@ -277,7 +277,7 @@ export const DOC_ROUTES: DocRoute[] = [
     tag: 'Public: website',
     summary: 'One whole case study page: the listing fields plus hero, showcase, phases',
     description:
-      'The shape of exprovia-web-frontend src/schemas/caseStudyPage.schema.ts. phases → sections (id, navLabel, title, intro, aliases) → blocks of 17 types. Optional fields are null. showcase is null without a title or slides. 404 NOT_FOUND when it does not exist, is a draft, or this site does not show it. Tag the fetch `case-study:<slug>`.',
+      'The shape of exprovia-web-frontend src/schemas/caseStudyPage.schema.ts. phases (title, summary, image { src, alt } or null: alt is the phase title when none was given) → sections (id, navLabel, title, intro, aliases) → blocks of 17 types. Optional fields are null. showcase is null without a title or slides. 404 NOT_FOUND when it does not exist, is a draft, or this site does not show it. Tag the fetch `case-study:<slug>`.',
     ...site,
   },
   {
@@ -840,7 +840,7 @@ export const DOC_ROUTES: DocRoute[] = [
     path: `${A}/case-studies/:id/roadmap`,
     tag: 'Admin: case studies',
     summary:
-      'The whole roadmap at once: phases → sections (anchor) → blocks (17 types). Checked first; a 400 changes nothing',
+      'The whole roadmap at once: phases (imageUrl, imageAlt: optional) → sections (anchor) → blocks (17 types). Checked first; a 400 changes nothing',
     body: roadmapSchema,
     ...writer,
   },

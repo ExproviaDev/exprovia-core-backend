@@ -264,14 +264,26 @@ const sectionSchema = z.object({
   blocks: list(caseStudyBlockSchema, 20, 'blocks in a section'),
 });
 
-const phaseSchema = z.object({
-  title: text(150),
-  summary: maybe(text(255)),
-  sections: z
-    .array(sectionSchema)
-    .min(1, 'A phase needs at least one section')
-    .max(15, 'At most 15 sections in a phase'),
-});
+const phaseSchema = z
+  .object({
+    title: text(150),
+    summary: maybe(text(255)),
+    /** optional: a picture for the phase; without alt text the website uses the phase title */
+    imageUrl: maybe(media),
+    imageAlt: maybe(text(255)),
+    sections: z
+      .array(sectionSchema)
+      .min(1, 'A phase needs at least one section')
+      .max(15, 'At most 15 sections in a phase'),
+  })
+  .superRefine((p, ctx) => {
+    if (p.imageAlt && !p.imageUrl)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['imageUrl'],
+        message: 'Add the picture link, or clear the alt text',
+      });
+  });
 
 export const roadmapSchema = z
   .object({ phases: z.array(phaseSchema).max(10, 'At most 10 phases') })

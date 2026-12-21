@@ -162,6 +162,9 @@ export const caseStudyPhases = pgTable(
     position: integer('position').notNull(),
     title: varchar('title', { length: 150 }).notNull(),
     summary: varchar('summary', { length: 255 }),
+    // an optional picture for the phase: alt null = the phase title
+    imageUrl: text('image_url'),
+    imageAlt: varchar('image_alt', { length: 255 }),
   },
   (t) => [index('idx_case_study_phases_order').on(t.caseStudyId, t.position)],
 );

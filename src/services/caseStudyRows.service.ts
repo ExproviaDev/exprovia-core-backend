@@ -171,6 +171,8 @@ export function toRows(caseStudyId: string, { phases }: RoadmapInput) {
       position: number;
       title: string;
       summary: string | null;
+      imageUrl: string | null;
+      imageAlt: string | null;
     }[],
     sections: [] as {
       id: string;
@@ -188,7 +190,15 @@ export function toRows(caseStudyId: string, { phases }: RoadmapInput) {
   };
   phases.forEach((p, pi) => {
     const phaseId = randomUUID();
-    rows.phases.push({ id: phaseId, caseStudyId, position: pi, title: p.title, summary: p.summary });
+    rows.phases.push({
+      id: phaseId,
+      caseStudyId,
+      position: pi,
+      title: p.title,
+      summary: p.summary,
+      imageUrl: p.imageUrl,
+      imageAlt: p.imageAlt,
+    });
     p.sections.forEach(({ blocks, ...s }, si) => {
       const sectionId = randomUUID();
       rows.sections.push({ id: sectionId, phaseId, caseStudyId, position: si, ...s });

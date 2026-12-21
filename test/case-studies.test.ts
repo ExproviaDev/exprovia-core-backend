@@ -177,12 +177,21 @@ const ROADMAP = {
     {
       title: 'Discovery',
       summary: 'What we learned',
+      imageUrl: 'https://res.cloudinary.com/demo/image/upload/discovery.webp',
+      imageAlt: 'The discovery workshop board',
       sections: [
         section('overview', ALL_BLOCKS.slice(0, 6), { aliases: ['summary'] }),
         section('demo', ALL_BLOCKS.slice(6, 12), { intro: 'Try it out' }),
       ],
     },
-    { title: 'Delivery', summary: null, sections: [section('results', ALL_BLOCKS.slice(12))] },
+    { title: 'Support', summary: null, imageUrl: null, imageAlt: null, sections: [section('support', [])] },
+    {
+      title: 'Delivery',
+      summary: null,
+      imageUrl: '/images/case-studies/delivery.webp',
+      imageAlt: null,
+      sections: [section('results', ALL_BLOCKS.slice(12))],
+    },
   ],
 };
 
@@ -353,6 +362,7 @@ describe('public page', () => {
       ROADMAP.phases.map((p) => ({
         title: p.title,
         summary: p.summary,
+        image: p.imageUrl ? { src: p.imageUrl, alt: p.imageAlt ?? p.title } : null,
         sections: p.sections.map(({ anchor, ...s }) => ({ id: anchor, ...s })),
       })),
     );
@@ -439,6 +449,14 @@ describe('PUT /roadmap refuses a bad tree and changes nothing', () => {
     phases: [{ title: 'P', summary: null, sections: [section('only', [block])] }],
   });
   const cases: [string, unknown][] = [
+    [
+      'a phase picture that is not a site path or https link',
+      { phases: [{ title: 'P', imageUrl: 'javascript:alert(1)', sections: [section('a', [])] }] },
+    ],
+    [
+      'alt text for a phase without a picture',
+      { phases: [{ title: 'P', imageAlt: 'A picture', sections: [section('a', [])] }] },
+    ],
     [
       'the same anchor twice',
       { phases: [{ title: 'P', sections: [section('same', []), section('same', [])] }] },
