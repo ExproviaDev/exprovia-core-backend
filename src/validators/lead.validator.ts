@@ -14,7 +14,21 @@ const optText = (max: number) =>
 // POST /public/leads — what a website's contact form sends
 export const createLeadSchema = z.object({
   fullName: z.string().trim().min(2).max(255),
-  email: z.string().trim().toLowerCase().email().max(255),
+  // "" counts as empty; the route refuses an empty one where the website's form requires it
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email()
+    .max(255)
+    .optional()
+    .or(
+      z
+        .string()
+        .trim()
+        .length(0)
+        .transform(() => undefined),
+    ),
   phone: z
     .string()
     .trim()
@@ -27,6 +41,7 @@ export const createLeadSchema = z.object({
   serviceInterest: optText(255),
   goal: optText(5000),
   budget: optText(255),
+  projectType: optText(100),
   // the "send me offers and updates" box; unticked or missing = no promotional email
   marketingConsent: z.boolean().optional(),
   utmSource: optText(255),
@@ -40,6 +55,15 @@ export const createLeadSchema = z.object({
   website: z.string().max(500).optional(), // honeypot — people never see it, bots fill it
 });
 
+/** A list of choices the admin types, each once */
+const choices = (what: string) =>
+  z
+    .array(z.string().trim().min(1).max(100))
+    .max(20)
+    .refine((items) => new Set(items.map((item) => item.toLowerCase())).size === items.length, {
+      message: `${what} must be unique`,
+    });
+
 export const leadFormSettingsSchema = z.object({
   serviceCategoryIds: z
     .array(z.string().uuid())
@@ -47,15 +71,13 @@ export const leadFormSettingsSchema = z.object({
     .refine((items) => new Set(items).size === items.length, {
       message: 'Main services must be unique',
     }),
-  budgetOptions: z
-    .array(z.string().trim().min(1).max(100))
-    .max(20)
-    .refine((items) => new Set(items.map((item) => item.toLowerCase())).size === items.length, {
-      message: 'Budget options must be unique',
-    })
-    .refine((items) => items.every((item) => item.toLowerCase() !== 'not sure yet'), {
-      message: 'Not sure yet is always included automatically',
-    }),
+  budgetOptions: choices('Budget options').refine(
+    (items) => items.every((item) => item.toLowerCase() !== 'not sure yet'),
+    { message: 'Not sure yet is always included automatically' },
+  ),
+  // not sent = stays as it is
+  projectTypes: choices('Project types').optional(),
+  emailRequired: z.boolean().optional(),
 });
 
 // sortBy: createdAt (default, indexed) | fullName | status

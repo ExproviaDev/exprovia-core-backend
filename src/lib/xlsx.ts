@@ -11,6 +11,7 @@ export const EXPORT_HEADER = [
   'serviceInterest',
   'goal',
   'budget',
+  'projectType',
   'marketingConsent',
   'unsubscribed',
   'status',

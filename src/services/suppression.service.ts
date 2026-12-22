@@ -1,4 +1,4 @@
-import { and, eq, exists, not, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, not, sql, type SQL } from 'drizzle-orm';
 import { db } from '../config/db';
 import { emailSuppressions, leads, type SuppressionReason } from '../db/schema';
 
@@ -19,5 +19,6 @@ export const isSuppressed = (): SQL =>
       .where(eq(emailSuppressions.email, leads.email)),
   );
 
-/** SQL: a promotional email may go to this lead (ticked the box, not on the list) */
-export const canEmail = (): SQL => and(eq(leads.marketingConsent, true), not(isSuppressed()))!;
+/** SQL: a promotional email may go to this lead (has an address, ticked the box, not on the list) */
+export const canEmail = (): SQL =>
+  and(isNotNull(leads.email), eq(leads.marketingConsent, true), not(isSuppressed()))!;

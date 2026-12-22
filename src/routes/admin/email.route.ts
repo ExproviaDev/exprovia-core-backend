@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, count, desc, eq, getTableColumns, ilike, inArray, or } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, ilike, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../config/db';
 import { env } from '../../config/env';
 import {
@@ -134,7 +134,11 @@ const picked = (a: { leadIds?: string[]; filter?: LeadFilter }) =>
 /** One row per address (newest lead wins), only leads that may get promotional email */
 const audience = (a: { leadIds?: string[]; filter?: LeadFilter }) =>
   db
-    .selectDistinctOn([leads.email], { leadId: leads.id, email: leads.email, fullName: leads.fullName })
+    .selectDistinctOn([leads.email], {
+      leadId: leads.id,
+      email: sql<string>`${leads.email}`, // canEmail() leaves out leads without one
+      fullName: leads.fullName,
+    })
     .from(leads)
     .where(and(picked(a), canEmail()))
     .orderBy(leads.email, desc(leads.createdAt));

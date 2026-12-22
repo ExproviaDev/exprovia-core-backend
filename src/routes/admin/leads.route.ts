@@ -36,6 +36,8 @@ r.get('/form-options/:siteId', validate('param', siteIdParam), async (c) => {
   const [settings] = await db
     .select({
       budgetOptions: leadFormSettings.budgetOptions,
+      projectTypes: leadFormSettings.projectTypes,
+      emailRequired: leadFormSettings.emailRequired,
       serviceCategoryIds: leadFormSettings.serviceCategoryIds,
     })
     .from(leadFormSettings)
@@ -61,6 +63,8 @@ r.get('/form-options/:siteId', validate('param', siteIdParam), async (c) => {
     data: {
       siteId,
       budgetOptions: settings?.budgetOptions ?? [],
+      projectTypes: settings?.projectTypes ?? [],
+      emailRequired: settings?.emailRequired ?? true,
       serviceCategoryIds: (settings?.serviceCategoryIds ?? []).filter((id) =>
         availableServices.some((service) => service.id === id),
       ),
@@ -77,7 +81,7 @@ r.put(
     const { siteId } = c.req.valid('param');
     const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
     if (!site) throw notFound('Website');
-    const { budgetOptions, serviceCategoryIds } = c.req.valid('json');
+    const values = c.req.valid('json');
     const availableServices = await db
       .select({ id: serviceCategories.id })
       .from(contentSiteMappings)
@@ -90,14 +94,14 @@ r.put(
         ),
       );
     const availableIds = new Set(availableServices.map((service) => service.id));
-    if (serviceCategoryIds.some((id) => !availableIds.has(id)))
+    if (values.serviceCategoryIds.some((id) => !availableIds.has(id)))
       throw badRequest('Choose only published main services mapped to this website');
     const [settings] = await db
       .insert(leadFormSettings)
-      .values({ siteId, budgetOptions, serviceCategoryIds })
+      .values({ siteId, ...values })
       .onConflictDoUpdate({
         target: leadFormSettings.siteId,
-        set: { budgetOptions, serviceCategoryIds, updatedAt: new Date() },
+        set: { ...values, updatedAt: new Date() },
       })
       .returning();
     Revalidation.dispatch({ siteIds: [siteId], tags: ['lead-form-options'] }, 'lead-form-options.update');
@@ -116,6 +120,7 @@ const listCols = {
   serviceInterest: leads.serviceInterest,
   goal: leads.goal,
   budget: leads.budget,
+  projectType: leads.projectType,
   marketingConsent: leads.marketingConsent,
   // on the do-not-email list (unsubscribed, bounced, complained)
   unsubscribed: isSuppressed().mapWith(Boolean),
@@ -187,6 +192,7 @@ async function exportRows(q: z.infer<typeof leadListQuery>) {
     l.serviceInterest,
     l.goal,
     l.budget,
+    l.projectType,
     l.marketingConsent ? 'yes' : 'no',
     l.unsubscribed ? 'yes' : 'no',
     l.status,

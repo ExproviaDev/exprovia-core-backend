@@ -9,6 +9,8 @@ export async function getLeadFormOptions(siteId: string) {
     .select({
       serviceCategoryIds: leadFormSettings.serviceCategoryIds,
       budgetOptions: leadFormSettings.budgetOptions,
+      projectTypes: leadFormSettings.projectTypes,
+      emailRequired: leadFormSettings.emailRequired,
     })
     .from(leadFormSettings)
     .where(eq(leadFormSettings.siteId, siteId));
@@ -35,5 +37,8 @@ export async function getLeadFormOptions(siteId: string) {
   return {
     serviceOptions: [...services, NOT_SURE_OPTION],
     budgetOptions: [...(settings?.budgetOptions ?? []), NOT_SURE_OPTION.label],
+    // [] = no project type on this website's form
+    projectTypes: settings?.projectTypes ?? [],
+    emailRequired: settings?.emailRequired ?? true,
   };
 }

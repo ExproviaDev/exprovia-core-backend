@@ -23,6 +23,7 @@ export function leadEmail(lead: Lead, siteName: string) {
     row('Interested in', lead.serviceInterest),
     row('Goal', lead.goal),
     row('Budget', lead.budget),
+    ...(lead.projectType ? [row('Project type', lead.projectType)] : []),
     `<p><strong>Message:</strong><br>${escapeHtml(lead.message).replace(/\n/g, '<br>')}</p>`,
     row('Source URL', lead.sourcePageUrl),
     extras,
@@ -45,7 +46,7 @@ async function sendNotification(lead: Lead, siteName: string): Promise<boolean> 
   const { error } = await resend.emails.send({
     from: env.LEAD_NOTIFY_FROM,
     to: env.LEAD_NOTIFY_TO.split(',').map((s) => s.trim()),
-    replyTo: lead.email, // sales can reply straight to the customer
+    ...(lead.email ? { replyTo: lead.email } : {}), // sales can reply straight to the customer
     subject,
     html,
   });
@@ -77,6 +78,7 @@ async function syncCrm(lead: Lead, siteName: string) {
           serviceInterest: lead.serviceInterest,
           goal: lead.goal,
           budget: lead.budget,
+          projectType: lead.projectType,
           message: lead.message,
           sourcePageUrl: lead.sourcePageUrl,
           extraFields: lead.extraFields,

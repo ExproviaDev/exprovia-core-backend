@@ -72,7 +72,7 @@ describe('admin leads', () => {
         },
       ])
       .returning({ id: leads.id, email: leads.email });
-    for (const r of rows) ids[r.email.split('@')[0]!] = r.id;
+    for (const r of rows) ids[r.email!.split('@')[0]!] = r.id;
   });
 
   afterAll(async () => {
@@ -129,7 +129,7 @@ describe('admin leads', () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // UTF-8 BOM, so Excel reads UTF-8 (text() would hide it)
     const lines = new TextDecoder().decode(bytes).split('\r\n');
     expect(lines[0]).toBe(
-      '"id","site","fullName","email","phone","company","serviceInterest","goal","budget","marketingConsent","unsubscribed","status","sync","sourcePageUrl","message","utmSource","utmMedium","utmCampaign","createdAt"',
+      '"id","site","fullName","email","phone","company","serviceInterest","goal","budget","projectType","marketingConsent","unsubscribed","status","sync","sourcePageUrl","message","utmSource","utmMedium","utmCampaign","createdAt"',
     );
     expect(lines).toHaveLength(2); // header + the one portfolio-1 lead
     expect(lines[1]).toContain(`"'=HYPERLINK(""http://evil.example"",""click"")"`);
@@ -162,6 +162,7 @@ describe('admin leads', () => {
       'serviceInterest',
       'goal',
       'budget',
+      'projectType',
       'marketingConsent',
       'unsubscribed',
       'status',
@@ -177,7 +178,7 @@ describe('admin leads', () => {
     expect(name.formula).toBeUndefined();
     expect(name.text).toBe('=HYPERLINK("http://evil.example","click")');
     expect(sheet.getRow(2).getCell(5).text).toBe('+1234567890'); // a phone stays as typed
-    expect(sheet.getRow(2).getCell(19).value).toEqual(new Date('2026-11-30T23:59:00.000Z'));
+    expect(sheet.getRow(2).getCell(20).value).toEqual(new Date('2026-11-30T23:59:00.000Z'));
   });
 
   it('opens one lead, and changes its status', async () => {

@@ -421,6 +421,13 @@
       "when": 1797831331972,
       "tag": "0059_case_study_phase_image",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797916571123,
+      "tag": "0060_lead_project_type",
+      "breakpoints": true
     }
   ]
 }
