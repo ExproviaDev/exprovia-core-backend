@@ -44,6 +44,8 @@ r.post(
     }
 
     const options = await getLeadFormOptions(site.id);
+    if (!body.email && options.emailRequired)
+      throw badRequest('Email is required', [{ path: 'email', message: 'Enter your email' }]);
     const selectedService = body.serviceInterest
       ? options.serviceOptions.find((option) => option.value === body.serviceInterest)
       : undefined;
@@ -51,6 +53,12 @@ r.post(
       throw badRequest('Select a service from the available options');
     if (body.budget && !options.budgetOptions.includes(body.budget))
       throw badRequest('Select a budget from the available options');
+    if (body.projectType && !options.projectTypes.includes(body.projectType))
+      throw badRequest('Select a project type from the available options', [
+        { path: 'projectType', message: 'Select a project type from the available options' },
+      ]);
+    // no address, nothing to agree to
+    const marketingConsent = !!body.email && !!body.marketingConsent;
 
     const [lead] = await db
       .insert(leads)
@@ -58,7 +66,7 @@ r.post(
         sourceSiteId: site.id,
         sourcePageUrl: body.sourcePageUrl,
         fullName: body.fullName,
-        email: body.email,
+        email: body.email ?? null,
         phone: body.phone ?? null,
         message: body.message,
         extraFields: body.extraFields ?? null,
@@ -66,8 +74,9 @@ r.post(
         serviceInterest: selectedService?.label ?? null,
         goal: body.goal ?? null,
         budget: body.budget ?? null,
-        marketingConsent: body.marketingConsent ?? false,
-        consentAt: body.marketingConsent ? new Date() : null,
+        projectType: body.projectType ?? null,
+        marketingConsent,
+        consentAt: marketingConsent ? new Date() : null,
         utmSource: body.utmSource ?? null,
         utmMedium: body.utmMedium ?? null,
         utmCampaign: body.utmCampaign ?? null,

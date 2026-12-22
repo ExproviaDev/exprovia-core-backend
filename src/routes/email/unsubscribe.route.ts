@@ -29,7 +29,7 @@ async function leadByToken(token: string) {
     .select({ id: leads.id, email: leads.email })
     .from(leads)
     .where(eq(leads.unsubscribeToken, token));
-  return lead ?? null;
+  return lead?.email ? { id: lead.id, email: lead.email } : null;
 }
 
 const notFoundPage = () =>

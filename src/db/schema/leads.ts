@@ -27,13 +27,15 @@ export const leads = pgTable(
       .references(() => sites.id, { onDelete: 'restrict' }),
     sourcePageUrl: text('source_page_url').notNull(),
     fullName: varchar('full_name', { length: 255 }).notNull(),
-    email: varchar('email', { length: 255 }).notNull(),
+    // null only from a website whose lead form does not require it (lead_form_settings.email_required)
+    email: varchar('email', { length: 255 }),
     phone: varchar('phone', { length: 50 }),
     message: text('message').notNull(),
     company: varchar('company', { length: 255 }),
     serviceInterest: varchar('service_interest', { length: 255 }),
     goal: text('goal'),
     budget: varchar('budget', { length: 255 }),
+    projectType: varchar('project_type', { length: 100 }),
     // promotional email only goes to leads who ticked the box on the form
     marketingConsent: boolean('marketing_consent').notNull().default(false),
     consentAt: timestamp('consent_at', { withTimezone: true }),

@@ -197,7 +197,9 @@ describe('admin lead list', () => {
   it('the CSV has the new columns', async () => {
     const res = await adminReq(mgr, 'GET', `/leads/export.csv?q=list.${DOMAIN}`);
     const [header, ...lines] = (await res.text()).trim().split(/\r?\n/);
-    expect(header).toContain('"company","serviceInterest","goal","budget","marketingConsent","unsubscribed"');
+    expect(header).toContain(
+      '"company","serviceInterest","goal","budget","projectType","marketingConsent","unsubscribed"',
+    );
     expect(header).toContain('"utmSource","utmMedium","utmCampaign"');
     expect(lines.some((l) => l.includes('Gone') && l.includes('"yes","yes"'))).toBe(true);
   });
